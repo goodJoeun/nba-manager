@@ -1,0 +1,164 @@
+{
+  "_doc": [
+    "손 보정. scripts/nba/build-data.ts 가 기록에서 환산한 값 위에 덧입힌다. 키는 Basketball-Reference 선수 id (players.csv).",
+    "trait: 성격 (steady 꾸준함, worker 노력파, genius 천재, clutch 승부사, moody 기분파, leader 리더, lazy 게으름, ironman 철인)",
+    "ratings: 환산한 개성에 더하는 값 (기록에 안 잡히는 수비·운동 능력 등). 수준을 다시 찾으므로 한쪽을 깎으면 나머지가 오른다. ovr: 목표 종합에 더하는 값 (환산 전에 적용)",
+    "peak: 전성기에 더하는 값. peakAge·declineAge: 나이 (그대로 쓴다). ceiling·shortfall: 기대치와 못 미친 까닭 (7.2절)",
+    "pos·ht: 포지션·키(인치). estimate: NBA 기록이 없는 선수의 신인 종합(level)과 전성기(peak). consistency: 기복 (60이 보통). shots: 슛 욕심 (1이 보통, 실제 사용률에서 환산한 값을 덮어쓴다). steals: 가로채기 성향 (1이 보통, 실제 스틸 비율에서 환산한 값을 덮어쓴다)",
+    "note: 왜 이렇게 고쳤는지"
+  ],
+  "players": {
+    "jordami01": {
+      "trait": "clutch"
+    },
+    "birdla01": {
+      "trait": "clutch"
+    },
+    "johnsma02": {
+      "trait": "leader"
+    },
+    "abdulka01": {
+      "trait": "ironman",
+      "note": "스무 시즌을 뛰었다"
+    },
+    "olajuha01": {
+      "trait": "genius",
+      "peak": 3,
+      "note": "BPM은 1980~90년대 센터를 낮게 본다. MVP·파이널 MVP 시즌에 맞춘다"
+    },
+    "barklch01": {
+      "trait": "moody"
+    },
+    "malonmo01": {
+      "trait": "worker"
+    },
+    "stockjo01": {
+      "trait": "ironman"
+    },
+    "thomais01": {
+      "trait": "leader"
+    },
+    "moncrsi01": {
+      "trait": "worker"
+    },
+    "ervinju01": {
+      "trait": "leader"
+    },
+    "gervige01": {
+      "trait": "steady"
+    },
+    "kingbe01": {
+      "trait": "worker",
+      "note": "무릎 인대 수술 뒤 돌아왔다"
+    },
+    "johnsde01": {
+      "trait": "clutch"
+    },
+    "mchalke01": {
+      "trait": "genius"
+    },
+    "englial01": {
+      "trait": "steady"
+    },
+    "parisro01": {
+      "trait": "ironman",
+      "note": "스물한 시즌을 뛰었다"
+    },
+    "worthja01": {
+      "trait": "clutch"
+    },
+    "cheekma01": {
+      "trait": "steady"
+    },
+    "jonesbo01": {
+      "trait": "steady"
+    },
+    "nancela01": {
+      "trait": "steady"
+    },
+    "willibu01": {
+      "trait": "worker"
+    },
+    "drexlcl01": {
+      "trait": "steady"
+    },
+    "wilkido01": {
+      "trait": "worker"
+    },
+    "bowiesa01": {
+      "ceiling": 86,
+      "shortfall": "injury",
+      "note": "1984년 2순위. 지명 때는 프랜차이즈 센터로 봤으나 다리 부상(정강이 피로 골절)으로 못 컸다"
+    },
+    "malonka01": {
+      "trait": "ironman"
+    },
+    "ewingpa01": {
+      "trait": "worker"
+    },
+    "mullich01": {
+      "trait": "worker"
+    },
+    "dumarjo01": {
+      "trait": "steady"
+    },
+    "robinda01": {
+      "trait": "steady"
+    },
+    "pippesc01": {
+      "trait": "worker",
+      "note": "NAIA 출신으로 크게 자랐다"
+    },
+    "millere01": {
+      "trait": "clutch"
+    },
+    "grantho01": {
+      "trait": "steady"
+    },
+    "rodmade01": {
+      "trait": "moody"
+    },
+    "pricema01": {
+      "trait": "steady"
+    },
+    "hornaje01": {
+      "trait": "worker"
+    },
+    "paytoga01": {
+      "trait": "ironman"
+    },
+    "kukocto01": {
+      "trait": "genius"
+    },
+    "sabonar01": {
+      "trait": "genius"
+    },
+    "benjabe01": {
+      "trait": "lazy"
+    },
+    "colemde01": {
+      "trait": "lazy"
+    },
+    "petrodr01": {
+      "trait": "worker",
+      "peak": 5,
+      "declineAge": 32,
+      "note": "1993년 교통사고로 숨졌다. 올-NBA 3팀에 오른 마지막 시즌에 맞추고, 이 세계에서는 평범하게 나이 든다"
+    },
+    "lewisre01": {
+      "declineAge": 32,
+      "note": "1993년 심장 질환으로 숨졌다. 이 세계에서는 평범하게 나이 든다"
+    },
+    "biasle01": {
+      "pos": 3,
+      "ht": 80,
+      "estimate": {
+        "level": 72,
+        "peak": 88
+      },
+      "peakAge": 26,
+      "declineAge": 31,
+      "note": "1986년 2순위. NBA에서 한 경기도 뛰지 못했다(코카인 과다 복용으로 사망). 대학 마지막 시즌과 지명 당시 평가로 정한다"
+    }
+  }
+}

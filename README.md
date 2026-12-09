@@ -1,11 +1,15 @@
-# SLAM-DUNK-MANAGER
-유명 만화 '슬램덩크'를 배경으로 하는 농구팀 운영 시뮬레이션 게임
+# NBA MANAGER 1984
+마이클 조던이 드래프트된 1984년부터 NBA 구단을 운영하는 농구 팬게임 (개발 중)
+
+고교 판(SLAM-DUNK-MANAGER)의 `claude/nba-fan-game-plan-vww88m` 브랜치에서 갈라져 나왔다. 경기 엔진·훈련·전술·화면은 고교 판의 것을 그대로 쓰고, 리그·드래프트·성장 곡선·데이터를 NBA에 맞게 바꾼다. 무엇을 어떤 순서로 만드는지는 [docs/NBA_PLAN.md](docs/NBA_PLAN.md).
+
+지금은 0.5단계(새 프로젝트 준비)가 끝난 상태다. 3단계에서 화면을 바꿀 때까지는 고교 판 게임이 그대로 실행된다.
 
 ## 실행
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev      # http://localhost:5174 (고교 판 5173과 동시에 띄울 수 있게 포트를 나눴다)
 npm run build    # 프로덕션 빌드
 npm run typecheck
 ```
@@ -33,10 +37,15 @@ npm run typecheck
   - `balance/` — 전술·집중 마크·신입생 규칙 등 밸런스 측정
   - `assets/` — 초상화 연결 (`npm run portraits`)
 
-## NBA 판 (준비 중)
+- `src/game/nba/` — NBA 판 로직 (새로 만드는 부분)
+  - `types.ts` — `NbaCareer`, `NbaTeam`, `NbaPlayer`, `ProspectSpec`, `DraftState`
+  - `draft.ts` — 시대별 로터리, 드래프트 방, AI 지명, 전성기 결정(`rollPeak`)
+  - `data/` — 구단(`franchises.ts`), 연도별 드래프트 풀(`draft-classes.ts`)
 
-같은 시스템으로 1984년부터 NBA 구단을 운영하는 판을 `src/game/nba/`에 만들고 있다. 계획과 단계는 [docs/NBA_PLAN.md](docs/NBA_PLAN.md).
+## 확인 스크립트
 
 ```bash
-node scripts/check/nba-draft-check.ts   # 드래프트 순서·지명 규칙 확인
+node scripts/check/nba-draft-check.ts   # 드래프트 순서·지명 규칙
+node scripts/check/engine-check.ts      # 경기 엔진 (고교 판 기준, 엔진 규칙 분리 뒤에도 통과해야 한다)
+node scripts/check/replay-check.ts      # 같은 시드의 경기가 같게 재생되는지
 ```

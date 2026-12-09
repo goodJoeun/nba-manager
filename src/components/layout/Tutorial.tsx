@@ -2,7 +2,7 @@
 // 새 게임의 부임 첫날에 한 번 저절로 뜨고, 메뉴(휴대폰은 머리띠의 ? 버튼)에서 언제든 다시 볼 수 있다.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-const DONE_KEY = 'sdm-tutorial-done';
+const DONE_KEY = 'nba-manager-tutorial-done';
 export const tutorialDone = () => { try { return localStorage.getItem(DONE_KEY) === '1'; } catch { return true; } };
 const markDone = () => { try { localStorage.setItem(DONE_KEY, '1'); } catch { /* 저장 실패는 무시한다 */ } };
 

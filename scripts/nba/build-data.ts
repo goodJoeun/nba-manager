@@ -1,0 +1,704 @@
+// 사용법: node scripts/nba/build-data.ts [--report]
+// data-src/의 CSV(extract.ts가 만든 기록)와 overrides.json(손 보정)을 읽어 게임 데이터 파일을 만든다:
+//   src/game/nba/data/rosters-1984.ts   1984-85 개막 로스터 (23개 구단 × 12명)
+//   src/game/nba/data/draft-YYYY-YYYY.ts 연도별 드래프트 풀 (1985~2026, 10년 안팎씩 나눈 파일. draft-classes.ts가 모은다)
+//
+// 기록 -> 능력치 (docs/NBA_PLAN.md 13.3):
+//   1) 목표 종합: 영향력(BPM과 WS/48의 평균) + 출전 시간 + 수상. 출전이 적은 시즌은 교체 선수 수준 쪽으로 당긴다
+//   2) 개성: 능력치마다 근거 기록을 같은 시즌·같은 포지션의 리그 분포에서 z점수로 바꿔 섞는다. '그 시대에서 얼마나 뛰어났는가'다
+//   3) 키·자유투는 실제 값에서 바로 정한다. 나머지는 '수준 + 포지션 원형 + 개성'이고, 종합(overall)이 1)에 맞도록 수준을 찾는다
+//   4) 성장 곡선: 시즌별 목표 종합 가운데 가장 좋았던 세 시즌의 평균 = peak, 그 나이 = peakAge,
+//      peak-3 아래로 내려가기 시작한 나이 = declineAge
+//   5) 기대치(ceiling): 로터리 지명자 가운데 실제 전성기가 그 순위의 기대에 크게 못 미친 선수. 까닭은 결장으로 가른다
+//   6) 아직 전성기가 오지 않은 최근 선수: 리그 전체의 '나이별 한 해 성장'으로 전성기를 내다보고, 기록이 적으면 지명 순위의 기대치와 섞는다
+// 지명되고도 NBA에서 뛰지 못한 선수는 지명 순위의 기대치에서 조금 낮게 추정한다 (estimated). 렌 바이어스처럼 기대가 컸던 선수는 손 보정.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readCsv } from './csv.ts';
+import { DATA_DIR, FIRST_POOL, LAST_POOL } from './extract.ts';
+import { derive, toLine, type Derived, type SeasonLine, type StatKey } from './stats.ts';
+import { ARCHETYPE, RATING_KEYS } from '../../src/game/team/generate.ts';
+import { composites, overall, TUNING } from '../../src/game/match/engine.ts';
+import { applyNbaRules } from '../../src/game/nba/rules.ts';
+import { reachOvr } from '../../src/game/nba/player.ts';
+import type { NbaPlayer } from '../../src/game/nba/types.ts';
+import type { RatingKey, Ratings, TraitKey } from '../../src/game/types.ts';
+import type { ProspectSpec, RosterSpec } from '../../src/game/nba/types.ts';
+
+applyNbaRules(); // 종합을 경기 때와 같은 식으로 셈한다 (리바운드 능력에서 리바운드 능력치의 몫 reboundSkill)
+const OUT_DIR = join(import.meta.dirname, '../../src/game/nba/data');
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+// ---------- 1) 목표 종합 ----------
+// 영향력: BPM과 (WS/48 - 0.100) × 50의 평균. 둘 다 '리그 평균보다 100포제션(48분)당 얼마나 나은가'에 가까운 단위다.
+// BPM은 1980년대 빅맨을, WS는 출전 시간이 많은 선수를 덜 쳐주는 쪽이라 섞어 쓴다.
+// 영향력 -> 종합 (사이는 직선). 1984-85 기준 벤치 60 안팎, 주전 70대, 올스타 85 이상, MVP 95 안팎 (13.4절)
+export const OVR_CURVE: [number, number][] = [[-6, 53], [-3, 61], [-1.5, 67], [0, 72], [1.5, 77], [3, 83], [4.5, 87], [6, 90], [8, 93], [10, 96], [13, 99]];
+export const MPG = { per: 0.2, pivot: 24, max: 2.5 }; // 출전 시간: 감독이 얼마나 믿고 썼는가 (기록에 안 잡히는 수비·신뢰)
+export const SHRINK = { minutes: 500, prior: -3 }; // 출전 시간이 적은 시즌은 교체 선수 수준(prior) 쪽으로 당긴다
+const AWARD_FLOOR: Record<string, number> = { allNba1: 5.5, allNba2: 4.5, allNba3: 3.5, allStar: 2.5 }; // 그 시즌 이 상을 받았으면 영향력이 적어도 이만큼
+const AWARD_BONUS: Record<string, number> = { allDef1: 0.6, allDef2: 0.3, mvp: 1 }; // mvp는 투표 점유율 1.0당
+
+// ---------- 2) 개성 ----------
+const SCALE = 8; // 근거 기록의 z점수 1.0 = 능력치 8
+const TWEAK_CAP = 22;
+// 전문 능력치(점프): 엔진에서 블록·리바운드에 쓰인다 (NBA 판은 블록·리바운드를 각자의 능력치로 셈해 지금은 골밑슛·도움 수비에 남는다).
+// 다른 능력치처럼 수준을 그대로 따라가면 스타는 점프도 99에 가까워진다. 그래서 수준은 anchor를 넘는 부분의 gain만큼만 반영하고, 대신 근거 기록을 scale배로 크게 읽는다.
+// 같은 까닭으로 리바운드·패스·블록·지구력은 수준과 따로, 실제 기록에서 바로 정한다 (아래 REB·AST·BLK·END)
+export const SPEC = {
+  anchor: 66, scale: 1.5, cap: 36,
+  keys: { jmp: { gain: 0.6, archetype: true } } as Partial<Record<RatingKey, { gain: number; archetype: boolean }>>,
+};
+// 슛 욕심(숨은 능력치 shots): 엔진은 코트의 다섯 명에게 슛을 (usage)³ × shots 비율로 나눈다 (usage는 능력치에서 나온다).
+// 실제 사용률은 12%~33%로 벌어지고 능력치와 꼭 같이 가지 않으므로(패스를 먼저 보는 매직 존슨, 득점을 몰아 하는 버나드 킹),
+// shots = (사용률 / 평균)^exp ÷ usage³ 로 두어 같은 코트에서 슛 비중이 실제 사용률을 따르게 한다. 평균이 1이 되게 맞추고 범위를 묶는다
+export const SHOTS = { usgMean: 19, exp: 1.4, min: 0.3, max: 3 };
+// 가로채기 성향(숨은 능력치 steals): 엔진은 스틸한 선수를 (스틸 능력)³ × steals 비율로 고른다. 스틸 능력은 스피드·수비IQ·대인 수비라
+// 수준이 높은 선수(조던, 버드, 모제스 말론)가 실제보다 많이 가로챈다. steals = (스틸 비율 / 평균)^exp ÷ (스틸 능력)³ 로 두어
+// 코트의 다섯 명 가운데 누가 가로채는지가 실제 스틸 비율을 따르게 한다. 팀의 스틸 수(턴오버 가운데 스틸의 몫)는 바뀌지 않는다
+export const STEALS = { stlMean: 1.6, exp: 1, min: 0.2, max: 5, minutes: 400 };
+type FixedKey = 'hgt' | 'ft' | 'end' | 'pss' | 'reb';
+type Signal = StatKey | 'wt' | 'stopper' | 'usgAll' | 'blkAll';
+// 리그 전체(모든 포지션)와 견주는 신호 -> 근거 기록
+const ALL: Partial<Record<Signal, StatKey>> = { usgAll: 'usgp', blkAll: 'blkp' };
+// 능력치마다 근거 기록과 무게. wt = 키에 비해 무거운 정도, stopper = 외곽(1~3번)은 스틸, 골밑(4~5번)은 블록,
+// usgAll = 사용률을 같은 포지션이 아니라 리그 전체와 견준 값 (센터는 대체로 윙보다 덜 쏜다).
+// 실제 기록에서 바로 정하는 능력치(키·자유투·지구력·패스·리바운드)는 여기에 없다 (makeRatings의 fixed)
+const SIGNALS: Record<Exclude<RatingKey, FixedKey>, [Signal, number][]> = {
+  str: [['wt', 0.5], ['ftr', 0.25], ['orbp', 0.25]],
+  spd: [['stlp', 0.45], ['wt', -0.3], ['fta36', 0.25]],
+  jmp: [['blkAll', 0.45], ['blkp', 0.25], ['orbp', 0.3]], // 엔진에서 점프는 블록과 리바운드에 쓰인다. 블록은 리그 전체와 견준 값을 더 크게 본다 (마크 이튼)
+  ins: [['fg2p', 0.45], ['fta36', 0.3], ['pts36', 0.25]],
+  dnk: [['fta36', 0.35], ['fg2p', 0.35], ['orbp', 0.3]],
+  mid: [['ftp', 0.45], ['fg2p', 0.25], ['pts36', 0.3]],
+  tp: [['fg3a36', 0.4], ['fg3p', 0.3], ['ftp', 0.3]],
+  oiq: [['ts', 0.45], ['astTov', 0.35], ['usgAll', 0.2]],
+  diq: [['dbpm', 0.35], ['stlp', 0.25], ['blkp', 0.2], ['dws48', 0.2]],
+  mdf: [['dbpm', 0.5], ['stopper', 0.3], ['dws48', 0.2]],
+  tdf: [['dws48', 0.4], ['dbpm', 0.35], ['blkp', 0.25]],
+  drb: [['usgp', 0.4], ['astp', 0.35], ['tovp', -0.25]],
+};
+const LEAGUE_WIDE: Signal[] = Object.keys(ALL) as Signal[];
+// 수비 수상은 기록에 잘 안 잡히는 수비를 보탠다 (z점수 단위). dpoy는 투표 점유율 1.0당
+const DEF_AWARD: Record<string, number> = { allDef1: 1.2, allDef2: 0.8, dpoy: 1.5 };
+const DEF_KEYS: RatingKey[] = ['diq', 'mdf', 'tdf'];
+// 성공률은 시도가 적으면 리그 평균 쪽으로 당겨서 본다 (시도 K개만큼 평균을 섞는다)
+const PCT_PRIOR: Partial<Record<StatKey, { made: keyof SeasonLine; att: keyof SeasonLine; k: number }>> = {
+  ftp: { made: 'ftm', att: 'fta', k: 40 }, fg3p: { made: 'fg3m', att: 'fg3a', k: 30 }, fg2p: { made: 'fg2m', att: 'fg2a', k: 60 },
+};
+const Z_SHRINK = 400; // 출전 시간이 적으면 개성도 0 쪽으로 당긴다
+
+// 블록 능력치: 실제 블록 비율(코트에 있는 동안 상대 2점슛 가운데 블록한 비율, %)에서 바로 정한다.
+// 엔진은 코트의 다섯 명에게 블록을 (블록 능력)^blockPower 비율로 나누므로, 능력치 = top × (비율 / max)^(1/exp) 로 두면 블록 수가 실제 비율을 따른다 (exp = 엔진의 blockPower 4).
+// 예: 8%(마크 이튼) 99, 2.7%(센터 평균) 75, 1.2%(리그 평균) 62, 0.35%(포인트가드 평균) 45. 출전이 적으면 포지션 평균 쪽으로 당긴다
+export const BLK = { top: 99, max: 8, exp: 4, minutes: 400, floor: 25 };
+// 지구력: 실제 평균 출전 시간에서 바로 정한다 (20분 70, 30분 85, 39분 98). 엔진에서 지구력은 얼마나 오래 뛰는지를 정하므로,
+// 수준을 따라가게 두면 종합이 낮은데 오래 뛴 선수(벅 윌리엄스 38.8분)가 일찍 지친다. 출전 경기가 적으면 prior분 쪽으로 당긴다
+export const END = { base: 40, perMin: 1.5, prior: 18, games: 20 };
+// 패스 능력치: 실제 어시스트 비율(코트에 있는 동안 동료의 야투 가운데 어시스트한 비율, %)에서 바로 정한다 (블록과 같은 방식).
+// 엔진은 어시스트를 (패스 능력치)^assistPower 비율로 나누므로 능력치 = top × (비율 / max)^(1/exp) 로 둔다 (exp = NBA 규칙의 assistPower).
+// 수준을 따라가게 두면 수준 높은 득점원(조던, 버드)이 포인트가드만큼 어시스트를 한다
+export const AST = { top: 99, max: 45, exp: 4, minutes: 400, floor: 30 };
+// 리바운드 능력치: 실제 리바운드 비율(코트에 있는 동안 잡을 수 있었던 리바운드 가운데 잡은 비율, %)에서 바로 정한다 (블록·패스와 같은 방식).
+// NBA 규칙은 리바운드 능력을 이 능력치로만 셈하고(reboundSkill 1) 리바운드를 (능력)^reboundPower 비율로 나누므로, exp = reboundPower면 리바운드 수가 실제 비율을 따른다.
+// 수준을 따라가게 두면 수준 높은 빅맨(테리 커밍스 88)이 리바운드 전문가(마크 이튼 74)보다 많이 잡는다. 예: 19.7%(모제스 말론) 98, 17%(이튼) 94, 13.5%(카림 압둘자바) 87, 6%(포인트가드) 66
+export const REB = { top: 99, max: 20, exp: 3, minutes: 400, floor: 30 };
+// 키: 79인치(6'7") = 72, 1인치당 4.2. 포지션 원형의 키 보정(PG -20 … C +18)과 같은 기울기다
+export const HGT = { at: 79, base: 72, perInch: 4.2 };
+// 자유투: 엔진의 성공률이 0.4 + 0.5 × 능력치이므로 실제 성공률에서 바로 거꾸로 푼다
+export const FT = { prior: 0.73, k: 40 };
+// 3점슛: 1980년대 선수는 3점을 거의 쏘지 않았고 연습하지도 않았다. 기준 시즌이 이 해 이하면 이만큼 낮춘다
+const TP_ERA: [number, number][] = [[1986, -14], [1989, -10], [1993, -6], [1996, -2]];
+const tpEra = (season: number) => TP_ERA.find(([s]) => season <= s)?.[1] ?? 0;
+
+// ---------- 4·5) 곡선, 기대치, 추정 ----------
+const CEILING_GAP = 7; // 실제 전성기가 순위 기대보다 이만큼 낮은 로터리 지명자에게 기대치를 적는다
+const ESTIMATE = { level: -4, peak: -6, minLevel: 48, minPeak: 52 }; // NBA에서 못 뛴 지명자: 순위 기대치보다 이만큼 낮게
+const FRESH_FROM = 2025; // 이 해부터의 지명자는 NBA 기록이 없거나 짧아도 '못 뛴 선수'가 아니라 '아직 모르는 선수'다: 순위 기대치를 깎지 않는다
+const FIT_YEARS = [1976, 2014]; // 순위 -> 기대치를 맞출 때 쓰는 지명 연도 (커리어가 끝났거나 전성기를 지난 선수)
+// 아직 뛰는 선수(마지막 시즌이 activeFrom 이후): until세 전이면 전성기를 내다본다. 한 시즌 출전 minutes분 이상인 시즌이 seasons개면 기록만 믿는다
+const PROJECT = { activeFrom: 2025, until: 27, minutes: 500, seasons: 4, damp: 0.95, minDecline: 31 }; // damp: 처음 2~4시즌으로 내다본 전성기가 실제보다 평균 1 안팎 낮아(--backtest) 거의 그대로 더한다
+const GROWTH_PAIR_MP = 800; // 나이별 성장을 잴 때 두 시즌 모두 이만큼은 뛴 선수만 본다
+const POS_HEIGHT = [0, 74, 77, 79, 81, 83];
+
+// ---------- 데이터 읽기 ----------
+interface PlayerRow {
+  id: string; en: string; kr: string; set: string; team: string; birth: string; ht: number | null; wt: number | null; pos: number | null;
+  draft: { year: number; round: number; pick: number; teamId: string } | null; debut: number | null; last: number | null; exp: number;
+}
+interface Override {
+  trait?: TraitKey; ratings?: Partial<Ratings>; ovr?: number; peak?: number; peakAge?: number; declineAge?: number;
+  ceiling?: number; shortfall?: 'injury' | 'other'; pos?: number; ht?: number; consistency?: number; shots?: number; steals?: number;
+  estimate?: { level: number; peak: number }; note?: string;
+}
+
+const n = (v: string) => (v === '' ? null : Number(v));
+const players: PlayerRow[] = readCsv(join(DATA_DIR, 'players.csv')).map((r) => ({
+  id: r.id, en: r.en, kr: r.kr, set: r.set, team: r.team, birth: r.birth, ht: n(r.ht), wt: n(r.wt), pos: n(r.pos),
+  draft: r.draft_year ? { year: Number(r.draft_year), round: Number(r.draft_round), pick: Number(r.draft_pick), teamId: r.draft_team } : null,
+  debut: n(r.debut), last: n(r.last), exp: Number(r.exp || 0),
+}));
+const seasonsOf = new Map<string, SeasonLine[]>();
+for (const line of readCsv(join(DATA_DIR, 'seasons.csv')).map(toLine)) {
+  (seasonsOf.get(line.id) ?? seasonsOf.set(line.id, []).get(line.id)!).push(line);
+}
+const league = new Map<string, { mean: number; sd: number }>();
+for (const r of readCsv(join(DATA_DIR, 'league.csv'))) league.set(`${r.season}|${r.pos}|${r.stat}`, { mean: Number(r.mean), sd: Number(r.sd) });
+const awardsOf = new Map<string, { season: number; award: string; value: number }[]>();
+for (const r of readCsv(join(DATA_DIR, 'awards.csv'))) {
+  (awardsOf.get(r.id) ?? awardsOf.set(r.id, []).get(r.id)!).push({ season: Number(r.season), award: r.award, value: Number(r.value) });
+}
+const overrides: Record<string, Override> = JSON.parse(readFileSync(join(DATA_DIR, 'overrides.json'), 'utf8')).players ?? {};
+
+// 몸무게: 키에 비해 얼마나 무거운가 (같은 시대 선수로 직선을 맞춘 나머지의 z점수). 선수들이 해마다 무거워져 시대를 나눠 맞춘다
+const ERA_OF = (p: PlayerRow) => { const y = p.set === 'roster1984' ? 1984 : Number(p.set.replace('draft', '')); return y <= 1990 ? 0 : y <= 2005 ? 1 : 2; };
+const fits = [0, 1, 2].map((era) => {
+  const bodies = players.filter((p) => p.ht && p.wt && ERA_OF(p) === era);
+  const mx = mean(bodies.map((p) => p.ht!)), my = mean(bodies.map((p) => p.wt!));
+  const b = bodies.reduce((s, p) => s + (p.ht! - mx) * (p.wt! - my), 0) / bodies.reduce((s, p) => s + (p.ht! - mx) ** 2, 0);
+  const a = my - b * mx;
+  const sd = Math.sqrt(mean(bodies.map((p) => (p.wt! - a - b * p.ht!) ** 2)));
+  return { a, b, sd };
+});
+const wtZ = (p: PlayerRow) => { const fit = fits[ERA_OF(p)]; return p.ht && p.wt ? (p.wt - fit.a - fit.b * p.ht) / fit.sd : 0; };
+
+// ---------- 시즌 하나 ----------
+const lerp = (curve: [number, number][], x: number) => {
+  if (x <= curve[0][0]) return curve[0][1] + (x - curve[0][0]) * ((curve[1][1] - curve[0][1]) / (curve[1][0] - curve[0][0]));
+  for (let i = 1; i < curve.length; i++) {
+    const [x1, y1] = curve[i];
+    const [x0, y0] = curve[i - 1];
+    if (x <= x1) return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0);
+  }
+  return curve.at(-1)![1];
+};
+
+function rawImpact(d: Derived) {
+  const parts: number[] = [];
+  if (d.bpm != null) parts.push(d.bpm);
+  if (d.ws48 != null) parts.push((d.ws48 - 0.1) * 50);
+  return parts.length ? mean(parts) : null;
+}
+
+// 시즌 묶음(가중치)의 목표 종합. prior: 출전이 적을 때 당겨 갈 영향력
+// 수상 하한은 상을 받은 시즌의 몫(가중치 × 출전 시간)만큼만 끌어올린다: 1983-84에만 올스타였던 선수(앤드루 토니)의 1984-85를 함께 올리지 않는다
+export function targetOvr(id: string, list: { s: SeasonLine; w: number }[], prior = SHRINK.prior) {
+  let sumW = 0, sumI = 0, mp = 0, g = 0, bonus = 0;
+  const floors: { wm: number; floor: number }[] = [];
+  const awards = awardsOf.get(id) ?? [];
+  for (const { s, w } of list) {
+    const d = derive(s);
+    const imp = rawImpact(d);
+    const m = s.mp ?? 0;
+    if (imp == null || m <= 0) continue;
+    sumW += w * m; sumI += w * m * imp; mp += m; g += s.g ?? 0;
+    let floor = -99;
+    for (const a of awards.filter((x) => x.season === s.season)) {
+      if (AWARD_FLOOR[a.award] != null) floor = Math.max(floor, AWARD_FLOOR[a.award]);
+      if (AWARD_BONUS[a.award] != null) bonus += (w * AWARD_BONUS[a.award] * a.value) / list.reduce((t, x) => t + x.w, 0);
+    }
+    floors.push({ wm: w * m, floor });
+  }
+  if (!sumW) return { ovr: lerp(OVR_CURVE, prior), impact: prior, mp: 0 };
+  const raw = (sumI / sumW * mp + prior * SHRINK.minutes) / (mp + SHRINK.minutes);
+  const lift = floors.reduce((t, x) => t + x.wm * Math.max(0, x.floor - raw), 0) / sumW;
+  const impact = raw + lift + bonus;
+  const mpg = g ? mp / g : 0;
+  const ovr = lerp(OVR_CURVE, impact) + clamp(MPG.per * (mpg - MPG.pivot), -MPG.max, MPG.max) * Math.min(1, mp / 1000);
+  return { ovr: Math.min(99, ovr), impact, mp };
+}
+
+// 개성: 능력치별 신호 (z점수 단위)
+function profile(p: PlayerRow, pos: number, list: { s: SeasonLine; w: number }[]) {
+  const z: Partial<Record<Signal, number>> = {};
+  const sumW: Partial<Record<Signal, number>> = {};
+  let mp = 0;
+  for (const { s, w } of list) {
+    const m = s.mp ?? 0;
+    if (m <= 0) continue;
+    mp += m;
+    const d = derive(s) as Record<string, number | null>;
+    for (const [k, pr] of Object.entries(PCT_PRIOR)) {
+      const lg = league.get(`${s.season}|${pos}|${k}`);
+      const made = s[pr!.made] as number | null, att = s[pr!.att] as number | null;
+      if (lg && made != null && att != null) d[k] = (made + lg.mean * pr!.k) / (att + pr!.k);
+    }
+    const stats = new Set<Signal>(Object.values(SIGNALS).flat().map(([k]) => k));
+    for (const k of stats) {
+      if (k === 'wt') continue;
+      const key = k === 'stopper' ? (pos <= 3 ? 'stlp' : 'blkp') : ALL[k] ?? k;
+      const lg = league.get(`${s.season}|${LEAGUE_WIDE.includes(k) ? 0 : pos}|${key}`);
+      const v = d[key];
+      if (!lg || v == null || !Number.isFinite(v) || lg.sd <= 0) continue;
+      z[k] = (z[k] ?? 0) + w * m * clamp((v - lg.mean) / lg.sd, -3.5, ALL[k] && k !== 'usgAll' ? 5 : 3.5); // 리그 전체와 견준 블록·어시스트는 전문 선수가 멀리 벗어난다
+      sumW[k] = (sumW[k] ?? 0) + w * m;
+    }
+  }
+  const shrink = mp / (mp + Z_SHRINK);
+  const out = {} as Record<Signal, number>;
+  for (const k of Object.keys(z) as Signal[]) out[k] = (z[k]! / sumW[k]!) * shrink;
+  out.wt = wtZ(p);
+  return out;
+}
+
+function defenseAward(id: string, from: number, to: number) {
+  let best = 0;
+  for (const a of awardsOf.get(id) ?? []) {
+    if (a.season < from || a.season > to || DEF_AWARD[a.award] == null) continue;
+    best = Math.max(best, DEF_AWARD[a.award] * a.value);
+  }
+  return best;
+}
+
+// 사용률: 출전 시간 가중 평균 (출전이 적으면 평균 쪽으로)
+function usgOf(list: { s: SeasonLine; w: number }[]) {
+  let sum = 0, w = 0;
+  for (const { s, w: k } of list) if (s.usgp != null && (s.mp ?? 0) > 0) { sum += k * s.mp! * s.usgp; w += k * s.mp!; }
+  return (sum + SHOTS.usgMean * SHRINK.minutes) / (w + SHRINK.minutes);
+}
+const shotsRaw = (usg: number, ratings: Ratings, pos: number) =>
+  (usg / SHOTS.usgMean) ** SHOTS.exp / composites({ id: '', name: '', pos, ratings }).usage ** 3;
+// 신인의 슛 욕심은 전성기 무렵의 사용률을 전성기 능력치(게임의 성장식 player.ts reachOvr로 키운 능력치)와 견줘 잰다.
+// 신인 때 사용률과 능력치로 재면, 신인 때 공을 덜 만진 선수(벤 월리스, 루디 고베어)가 자라면서 슛을 끝없이 몰아 쏜다
+const PEAK_USG = { before: 2 }; // 전성기 나이 이만큼 전부터 하락 나이까지의 시즌
+function peakRatings(ratings: Ratings, pos: number, peak: number): Ratings {
+  const q = { id: '', name: '', pos, base: ratings, grow: 0, decay: 0, ratings } as unknown as NbaPlayer;
+  reachOvr(q, peak, 'grow');
+  return q.ratings;
+}
+
+// 블록 능력치 (BLK)
+function blkOf(pos: number, list: { s: SeasonLine; w: number }[], season: number) {
+  let sum = 0, w = 0, mp = 0;
+  for (const { s, w: k } of list) if (s.blkp != null && (s.mp ?? 0) > 0) { sum += k * s.mp! * s.blkp; w += k * s.mp!; mp += s.mp!; }
+  const prior = league.get(`${list[0]?.s.season ?? season}|${pos}|blkp`)?.mean ?? 1.2;
+  const pct = ((w ? sum / w : prior) * mp + prior * BLK.minutes) / (mp + BLK.minutes);
+  return Math.round(clamp(BLK.top * (Math.max(0, pct) / BLK.max) ** (1 / BLK.exp), BLK.floor, 99));
+}
+
+// 패스 능력치 (AST)
+function pssOf(pos: number, list: { s: SeasonLine; w: number }[], season: number) {
+  let sum = 0, w = 0, mp = 0;
+  for (const { s, w: k } of list) if (s.astp != null && (s.mp ?? 0) > 0) { sum += k * s.mp! * s.astp; w += k * s.mp!; mp += s.mp!; }
+  const prior = league.get(`${list[0]?.s.season ?? season}|${pos}|astp`)?.mean ?? 13;
+  const pct = ((w ? sum / w : prior) * mp + prior * AST.minutes) / (mp + AST.minutes);
+  return Math.round(clamp(AST.top * (Math.max(0, pct) / AST.max) ** (1 / AST.exp), AST.floor, 99));
+}
+
+// 리바운드 능력치 (REB)
+function rebOf(pos: number, list: { s: SeasonLine; w: number }[], season: number) {
+  let sum = 0, w = 0, mp = 0;
+  for (const { s, w: k } of list) if (s.trbp != null && (s.mp ?? 0) > 0) { sum += k * s.mp! * s.trbp; w += k * s.mp!; mp += s.mp!; }
+  const prior = league.get(`${list[0]?.s.season ?? season}|${pos}|trbp`)?.mean ?? 10;
+  const pct = ((w ? sum / w : prior) * mp + prior * REB.minutes) / (mp + REB.minutes);
+  return Math.round(clamp(REB.top * (Math.max(0, pct) / REB.max) ** (1 / REB.exp), REB.floor, 99));
+}
+
+// 스틸 비율 (출전이 적으면 포지션 평균 쪽으로)
+function stlPctOf(pos: number, list: { s: SeasonLine; w: number }[], season: number) {
+  let sum = 0, w = 0, mp = 0;
+  for (const { s, w: k } of list) if (s.stlp != null && (s.mp ?? 0) > 0) { sum += k * s.mp! * s.stlp; w += k * s.mp!; mp += s.mp!; }
+  const prior = league.get(`${list[0]?.s.season ?? season}|${pos}|stlp`)?.mean ?? STEALS.stlMean;
+  return ((w ? sum / w : prior) * mp + prior * STEALS.minutes) / (mp + STEALS.minutes);
+}
+const stealsRaw = (stlPct: number, ratings: Ratings, pos: number) =>
+  (stlPct / STEALS.stlMean) ** STEALS.exp / composites({ id: '', name: '', pos, ratings }).stealing ** 3;
+
+// 지구력 (END)
+function endOf(list: { s: SeasonLine; w: number }[]) {
+  let mp = 0, g = 0, n = 0;
+  for (const { s, w } of list) if ((s.mp ?? 0) > 0 && (s.g ?? 0) > 0) { mp += w * s.mp!; g += w * s.g!; n += s.g!; }
+  const mpg = ((g ? mp / g : END.prior) * n + END.prior * END.games) / (n + END.games);
+  return Math.round(clamp(END.base + END.perMin * mpg, 30, 99));
+}
+
+// 자유투 성공률 (시도가 적으면 리그 평균 쪽으로)
+function ftPct(list: SeasonLine[]) {
+  const made = list.reduce((s, x) => s + (x.ftm ?? 0), 0), att = list.reduce((s, x) => s + (x.fta ?? 0), 0);
+  return (made + FT.prior * FT.k) / (att + FT.k);
+}
+
+// ---------- 능력치 ----------
+const base = (k: RatingKey, pos: number) => (k === 'ft' ? 8 : 0) + (ARCHETYPE[pos][k] ?? 0);
+
+// 목표 종합에 맞는 수준을 찾고, 수준·개성(tweaks)·능력치를 돌려준다
+function solve(pos: number, target: number, fixed: Partial<Ratings>, tweak: Partial<Record<RatingKey, number>>) {
+  const build = (q: number) => {
+    const r = {} as Ratings;
+    for (const k of RATING_KEYS) {
+      const sp = SPEC.keys[k];
+      const lv = sp ? SPEC.anchor + sp.gain * (q - SPEC.anchor) : q;
+      r[k] = Math.round(clamp(fixed[k] ?? lv + (sp && !sp.archetype ? 0 : base(k, pos)) + (tweak[k] ?? 0), 5, 99));
+    }
+    return r;
+  };
+  let lo = 0, hi = 140;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (overall({ id: '', name: '', pos, ratings: build(mid) }) < target) lo = mid; else hi = mid;
+  }
+  const level = Math.round((lo + hi) / 2);
+  const ratings = build(level);
+  return { level, ratings };
+}
+const tweaksOf = (level: number, pos: number, ratings: Ratings) => {
+  const t: Partial<Ratings> = {};
+  for (const k of RATING_KEYS) t[k] = ratings[k] - (level + base(k, pos));
+  return t;
+};
+
+function makeRatings(p: PlayerRow, pos: number, target: number, list: { s: SeasonLine; w: number }[], o: Override) {
+  const sig = profile(p, pos, list);
+  const seasons = list.map((x) => x.s);
+  const refSeason = seasons.length ? Math.round(mean(seasons.map((s) => s.season))) : 1985;
+  const defBonus = seasons.length ? defenseAward(p.id, seasons[0].season - 1, seasons.at(-1)!.season + 1) : 0;
+  const tweak: Partial<Record<RatingKey, number>> = {};
+  for (const [k, parts] of Object.entries(SIGNALS) as [RatingKey, [Signal, number][]][]) {
+    let s = parts.reduce((acc, [key, w]) => acc + w * (sig[key] ?? 0), 0);
+    if (DEF_KEYS.includes(k)) s += defBonus;
+    const spec = !!SPEC.keys[k];
+    tweak[k] = clamp(SCALE * s * (spec ? SPEC.scale : 1), spec ? -SPEC.cap : -TWEAK_CAP, spec ? SPEC.cap : TWEAK_CAP) + (k === 'tp' ? tpEra(refSeason) : 0) + (o.ratings?.[k] ?? 0);
+  }
+  const ht = o.ht ?? p.ht ?? POS_HEIGHT[pos];
+  const fixed: Partial<Ratings> = {
+    hgt: Math.round(clamp(HGT.base + HGT.perInch * (ht - HGT.at), 5, 99)),
+    ft: Math.round(clamp(200 * (ftPct(seasons) - 0.4), 10, 99)),
+    end: endOf(list),
+    pss: pssOf(pos, list, refSeason),
+    reb: rebOf(pos, list, refSeason),
+  };
+  // 손 보정(o.ratings)은 개성에 더해 수준을 찾는다: 한쪽을 깎으면 목표 종합을 맞추려 나머지가 오른다 (이미 99면 종합이 내려간다)
+  for (const k of ['hgt', 'ft', 'end', 'pss', 'reb'] as const) if (o.ratings?.[k]) fixed[k] = clamp(fixed[k]! + o.ratings[k]!, 5, 99);
+  const { level, ratings } = solve(pos, target + (o.ovr ?? 0), fixed, tweak);
+  const tweaks = tweaksOf(level, pos, ratings);
+  ratings.blk = clamp(blkOf(pos, list, refSeason) + (o.ratings?.blk ?? 0), 5, 99); // 종합에는 들어가지 않는다
+  return { level, ratings, tweaks };
+}
+
+// ---------- 성장 곡선 ----------
+function curveOf(p: PlayerRow, current: number) {
+  const list = seasonsOf.get(p.id) ?? [];
+  const by = list.map((s) => ({ s, ovr: targetOvr(p.id, [{ s, w: 1 }]).ovr })).filter((x) => (x.s.mp ?? 0) > 0);
+  if (!by.length) return null;
+  const top = [...by].sort((a, b) => b.ovr - a.ovr).slice(0, 3);
+  const peak = Math.max(current, mean(top.map((x) => x.ovr)));
+  const peakAge = Math.round(mean(top.map((x) => x.s.age ?? 27)));
+  const holding = by.filter((x) => x.ovr >= peak - 3).map((x) => x.s.age ?? peakAge);
+  const declineAge = clamp(Math.max(...holding, peakAge) + 1, peakAge + 1, 37);
+  return { peak, peakAge, declineAge };
+}
+
+// ---------- 지명 순위의 기대치 ----------
+// 1976~1990년 지명자(이 데이터에 든 선수) 가운데 NBA에서 뛴 선수로 '순위 -> 전성기·신인 종합'을 맞춘다: a + b × ln(순위)
+function fitByPick(values: { pick: number; v: number }[]) {
+  const xs = values.map((x) => Math.log(x.pick)), ys = values.map((x) => x.v);
+  const mx = mean(xs), my = mean(ys);
+  const b = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / xs.reduce((s, x) => s + (x - mx) ** 2, 0);
+  return (pick: number) => my + b * (Math.log(pick) - mx);
+}
+
+// ---------- 선수 한 명 ----------
+interface Built {
+  p: PlayerRow; pos: number; age: number; level: number; ratings: Ratings; tweaks: Partial<Ratings>;
+  target: number; peak: number; peakAge: number; declineAge: number; ceiling?: number; shortfall?: 'injury' | 'other';
+  estimated?: boolean; arrives?: number; trait?: TraitKey; consistency: number; retire?: number; projected?: boolean;
+  shotsRaw: number; shots: number; mp: number;
+  stealsRaw: number; steals: number; stlMp: number;
+}
+
+// 나이별 한 해 성장 (종합): 두 시즌 연속 GROWTH_PAIR_MP분 이상 뛴 선수의 '다음 시즌 종합 - 이번 시즌 종합'의 평균
+function growthByAge() {
+  const sum = new Map<number, { s: number; n: number }>();
+  for (const p of players) {
+    const list = seasonsOf.get(p.id) ?? [];
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1], b = list[i];
+      if (b.season !== a.season + 1 || (a.mp ?? 0) < GROWTH_PAIR_MP || (b.mp ?? 0) < GROWTH_PAIR_MP || a.age == null) continue;
+      const d = targetOvr(p.id, [{ s: b, w: 1 }]).ovr - targetOvr(p.id, [{ s: a, w: 1 }]).ovr;
+      const x = sum.get(a.age) ?? sum.set(a.age, { s: 0, n: 0 }).get(a.age)!;
+      x.s += d; x.n++;
+    }
+  }
+  const out = new Map<number, number>();
+  for (const [age, x] of sum) if (x.n >= 20) out.set(age, x.s / x.n);
+  return out;
+}
+
+// 아직 뛰는 젊은 선수의 전성기: 최근 두 시즌(마지막 시즌을 두 배로)의 종합에 전성기 나이까지의 나이별 성장을 더하고,
+// 기록이 적으면(PROJECT.minutes분 넘게 뛴 시즌이 PROJECT.seasons개보다 적으면) 지명 순위의 기대치와 섞는다. 실제 최고 시즌보다 낮게 보지는 않는다
+function project(p: PlayerRow, c: { peak: number; peakAge: number; declineAge: number }, growth: Map<number, number>, pickPeak: number) {
+  const list = (seasonsOf.get(p.id) ?? []).filter((s) => (s.mp ?? 0) > 0);
+  const last = list.at(-1);
+  if (!last || last.age == null) return null;
+  if (last.age >= PROJECT.until) return { ...c, declineAge: Math.max(c.declineAge, Math.min(PROJECT.minDecline, last.age + 2)), projected: false };
+  const recent = targetOvr(p.id, list.slice(-2).map((s, i, a) => ({ s, w: i === a.length - 1 ? 2 : 1 }))).ovr;
+  let ahead = 0;
+  for (let age = last.age; age < PROJECT.until; age++) ahead += Math.max(0, growth.get(age) ?? 0) * PROJECT.damp;
+  const w = Math.min(1, list.filter((s) => (s.mp ?? 0) >= PROJECT.minutes).length / PROJECT.seasons);
+  const peak = Math.max(c.peak, w * (recent + ahead) + (1 - w) * Math.max(recent + ahead, pickPeak));
+  return { peak: Math.min(99, peak), peakAge: Math.max(c.peakAge, PROJECT.until), declineAge: Math.max(c.declineAge, PROJECT.minDecline), projected: true };
+}
+
+const ageAt = (birth: string, year: number, month: number) => {
+  if (!birth) return null;
+  const [y, m, d] = birth.split('-').map(Number);
+  return year - y - (m > month || (m === month && d > 25) ? 1 : 0);
+};
+
+function main() {
+  const report = process.argv.includes('--report');
+  const built: Built[] = [];
+  const isRoster = (p: PlayerRow) => p.set === 'roster1984';
+
+  // 먼저 뛴 선수의 곡선을 구해 '순위 -> 기대치'를 맞춘다
+  const curves = new Map(players.map((p) => [p.id, curveOf(p, 0)]));
+  const rookieOvr = (p: PlayerRow) => {
+    const first = seasonsOf.get(p.id)?.[0];
+    return first ? targetOvr(p.id, [{ s: first, w: 1 }]).ovr : null;
+  };
+  const drafted = players.filter((p) => p.draft && p.draft.pick <= 60 && p.draft.year >= FIT_YEARS[0] && p.draft.year <= FIT_YEARS[1] && curves.get(p.id));
+  const expPeak = fitByPick(drafted.map((p) => ({ pick: p.draft!.pick, v: curves.get(p.id)!.peak })));
+  const expRookie = fitByPick(drafted.map((p) => ({ pick: p.draft!.pick, v: rookieOvr(p)! })));
+  const growth = growthByAge();
+
+  for (const p of players) {
+    const o = overrides[p.id] ?? {};
+    const seasons = seasonsOf.get(p.id) ?? [];
+    let pos = o.pos ?? p.pos;
+    const estimated = !seasons.length;
+    if (pos == null) pos = 1 + ([...p.id].reduce((s, c) => s + c.charCodeAt(0), 0) % 5); // 기록이 없으면 이름에서 정한 아무 포지션 (손 보정 대상)
+
+    let window: { s: SeasonLine; w: number }[];
+    let usgWindow: { s: SeasonLine; w: number }[];
+    let target: number;
+    let age: number;
+    if (isRoster(p)) {
+      // 지금 실력: 1983-84와 1984-85 (1984-85를 두 배로)
+      window = seasons.filter((s) => s.season === 1983 || s.season === 1984).map((s) => ({ s, w: s.season === 1984 ? 2 : 1 }));
+      target = targetOvr(p.id, window).ovr;
+      usgWindow = window;
+      age = seasons.find((s) => s.season === 1984)?.age ?? 25;
+    } else {
+      // 신인 때 실력: 첫 시즌 (출전이 적으면 순위의 기대치 쪽으로). 개성은 처음 네 시즌에서
+      const pick = p.draft?.pick ?? 70;
+      const prior = SHRINK.prior + 2.5 * Math.max(0, (15 - pick) / 14);
+      target = seasons.length ? targetOvr(p.id, [{ s: seasons[0], w: 1 }], prior).ovr : 0;
+      window = seasons.slice(0, 4).map((s) => ({ s, w: 1 }));
+      usgWindow = seasons.slice(0, 1).map((s) => ({ s, w: 1 }));
+      const year = Number(p.set.replace('draft', ''));
+      age = ageAt(p.birth, year, 6) ?? (seasons[0]?.age != null ? seasons[0].age - (seasons[0].season - year) : 22);
+    }
+
+    let curve = curves.get(p.id);
+    let level: number, ratings: Ratings, tweaks: Partial<Ratings>;
+    const fresh = (p.draft?.year ?? 0) >= FRESH_FROM;
+    if (estimated) {
+      const pick = p.draft?.pick ?? 60;
+      target = o.estimate?.level ?? Math.max(ESTIMATE.minLevel, expRookie(pick) + (fresh ? 0 : ESTIMATE.level));
+      curve = { peak: o.estimate?.peak ?? Math.max(ESTIMATE.minPeak, expPeak(pick) + (fresh ? 0 : ESTIMATE.peak)), peakAge: 27, declineAge: 31 };
+      ({ level, ratings, tweaks } = makeRatings(p, pos, target, [], o));
+    } else {
+      ({ level, ratings, tweaks } = makeRatings(p, pos, target, window, o));
+    }
+    const ovrNow = overall({ id: '', name: '', pos, ratings });
+    let c = curve ?? { peak: ovrNow, peakAge: 27, declineAge: 31 };
+    const projection = !estimated && (p.last ?? 0) >= PROJECT.activeFrom ? project(p, c, growth, expPeak(p.draft?.pick ?? 60)) : null;
+    if (projection) c = projection;
+    let peak = Math.round(Math.max(c.peak, ovrNow) + (o.peak ?? 0));
+    if (!isRoster(p)) {
+      const prime = seasons.filter((s) => s.age != null && s.age >= (o.peakAge ?? c.peakAge) - PEAK_USG.before && s.age <= (o.declineAge ?? c.declineAge));
+      if (prime.length) usgWindow = prime.map((s) => ({ s, w: 1 }));
+    }
+    const usgRatings = isRoster(p) ? ratings : peakRatings(ratings, pos, peak);
+    const b: Built = {
+      p, pos, age, level, ratings, tweaks, target, peak, peakAge: o.peakAge ?? c.peakAge, declineAge: o.declineAge ?? c.declineAge,
+      estimated, trait: o.trait, consistency: o.consistency ?? 60, projected: !!projection?.projected,
+      shotsRaw: shotsRaw(usgOf(usgWindow), usgRatings, pos), shots: 1, mp: usgWindow.reduce((s, x) => s + (x.s.mp ?? 0), 0),
+      stealsRaw: stealsRaw(stlPctOf(pos, window, 1985), ratings, pos), steals: 1, stlMp: window.reduce((s, x) => s + (x.s.mp ?? 0), 0),
+    };
+    if (!isRoster(p) && p.draft && p.debut != null && p.debut > p.draft.year) b.arrives = p.debut;
+    // 실제로 은퇴한 나이 (마지막 시즌이 끝난 선수만): 이 세계의 은퇴를 실제 쪽으로 조금 끌어당긴다 (src/game/nba/aging.ts)
+    const lastAge = seasons.at(-1)?.age;
+    if (p.last != null && p.last < PROJECT.activeFrom && lastAge != null) b.retire = lastAge;
+
+    // 기대에 못 미친 로터리 지명자
+    if (p.draft && p.draft.pick <= 14 && p.draft.year >= 1980 && !estimated && !projection?.projected) {
+      const expected = Math.round(expPeak(p.draft.pick));
+      if (peak < expected - CEILING_GAP) {
+        b.ceiling = expected;
+        const early = seasons.filter((s) => s.season <= (p.debut ?? 0) + 6);
+        const missed = early.some((s, i) => i < early.length - 1 && (s.g ?? 82) < 35)
+          || early.some((s, i) => i > 0 && s.season - early[i - 1].season > 1);
+        b.shortfall = missed ? 'injury' : 'other';
+      }
+    }
+    if (o.ceiling != null) b.ceiling = o.ceiling;
+    if (o.shortfall) b.shortfall = o.shortfall;
+    if (b.ceiling != null && b.ceiling <= peak) { delete b.ceiling; delete b.shortfall; }
+    peak = b.peak = peak;
+    built.push(b);
+  }
+
+  // 슛 욕심의 눈금: 1984-85 로스터의 (출전 시간 가중) 기하평균이 1이 되게
+  const rosterBuilt = built.filter((b) => isRoster(b.p));
+  const scale = Math.exp(rosterBuilt.reduce((s, b) => s + b.mp * Math.log(b.shotsRaw), 0) / rosterBuilt.reduce((s, b) => s + b.mp, 0));
+  const stealScale = Math.exp(rosterBuilt.reduce((s, b) => s + b.stlMp * Math.log(b.stealsRaw), 0) / rosterBuilt.reduce((s, b) => s + b.stlMp, 0)); // 가로채기 성향도 같은 방식
+  for (const b of built) {
+    const o = overrides[b.p.id] ?? {};
+    b.shots = o.shots ?? (b.estimated ? 1 : Math.round(100 * clamp(b.shotsRaw / scale, SHOTS.min, SHOTS.max)) / 100); // 기록이 없으면 보통
+    b.steals = o.steals ?? (b.estimated ? 1 : Math.round(100 * clamp(b.stealsRaw / stealScale, STEALS.min, STEALS.max)) / 100);
+  }
+
+  if (process.argv.includes('--backtest')) backtest(curves, growth, expPeak);
+
+  writeRosters(built.filter((b) => isRoster(b.p)));
+  writeDraftClasses(built.filter((b) => !isRoster(b.p)));
+  summarize(built, report, expPeak, expRookie);
+}
+
+// 전성기 내다보기의 검증: 2006~2014년 지명자를 처음 k시즌까지만 있다고 치고 내다본 전성기를 실제 전성기와 견준다
+function backtest(curves: Map<string, ReturnType<typeof curveOf>>, growth: Map<number, number>, expPeak: (pick: number) => number) {
+  console.log('[나이별 한 해 성장] ' + [...growth].sort((a, b) => a[0] - b[0]).map(([a, d]) => `${a}세 ${d.toFixed(1)}`).join(' · '));
+  for (const k of [1, 2, 3, 4]) {
+    const errs: number[] = [];
+    for (const p of players) {
+      if (!p.draft || p.draft.year < 2006 || p.draft.year > 2014 || p.draft.pick > 30) continue;
+      const full = seasonsOf.get(p.id) ?? [];
+      const real = curves.get(p.id);
+      if (full.length < k + 3 || !real) continue;
+      seasonsOf.set(p.id, full.slice(0, k));
+      const part = curveOf(p, 0);
+      const proj = part ? project(p, part, growth, expPeak(p.draft.pick)) : null;
+      seasonsOf.set(p.id, full);
+      if (proj?.projected) errs.push(proj.peak - real.peak);
+    }
+    const m = mean(errs), sd = Math.sqrt(mean(errs.map((e) => (e - m) ** 2)));
+    console.log(`  처음 ${k}시즌으로 내다본 전성기 - 실제: 평균 ${m.toFixed(1)} · 표준편차 ${sd.toFixed(1)} (${errs.length}명)`);
+  }
+}
+
+// ---------- 파일 쓰기 ----------
+const HEADER = (what: string) => `// 자동 생성 파일: node scripts/nba/build-data.ts
+// 손으로 고치지 않는다. 기록은 data-src/*.csv(extract.ts), 손 보정은 data-src/overrides.json을 고친 뒤 다시 만든다.
+// ${what}
+// 개성(t)은 RATING_KEYS 순서다: hgt str spd jmp end ins dnk ft mid tp oiq diq mdf tdf drb pss reb.
+// 곡선(c)은 [전성기, 전성기 나이, 하락 시작 나이]. 능력치 = 수준 + 포지션 원형 + 개성 (draft.ts specRatings). 블록(blk)만 따로 적는다
+`;
+const q = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+const tw = (b: Built) => `[${RATING_KEYS.map((k) => b.tweaks[k] ?? 0).join(', ')}]`;
+function extras(b: Built, roster: boolean) {
+  const e: string[] = [];
+  if (roster && b.p.draft) e.push(`draft: { year: ${b.p.draft.year}, round: ${b.p.draft.round}, pick: ${b.p.draft.pick}, teamId: ${q(b.p.draft.teamId)} }`);
+  if (!roster && b.p.draft && b.p.draft.year >= FIRST_POOL) e.push(`real: { pick: ${b.p.draft.pick}, teamId: ${q(b.p.draft.teamId)} }`);
+  if (b.arrives != null) e.push(`arrives: ${b.arrives}`);
+  if (b.ceiling != null) e.push(`ceiling: ${b.ceiling}`, `shortfall: ${q(b.shortfall ?? 'other')}`);
+  if (b.trait) e.push(`trait: ${q(b.trait)}`);
+  if (b.consistency !== 60) e.push(`consistency: ${b.consistency}`);
+  if (b.shots !== 1) e.push(`shots: ${b.shots}`);
+  if (b.steals !== 1) e.push(`steals: ${b.steals}`);
+  if (b.ratings.blk != null) e.push(`blk: ${b.ratings.blk}`);
+  if (b.retire != null) e.push(`retire: ${b.retire}`);
+  if (b.estimated) e.push('estimated: true');
+  return e.length ? `, { ${e.join(', ')} }` : '';
+}
+
+function writeRosters(list: Built[]) {
+  const teams = [...new Set(list.map((b) => b.p.team))].sort();
+  const lines = [
+    HEADER('1984-85 개막 로스터: 그 시즌 처음 뛴 구단에서 출전 시간이 많은 12명. 수준·개성은 1983-84와 1984-85 기록에서 (1984-85를 두 배로).'),
+    "import { RATING_KEYS } from '../../team/generate.ts';",
+    "import type { RosterSpec } from '../types.ts';",
+    '',
+    "const tweaks = (t: number[]) => Object.fromEntries(RATING_KEYS.map((k, i) => [k, t[i]]).filter(([, v]) => v)) as RosterSpec['tweaks'];",
+    'const r = (id: string, kr: string, en: string, teamId: string, pos: number, age: number, exp: number, level: number, c: [number, number, number], t: number[], extra: Partial<RosterSpec> = {}): RosterSpec =>',
+    '  ({ id, name: { kr, en }, teamId, pos, age, exp, level, peak: c[0], peakAge: c[1], declineAge: c[2], consistency: 60, tweaks: tweaks(t), ...extra });',
+    '',
+    'export const ROSTERS_1984: RosterSpec[] = [',
+  ];
+  for (const team of teams) {
+    lines.push(`  // ${team}`);
+    for (const b of list.filter((x) => x.p.team === team).sort((x, y) => overall({ id: '', name: '', pos: y.pos, ratings: y.ratings }) - overall({ id: '', name: '', pos: x.pos, ratings: x.ratings }))) {
+      lines.push(`  r(${q(b.p.id)}, ${q(b.p.kr)}, ${q(b.p.en)}, ${q(team)}, ${b.pos}, ${b.age}, ${b.p.exp}, ${b.level}, [${b.peak}, ${b.peakAge}, ${b.declineAge}], ${tw(b)}${extras(b, true)}),`);
+    }
+  }
+  lines.push('];', '');
+  writeFileSync(join(OUT_DIR, 'rosters-1984.ts'), lines.join('\n'));
+}
+
+// 드래프트 풀 파일의 구간 (연도 범위). 파일 하나가 너무 커지지 않게 10년 안팎씩 나눈다
+export const DRAFT_FILES: [number, number][] = [[1985, 1990], [1991, 2000], [2001, 2010], [2011, 2020], [2021, 2026]];
+const draftFile = ([from, to]: [number, number]) => `draft-${from}-${to}`;
+const draftConst = ([from, to]: [number, number]) => `DRAFT_${from}_${to}`;
+
+function writeDraftClasses(list: Built[]) {
+  for (const range of DRAFT_FILES) {
+    const [from, to] = range;
+    const lines = [
+      HEADER(`${from}~${to}년 드래프트 풀. 풀(누가 그해에 리그에 들어오는가)은 실제 역사 그대로이고, 지명 순서는 이 세계의 성적이 정한다 (draft.ts).
+// 그해 1~3라운드 지명자 전원(NBA에서 못 뛴 선수는 순위로 추정: estimated) + 4라운드 이하에서 NBA에서 뛴 선수 + 미지명으로 그 시즌에 데뷔한 선수.
+// 수준·개성은 신인 시즌(늦게 온 선수는 합류한 시즌)과 처음 네 시즌의 기록에서. 나이는 드래프트 때 나이. 아직 뛰는 젊은 선수의 전성기는 내다본 값이다.
+// retire는 실제로 은퇴한 시즌의 나이다 (은퇴한 선수만).`),
+      "import { RATING_KEYS } from '../../team/generate.ts';",
+      "import type { DraftClass, ProspectSpec } from '../types.ts';",
+      '',
+      "const tweaks = (t: number[]) => Object.fromEntries(RATING_KEYS.map((k, i) => [k, t[i]]).filter(([, v]) => v)) as ProspectSpec['tweaks'];",
+      'const p = (id: string, kr: string, en: string, pos: number, age: number, level: number, c: [number, number, number], t: number[], extra: Partial<ProspectSpec> = {}): ProspectSpec =>',
+      '  ({ id, name: { kr, en }, pos, age, level, peak: c[0], peakAge: c[1], declineAge: c[2], consistency: 60, tweaks: tweaks(t), ...extra });',
+      '',
+      `export const ${draftConst(range)}: Record<number, DraftClass> = {`,
+    ];
+    for (let year = from; year <= to; year++) {
+      lines.push(`  ${year}: {`, `    year: ${year},`, '    prospects: [');
+      for (const b of list.filter((x) => x.p.set === `draft${year}`)) {
+        lines.push(`      p(${q(b.p.id)}, ${q(b.p.kr)}, ${q(b.p.en)}, ${b.pos}, ${b.age}, ${b.level}, [${b.peak}, ${b.peakAge}, ${b.declineAge}], ${tw(b)}${extras(b, false)}),`);
+      }
+      lines.push('    ],', '  },');
+    }
+    lines.push('};', '');
+    writeFileSync(join(OUT_DIR, `${draftFile(range)}.ts`), lines.join('\n'));
+  }
+  const index = [
+    `// 자동 생성 파일: node scripts/nba/build-data.ts`,
+    `// 연도별 드래프트 풀 (${FIRST_POOL}~${LAST_POOL})을 한데 모은다. 풀은 구간별 파일(draft-YYYY-YYYY.ts)에 있다.`,
+    "import type { DraftClass } from '../types.ts';",
+    ...DRAFT_FILES.map((r) => `import { ${draftConst(r)} } from './${draftFile(r)}.ts';`),
+    '',
+    `export const DRAFT_CLASSES: Record<number, DraftClass> = { ${DRAFT_FILES.map((r) => `...${draftConst(r)}`).join(', ')} };`,
+    '',
+  ];
+  writeFileSync(join(OUT_DIR, 'draft-classes.ts'), index.join('\n'));
+}
+
+// ---------- 요약 ----------
+function summarize(built: Built[], report: boolean, expPeak: (pick: number) => number, expRookie: (pick: number) => number) {
+  const ovr = (b: Built) => overall({ id: '', name: '', pos: b.pos, ratings: b.ratings });
+  const roster = built.filter((b) => b.p.set === 'roster1984');
+  const sorted = roster.map(ovr).sort((a, b) => b - a);
+  const at = (rank: number) => sorted[Math.min(sorted.length - 1, rank - 1)];
+  console.log(`1984-85 로스터 ${roster.length}명 · 종합: 1위 ${at(1)} · 5위 ${at(5)} · 24위(올스타 수) ${at(24)} · 115위(주전 수) ${at(115)} · 200위 ${at(200)} · 최하 ${at(sorted.length)}`);
+  const teams = [...new Set(roster.map((b) => b.p.team))];
+  const strength = teams.map((t) => {
+    const top = roster.filter((b) => b.p.team === t).map(ovr).sort((a, b) => b - a);
+    return { t, top5: mean(top.slice(0, 5)), top8: mean(top.slice(0, 8)) };
+  }).sort((a, b) => b.top8 - a.top8);
+  console.log(`구단 전력(상위 8명 평균): ${strength.map((x) => `${x.t} ${x.top8.toFixed(1)}`).join(' · ')}`);
+  for (let y = FIRST_POOL; y <= LAST_POOL; y++) {
+    if (!report && y > 1990 && y % 5 !== 0 && y !== LAST_POOL) continue;
+    const pool = built.filter((b) => b.p.set === `draft${y}`);
+    const best = [...pool].sort((a, b) => b.peak - a.peak).slice(0, 5);
+    console.log(`${y} 풀 ${pool.length}명 · 전성기 상위: ${best.map((b) => `${b.p.kr} ${b.peak}`).join(', ')} · 추정 ${pool.filter((b) => b.estimated).length}명`);
+  }
+  console.log(`순위 기대 전성기: 1순위 ${expPeak(1).toFixed(1)} · 3순위 ${expPeak(3).toFixed(1)} · 10순위 ${expPeak(10).toFixed(1)} · 30순위 ${expPeak(30).toFixed(1)} · 50순위 ${expPeak(50).toFixed(1)} / 신인 종합 1순위 ${expRookie(1).toFixed(1)} · 30순위 ${expRookie(30).toFixed(1)}`);
+  const ceil = built.filter((b) => b.ceiling != null);
+  console.log(`기대에 못 미친 로터리 지명자 ${ceil.length}명: ${ceil.map((b) => `${b.p.kr}(${b.p.draft?.year} ${b.p.draft?.pick}순위, ${b.peak}→${b.ceiling} ${b.shortfall})`).join(', ')}`);
+  if (report) {
+    console.log('\n[1984-85 상위 40명] 종합(목표) 전성기 · 능력치');
+    for (const b of [...roster].sort((a, b) => ovr(b) - ovr(a)).slice(0, 40)) {
+      console.log(`  ${b.p.kr.padEnd(10)} ${b.p.team} ${b.pos} ${b.age}세  ${ovr(b)}(${b.target.toFixed(0)}) 전성기 ${b.peak}/${b.peakAge}~${b.declineAge} 슛욕심 ${b.shots}  ${RATING_KEYS.map((k) => `${k} ${b.ratings[k]}`).join(' ')}`);
+    }
+  }
+}
+
+// 다른 스크립트가 기록 → 종합 환산(targetOvr)만 가져다 쓸 때는 데이터를 다시 만들지 않는다
+if (import.meta.main) main();

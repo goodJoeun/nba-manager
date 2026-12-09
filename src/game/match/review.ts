@@ -1,6 +1,7 @@
 // 경기 후 코치 총평: 박스스코어에서 승부를 가른 지점, 전술이 통했는지, 눈에 띈 선수를 뽑아 몇 줄로 정리한다.
 // 다음 경기의 전술·선발을 정할 때 근거가 되도록, 숫자를 붙여 사실 위주로 쓴다.
 import type { BoxPlayer, BoxTeam, LogEvent, Tactics } from '../types.ts';
+import { TUNING } from './engine.ts';
 
 const sum = (t: BoxTeam, f: (p: BoxPlayer) => number) => t.players.reduce((s, p) => s + f(p), 0);
 const pct = (made: number, tried: number) => (tried ? Math.round((100 * made) / tried) : 0);
@@ -67,8 +68,8 @@ export function reviewMatch(mine: BoxTeam, opp: BoxTeam, tactics: Partial<Tactic
   lines.push(`${top.name} ${top.pts}점 (야투 ${top.fgm}/${top.fga})${topShare >= 35 ? ` — 팀 슛의 ${topShare}%를 혼자 던졌습니다. 의존도가 높습니다.` : '.'}`);
   const cold = mine.players.filter((p) => p !== top && p.fga >= 8 && pct(p.fgm, p.fga) < 30).sort((x, y) => y.fga - x.fga)[0];
   if (cold) lines.push(`${cold.name}${(cold.name.charCodeAt(cold.name.length - 1) - 0xac00) % 28 > 0 ? '은' : '는'} 야투 ${cold.fgm}/${cold.fga}로 부진했습니다.`);
-  const fouledOut = mine.players.filter((p) => p.pf >= 5).map((p) => p.name);
-  if (fouledOut.length) lines.push(`${fouledOut.join(', ')} 5반칙 퇴장. 파울 관리가 필요합니다.`);
+  const fouledOut = mine.players.filter((p) => p.pf >= TUNING.foulOutLimit).map((p) => p.name);
+  if (fouledOut.length) lines.push(`${fouledOut.join(', ')} ${TUNING.foulOutLimit}반칙 퇴장. 파울 관리가 필요합니다.`);
   const oppTop = opp.players.reduce((x, y) => (y.pts > x.pts ? y : x));
   if (oppTop.pts >= 25) lines.push(`상대 ${oppTop.name}에게 ${oppTop.pts}점을 내줬습니다. 다시 만나면 집중 마크를 고려할 만합니다.`);
   if (a.bench - b.bench >= 10) lines.push(`벤치 득점 ${a.bench} 대 ${b.bench}로 앞섰습니다.`);

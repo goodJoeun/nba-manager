@@ -35,7 +35,7 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
       <div className="cover-art" aria-hidden="true" />
 
       <div className="cover-inner">
-        <h1 className="cover-title"><span className="ct-logo">SLAM DUNK</span> <span className="ct-sub">BASKETBALL MANAGER</span></h1>
+        <h1 className="cover-title"><span className="ct-logo">NBA 1984</span> <span className="ct-sub">BASKETBALL MANAGER</span></h1>
 
         <nav className="cover-menu" aria-label="시작 메뉴">
           {last && (

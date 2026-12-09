@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ModalBox, Seg } from '@/components/shared/ui';
 
 export const FEEDBACK_TO = 'euny_sky11@naver.com';
-const GAME = 'SLAM DUNK 매니저';
+const GAME = 'NBA 매니저';
 
 type Kind = 'idea' | 'bug' | 'etc';
 const KINDS: Record<Kind, string> = { idea: '개선 의견', bug: '버그 제보', etc: '기타' };

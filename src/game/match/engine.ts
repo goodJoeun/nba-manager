@@ -52,17 +52,42 @@ export const TUNING = {
   foulTroubleMax: 2, // 파울 관리로 동시에 벤치에 앉히는 선수 수의 상한 (셋 이상 앉히면 코트가 무너진다)
   makeSkill: 0.27, // (공격 능력 - 수비 능력) 1.0 차이당 성공률 변화. 크면 전력 차가 곧바로 큰 점수 차가 된다
   offReboundWeight: 0.38,
+  // 기록이 한 선수에게 몰리는 정도 (능력의 거듭제곱). 클수록 전문 선수(리바운더·블로커·포인트가드)가 독차지한다
+  reboundPower: 3,
+  blockPower: 4,
+  assistPower: 4,
+  // 어시스트를 누가 했는지 고를 때 패스 능력치(pss)의 몫. 나머지는 공격IQ다. 0.7이 고교 판의 식(패스 능력) 그대로다.
+  // 실제 어시스트 비율에서 패스 능력치를 환산한 리그(NBA 판)는 1로 둔다: 공격IQ가 높은 득점원이 어시스트까지 가져가지 않게
+  assistSkill: 0.7,
+  blockPivot: 0.5, // 블록 능력의 기준점: 수비 팀 평균이 이 값일 때 슛 종류별 블록 기준 확률이 그대로 나온다 (눈금이 다른 리그는 그 리그의 보통 팀에 맞춘다)
+  // 팀의 블록 확률 = 슛 종류별 기준 × (팀 블록 능력 / blockPivot)^blockTeamExp. 팀 블록 능력은 코트 위 다섯 명의 거듭제곱 평균(blockTeamPower, 1이면 산술 평균)이다.
+  // 둘 다 blockPower와 같게 두면 팀의 블록 수가 다섯 명의 (블록 능력)^blockPower 합에 비례한다: 뛰어난 블로커 한 명이 팀의 블록 수를 끌어올린다 (NBA 판)
+  blockTeamPower: 1,
+  blockTeamExp: 2,
+  teamRebound: 0, // 아무도 잡지 못한 리바운드(공이 밖으로 나가 팀 리바운드로 적히는 것)의 비율. 개인 기록에 잡히지 않는다
+  // 리바운드 능력에서 리바운드 능력치(reb)의 몫. 나머지는 몸(키·점프·힘, 4:2:1.5)이다. 0.25가 고교 판의 식 그대로다.
+  // 실제 리바운드 비율에서 환산한 능력치를 쓰는 리그(NBA 판)는 크게 둔다: 키만 크고 리바운드를 안 잡는 선수가 리바운드 1위가 되지 않게
+  reboundSkill: 0.25,
+  // 팀 패스 능력(passPivot이 기준) 1.0 차이당 어시스트 확률 배율의 변화. 0.8이 고교 판의 식(0.6 + 0.8 × 팀 패스 능력) 그대로다.
+  // NBA 판은 크게 둔다: 패스가 좋은 팀(1984-85 레이커스 31.4개)과 아닌 팀(필라델피아 23.7개)의 어시스트 수가 벌어진다
+  assistTeam: 0.8,
+  // 홈 이점: 홈 팀의 슛 성공률에 더하고 원정 팀에서 뺀다 (0이면 없음. 고교 판은 중립 구장이다)
+  homeMake: 0,
   conditionPlay: 0.12, // 컨디션 0인 선수의 경기력 감소 폭 (컨디션 60이면 약 5%)
   energyDrain: 0.00045,
   energyRecover: 0.0012,
   // 아래 세 묶음은 능력치를 올려도 승률이 거의 변하지 않던 지구력·골밑 기술·패스에 값어치를 준다 (scripts/balance/training-effect.ts)
-  // 지구력(0~1, 0.5가 기준)이 체력에 주는 영향: 코트에서 덜 지치고, 벤치에서 더 빨리 회복한다
+  // 지구력(0~1, endurancePivot이 기준)이 체력에 주는 영향: 코트에서 덜 지치고, 벤치에서 더 빨리 회복한다
   enduranceDrain: 2.0, // 지구력 1.0 차이당 체력 소모 배율 변화
   enduranceRecover: 1.5, // 지구력 1.0 차이당 벤치 회복 배율 변화
   fatigue: 0.25, // 체력이 바닥났을 때 능력이 떨어지는 비율
   // 골밑 기술(insidePivot이 기준) 1.0 차이당 골밑슛·포스트업 성공률 변화. 포스트업은 비효율적인 슛이라, 시도만 늘어서는 팀에 도움이 되지 않는다
   insideTouch: 0.18, insidePivot: 0.6,
-  passMake: 0.10, // 팀 패스 능력(0.5가 기준) 1.0 차이당 슛 성공률 변화: 패스가 좋은 팀은 더 좋은 슛 기회를 만든다
+  passMake: 0.10, // 팀 패스 능력(passPivot이 기준) 1.0 차이당 슛 성공률 변화: 패스가 좋은 팀은 더 좋은 슛 기회를 만든다
+  // 능력치 눈금에 묶인 기준점: 이 값보다 높으면 득, 낮으면 손해다. 고교 판은 0.5 (능력치 50). 눈금이 다른 리그(NBA 판)는 그 리그의 보통 선수에 맞춘다
+  endurancePivot: 0.5, // 지구력 (체력 소모·회복)
+  passPivot: 0.5, // 팀 패스 능력
+  shooterPivot: 0.5, // 존을 상대하는 팀의 3점 능력
 
   // 교체
   tiredEnergy: 0.6, // 이 아래로 떨어지면 벤치로
@@ -178,7 +203,7 @@ export function tacticLoad(defense: Defense | null | undefined, pace: number) {
 }
 
 // 코트 위에서 1초 뛸 때 줄어드는 체력 (0~1 기준). style은 전술 배율.
-export const energyPerSecond = (endurance: number, style = 1) => TUNING.energyDrain * style * Math.max(0.4, 1 + TUNING.enduranceDrain * (0.5 - endurance));
+export const energyPerSecond = (endurance: number, style = 1) => TUNING.energyDrain * style * Math.max(0.4, 1 + TUNING.enduranceDrain * (TUNING.endurancePivot - endurance));
 
 // 경기 시작 때의 체력 (0~1): 지친 채로 경기에 나오면 체력이 덜 찬 상태로 시작한다
 export const startEnergy = (condition: number | null | undefined) => (condition == null ? 1 : 0.7 + 0.3 * (condition / 100));
@@ -236,7 +261,9 @@ export function composites(p: BasePlayer): Composites {
     mid: 0.8 * r(p, 'mid') + 0.2 * r(p, 'oiq'),
     three: 0.85 * r(p, 'tp') + 0.15 * r(p, 'oiq'),
     ft: r(p, 'ft'),
-    rebounding: 0.4 * r(p, 'hgt') + 0.2 * r(p, 'jmp') + 0.15 * r(p, 'str') + 0.25 * r(p, 'reb'),
+    rebounding: TUNING.reboundSkill === 0.25
+      ? 0.4 * r(p, 'hgt') + 0.2 * r(p, 'jmp') + 0.15 * r(p, 'str') + 0.25 * r(p, 'reb')
+      : ((1 - TUNING.reboundSkill) * (0.4 * r(p, 'hgt') + 0.2 * r(p, 'jmp') + 0.15 * r(p, 'str'))) / 0.75 + TUNING.reboundSkill * r(p, 'reb'),
     // 1대1 수비: 맡은 상대를 막는 힘 (대인 수비)
     defInterior: 0.35 * r(p, 'hgt') + 0.2 * r(p, 'str') + 0.15 * r(p, 'jmp') + 0.3 * r(p, 'mdf'),
     defPerimeter: 0.4 * r(p, 'spd') + 0.4 * r(p, 'mdf') + 0.1 * r(p, 'hgt') + 0.1 * r(p, 'str'),
@@ -244,7 +271,8 @@ export function composites(p: BasePlayer): Composites {
     helpInterior: 0.35 * r(p, 'hgt') + 0.15 * r(p, 'jmp') + 0.1 * r(p, 'str') + 0.3 * r(p, 'tdf') + 0.1 * r(p, 'diq'),
     helpPerimeter: 0.35 * r(p, 'spd') + 0.45 * r(p, 'tdf') + 0.2 * r(p, 'diq'),
     stealing: 0.45 * r(p, 'spd') + 0.35 * r(p, 'diq') + 0.2 * r(p, 'mdf'),
-    blocking: 0.5 * r(p, 'hgt') + 0.3 * r(p, 'jmp') + 0.1 * r(p, 'diq') + 0.1 * r(p, 'tdf'),
+    // 블록 전용 능력치(NBA 판)가 있으면 그것만 본다: 키·점프는 그 능력치를 만든 실제 블록 기록에 이미 들어 있다
+    blocking: p.ratings.blk != null ? p.ratings.blk / 100 : 0.5 * r(p, 'hgt') + 0.3 * r(p, 'jmp') + 0.1 * r(p, 'diq') + 0.1 * r(p, 'tdf'),
     endurance: r(p, 'end'),
     usage: 0, // 아래에서 계산한다
   };
@@ -286,6 +314,8 @@ interface GamePlayer {
   rank: number; // 교체 판단에 쓰는 가치. 선발은 감독이 고른 선수이므로 벤치보다 낮게 보지 않는다
   form: number; // 당일 컨디션 보정 (일관성에 따른 기복 + 사기)
   clutch: boolean; // 승부사
+  shots: number; // 슛 욕심 (숨은 능력치, 1이 보통)
+  steals: number; // 가로채기 성향 (숨은 능력치, 1이 보통)
   energy: number; // 0~1
   fit: number; // 그날 컨디션에 따른 경기력 배율 (경기 중에는 변하지 않는다)
   injured: boolean;
@@ -315,7 +345,7 @@ interface GameTeam {
 function prepared(p: BasePlayer, bonus: number): BasePlayer {
   if (!bonus) return p;
   const ratings = { ...p.ratings };
-  for (const k of Object.keys(ratings) as (keyof typeof ratings)[]) if (k !== 'hgt') ratings[k] = Math.min(99, ratings[k] + bonus);
+  for (const k of Object.keys(ratings) as (keyof typeof ratings)[]) if (k !== 'hgt' && ratings[k] != null) ratings[k] = Math.min(99, ratings[k]! + bonus);
   return { ...p, ratings };
 }
 
@@ -331,6 +361,8 @@ function setupTeam(team: EngineTeam, rng: Rng, auto: boolean, prep = 0): GameTea
       rank: i < 5 ? Math.max(overall(p), benchBest * 1.05) : overall(p),
       form: rng.gauss(0, T.formSd + T.formInconsistency * (1 - consistency)) + (T.moraleForm * ((p.morale ?? 60) - 60)) / 40,
       clutch: p.trait === 'clutch',
+      shots: p.hidden?.shots ?? 1,
+      steals: p.hidden?.steals ?? 1,
       energy: startEnergy(p.condition), fit: conditionPlay(p.condition),
       injured: (p.injuredDays ?? 0) > 0,
       since: 0, stat: emptyLine(), starter: i < 5, home: i < 5 ? i : -1,
@@ -374,6 +406,9 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
   const clutchTime = () => period >= 4 && clock <= T.crunchSeconds && Math.abs(teams[0].score - teams[1].score) <= T.crunchMargin;
   const eff = (p: GamePlayer, key: keyof Composites) => p.c[key] * (1 - T.fatigue * (1 - p.energy)) * p.fit * (1 + p.form + (p.clutch && clutchTime() ? T.clutchBoost : 0));
   const avg = (team: GameTeam, key: keyof Composites) => team.court.reduce((s, p) => s + eff(p, key), 0) / 5;
+  const teamBlocking = (team: GameTeam) => T.blockTeamPower === 1
+    ? avg(team, 'blocking')
+    : (team.court.reduce((s, p) => s + eff(p, 'blocking') ** T.blockTeamPower, 0) / 5) ** (1 / T.blockTeamPower);
   const avgEnergy = (team: GameTeam) => team.court.reduce((s, p) => s + p.energy, 0) / 5;
   const pick = (players: GamePlayer[], weightFn: (p: GamePlayer) => number) => players[rng.weighted(players.map(weightFn))];
   const isFinal = () => period >= 4;
@@ -420,7 +455,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
           p.stat.sec += sec;
           p.energy = Math.max(0, p.energy - sec * energyPerSecond(p.c.endurance, p === marker ? style * T.deny.drain : style));
         } else {
-          p.energy = Math.min(1, p.energy + sec * T.energyRecover * Math.max(0.4, 1 + T.enduranceRecover * (p.c.endurance - 0.5)));
+          p.energy = Math.min(1, p.energy + sec * T.energyRecover * Math.max(0.4, 1 + T.enduranceRecover * (p.c.endurance - T.endurancePivot)));
         }
       }
     }
@@ -439,13 +474,14 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
 
   // 자동 교체: 지친 선수는 쉬게 하고, 회복한 주전은 복귀. 접전 막판엔 베스트 5, 승부가 기울면 벤치.
   // 직접 지휘하는 팀은 퇴장 선수의 빈자리만 채운다.
-  function autoSubstitute(team: GameTeam, opp: GameTeam) {
+  // onlyGone: 퇴장·부상으로 더 뛸 수 없는 선수의 자리만 채운다 (공격권 도중에 부른다).
+  function autoSubstitute(team: GameTeam, opp: GameTeam, onlyGone = false) {
     const margin = Math.abs(team.score - opp.score);
     const crunch = isFinal() && clock <= T.crunchSeconds && margin <= T.crunchMargin;
     const garbage = (period === 4 && margin >= T.garbageMargin) || ((period === 3 || (period === 2 && clock <= 300)) && margin >= T.garbageMarginEarly);
-    // 파울 관리: 1Q 2개, 2Q 3개, 이후 4개면 아낀다. 여럿이 걸리면 파울이 많은 순(같으면 주전 먼저)으로 상한까지만 앉힌다
+    // 파울 관리: 5반칙 규칙이면 1Q 2개, 2Q 3개, 이후 4개면 아낀다 (6반칙이면 하나씩 더). 여럿이 걸리면 파울이 많은 순(같으면 주전 먼저)으로 상한까지만 앉힌다
     const saving = crunch || period > 4 || (period === 4 && clock <= 300) ? [] : team.players
-      .filter((p) => !gone(p) && p.stat.pf >= Math.min(4, period + 1))
+      .filter((p) => !gone(p) && p.stat.pf >= Math.min(T.foulOutLimit - 1, period + T.foulOutLimit - 4))
       .sort((a, b) => b.stat.pf - a.stat.pf || b.rank - a.rank)
       .slice(0, T.foulTroubleMax);
     const foulTrouble = (p: GamePlayer) => saving.includes(p);
@@ -460,7 +496,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
 
     for (let slot = 0; slot < 5; slot++) {
       const cur = team.court[slot];
-      if (!team.auto && !gone(cur)) continue;
+      if ((onlyGone || !team.auto) && !gone(cur)) continue;
       const offCourt = team.players.filter((p) => !team.court.includes(p));
       let pool = offCourt.filter((p) => ready(p) && (p.home === slot || Math.abs(p.pos - (slot + 1)) <= 1));
       if (!pool.length && gone(cur)) pool = offCourt.filter((p) => !gone(p));
@@ -474,7 +510,10 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
   function addFoul(def: GameTeam, player: GamePlayer) {
     player.stat.pf++;
     def.teamFouls++;
-    if (player.stat.pf >= T.foulOutLimit) say(def, `${player.name} 5반칙 퇴장`, { kind: 'foulout', actor: player.id });
+    if (player.stat.pf >= T.foulOutLimit) {
+      say(def, `${player.name} ${T.foulOutLimit}반칙 퇴장`, { kind: 'foulout', actor: player.id });
+      autoSubstitute(def, teams[1 - teams.indexOf(def)], true); // 퇴장한 선수는 그 자리에서 나간다 (공격권이 끝날 때까지 남아 파울을 더 하지 않게)
+    }
   }
 
   // 자유투. 마지막 구가 빗나가면 true (리바운드 상황)
@@ -495,17 +534,21 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
     return lastMissed;
   }
 
-  // 리바운드. 공격 리바운드면 잡은 선수, 수비 리바운드면 null
-  function rebound(off: GameTeam, def: GameTeam, orbMult = 1) {
+  // 리바운드. 공격 팀이 잡았는지와 잡은 선수 (팀 리바운드면 null)
+  function rebound(off: GameTeam, def: GameTeam, orbMult = 1): { offensive: boolean; who: GamePlayer | null } {
     const zone = def.tactics.defense === 'zone' ? T.zone.defReb : 1;
     const o = avg(off, 'rebounding') * T.offReboundWeight * orbMult;
     const d = avg(def, 'rebounding') * zone;
     const offensive = rng.chance(o / (o + d));
     const team = offensive ? off : def;
-    const who = pick(team.court, (p) => eff(p, 'rebounding') ** 3);
+    if (T.teamRebound && rng.chance(T.teamRebound)) {
+      say(team, `${team.name} 팀 리바운드`, { kind: 'rebound', offensive });
+      return { offensive, who: null };
+    }
+    const who = pick(team.court, (p) => eff(p, 'rebounding') ** T.reboundPower);
     who.stat[offensive ? 'orb' : 'drb']++;
     say(team, `${who.name} ${offensive ? '공격' : '수비'} 리바운드`, { kind: 'rebound', actor: who.id, offensive });
-    return offensive ? who : null;
+    return { offensive, who };
   }
 
   // 누가 쏠지: 공격 비중 + 전술 중심에 맞는 선수 + 에이스 지정 / 상대의 집중 마크
@@ -521,7 +564,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
   function chooseShooter(off: GameTeam, def: GameTeam, deny: Deny, marker: GamePlayer | undefined) {
     const focus = off.tactics.focus;
     const weights = off.court.map((p) => {
-        let w = p.c.usage ** 3 * (0.5 + 0.5 * p.energy);
+        let w = p.c.usage ** 3 * p.shots * (0.5 + 0.5 * p.energy);
         const role = offenseRole(off, p);
         if (role === 'aggressive') w *= T.roles.aggressiveUsage;
         else if (role === 'conservative') w *= T.roles.conservativeUsage;
@@ -572,10 +615,10 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
     let putback: GamePlayer | null = null; // 공격 리바운드를 잡아 곧바로 올려놓으려는 선수
     // 리바운드 다툼. 공격 팀이 잡으면 true (공격이 이어진다)
     const board = (orbMult: number, canPutback = true) => {
-      const who = rebound(off, def, orbMult);
-      if (!who) return false;
+      const { offensive, who } = rebound(off, def, orbMult);
+      if (!offensive) return false;
       secondChance = true;
-      putback = canPutback && rng.chance(T.putbackChance) ? who : null;
+      putback = who && canPutback && rng.chance(T.putbackChance) ? who : null;
       return true;
     };
     while (clock > 0) {
@@ -646,7 +689,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         const loser = pick(off.court, (p) => p.c.usage * (1.3 - p.c.ballHandling) * (offenseRole(off, p) === 'aggressive' ? T.roles.aggressiveTov : 1));
         loser.stat.tov++;
         if (rng.chance(T.stealShare)) {
-          const thief = pick(def.court, (p) => eff(p, 'stealing') ** 3 * (defenseRole(def, p) === 'tight' ? T.roles.tightSteal : 1));
+          const thief = pick(def.court, (p) => eff(p, 'stealing') ** 3 * (defenseRole(def, p) === 'tight' ? T.roles.tightSteal : 1) * p.steals);
           thief.stat.stl++;
           say(def, `${thief.name} 스틸 (${loser.name} 턴오버)`, { kind: 'steal', actor: thief.id, other: loser.id });
         } else {
@@ -678,9 +721,9 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       const defense = own * eff(defender, defKey) + (1 - own) * avg(def, helpKey);
 
       let pMake = S.make + T.makeSkill * T.shotSkill[type] * (eff(shooter, type) - defense);
-      pMake += T.passMake * (avg(off, 'passing') - 0.5); // 팀 패스 시너지
+      pMake += T.passMake * (avg(off, 'passing') - T.passPivot); // 팀 패스 시너지
       if (inside) pMake += T.insideTouch * (shooter.raw.ins / 100 - T.insidePivot); // 골밑 기술: 몸싸움 속에서도 마무리한다
-      if (zone) pMake += inside ? T.zone.insideMake : T.zone.outsideMake + T.zone.shooterBurn * (avg(off, 'three') - 0.5); // 슈터가 좋으면 존이 뚫린다
+      if (zone) pMake += inside ? T.zone.insideMake : T.zone.outsideMake + T.zone.shooterBurn * (avg(off, 'three') - T.shooterPivot); // 슈터가 좋으면 존이 뚫린다
       // 공격 중심이 상대 수비의 약한 쪽을 노리면 더 잘 들어간다 (반대로 강한 쪽을 노리면 손해)
       if (off.tactics.focus === 'inside' && inside) pMake += T.focusRead.inside;
       if (off.tactics.focus === 'outside' && !inside) pMake += T.focusRead.outside;
@@ -710,6 +753,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       if (deny) pMake += shooter === deny.target ? T.deny.make * deny.power * def.plan : Math.max(0, T.deny.othersMake + T.deny.othersHelp * (1 - deny.power));
       if (shooter === marker) pMake += T.deny.markerMake; // 수비에 힘을 쏟은 만큼 슛이 무뎌진다
       if (off.run >= T.runThreshold) pMake += Math.min(T.runBoostMax, off.run * T.runBoostPerPoint); // 기세
+      if (T.homeMake && !opts.neutral) pMake += off === teams[0] ? T.homeMake : -T.homeMake;
       if (tip) pMake += T.putbackMake;
       if (period >= 3 && diff >= T.coastMargin) pMake += T.coastMake; // 크게 앞서면 무리하지 않는다
       pMake = clamp(pMake, 0.05, 0.9);
@@ -717,8 +761,8 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       const fouled = rng.chance(S.foul * (zone ? T.zone.shootingFoul : 1) * foulRisk(def, defender));
       if (fouled) addFoul(def, pick(def.court, (p) => (p === defender ? 3 : 1)));
 
-      if (!fouled && rng.chance(S.block * (avg(def, 'blocking') / 0.5) ** 2)) {
-        const blocker = pick(def.court, (p) => eff(p, 'blocking') ** 4);
+      if (!fouled && rng.chance(S.block * (teamBlocking(def) / T.blockPivot) ** T.blockTeamExp)) {
+        const blocker = pick(def.court, (p) => eff(p, 'blocking') ** T.blockPower);
         blocker.stat.blk++;
         shooter.stat.fga++;
         if (type === 'three') shooter.stat.tpa++;
@@ -739,8 +783,8 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         const mates = off.court.filter((p) => p !== shooter);
         let text = `${shooter.name} ${SHOT_LABEL[type]} 성공`;
         let assist: string | undefined;
-        if (rng.chance(S.assist * (0.6 + 0.8 * avg(off, 'passing')))) {
-          const passer = pick(mates, (p) => eff(p, 'passing') ** 4 * (offenseRole(off, p) === 'pass' ? T.roles.passAssist : 1));
+        if (rng.chance(S.assist * (1 - T.assistTeam * T.passPivot + T.assistTeam * avg(off, 'passing')))) {
+          const passer = pick(mates, (p) => (T.assistSkill === 0.7 ? eff(p, 'passing') : eff(p, 'passing') * (T.assistSkill * p.raw.pss + (1 - T.assistSkill) * p.raw.oiq) / (100 * p.c.passing)) ** T.assistPower * (offenseRole(off, p) === 'pass' ? T.roles.passAssist : 1));
           passer.stat.ast++;
           assist = passer.id;
           text += ` (어시스트 ${passer.name})`;

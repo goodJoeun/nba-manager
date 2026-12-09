@@ -3,6 +3,7 @@
 import { makeRng } from '../../src/game/rng.ts';
 import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
 import { DRAFT_CLASSES } from '../../src/game/nba/data/draft-classes.ts';
+import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
 import { rollPeak, advanceDraft, draftDone, draftOrder, onTheClock, openDraft, userSelect } from '../../src/game/nba/draft.ts';
 import type { DraftClass, StandingLine } from '../../src/game/nba/types.ts';
 
@@ -36,11 +37,21 @@ for (const year of [1985, 1987, 1990]) {
   check(outside === 0, `${year}: 로터리 자리는 탈락 팀만`);
 }
 
-// 지명: 견본 풀을 늘려 한 라운드를 돌린다
-const base = DRAFT_CLASSES[1984].prospects;
+// 실제 드래프트 풀 (scripts/nba/build-data.ts)
+for (let y = 1985; y <= 1990; y++) {
+  const ps = DRAFT_CLASSES[y]?.prospects ?? [];
+  check(ps.length >= 60 && new Set(ps.map((x) => x.id)).size === ps.length, `${y} 드래프트 풀 ${ps.length}명`);
+}
+const ewing = DRAFT_CLASSES[1985].prospects.find((x) => x.id === 'ewingpa01');
+check(ewing?.real?.pick === 1 && ewing.peak >= 88, '1985년 1순위 패트릭 유잉');
+const sabonis = DRAFT_CLASSES[1986].prospects.find((x) => x.id === 'sabonar01');
+check(sabonis?.arrives === 1995, '사보니스는 1986년에 지명되고 1995년에 온다');
+
+// 지명: 견본 풀(1985년 실제 풀)의 전성기·수준을 순서대로 바꿔 한 라운드를 돌린다
+const base = DRAFT_CLASSES[1985].prospects;
 const cls: DraftClass = {
   year: 1985,
-  prospects: Array.from({ length: 50 }, (_, i) => ({ ...base[i % base.length], id: `p${i}`, peak: 95 - i, level: 75 - Math.floor(i / 2), real: { pick: i + 1, teamId: 'X' } })),
+  prospects: Array.from({ length: 50 }, (_, i) => ({ ...base[i % base.length], id: `p${i}`, peak: 95 - i, level: 75 - Math.floor(i / 2), ceiling: undefined, shortfall: undefined, arrives: undefined, real: { pick: i + 1, teamId: 'X' } })),
 };
 const rng = makeRng(7);
 const order = draftOrder(rng, 1985, standings, 2);
@@ -62,17 +73,20 @@ console.log(`     상위 5지명의 실제 순위: ${firstFive.map((i) => i + 1)
 check(Math.max(...firstFive) < 15, '상위 지명은 대체로 좋은 선수');
 
 // 전성기: 역사와 비슷하게, 기대에 못 미쳤던 선수는 기대만큼 클 수도 있다
-const jordan = base.find((x) => x.id.startsWith('jordan'))!;
-const bowie = base.find((x) => x.id.startsWith('bowie'))!;
+// 1984년 지명자는 개막 로스터에 들어 있다
+const jordan = ROSTERS_1984.find((x) => x.id === 'jordami01')!;
+const bowie = ROSTERS_1984.find((x) => x.id === 'bowiesa01')!;
 const bust = { ...bowie, shortfall: 'other' as const };
 const roll = (spec: typeof jordan) => Array.from({ length: 4000 }, (_, i) => rollPeak(makeRng(i + 1), spec));
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const j = roll(jordan).map((x) => x.peak);
 check(Math.abs(mean(j) - jordan.peak) < 1.5 && Math.min(...j) >= jordan.peak - 9, `조던의 전성기는 역사와 비슷하다 (평균 ${mean(j).toFixed(1)}, 최저 ${Math.min(...j)})`);
 const b = roll(bowie);
-check(Math.abs(mean(b.map((x) => x.peak)) - 86) < 1 && b.every((x) => (x.fragile ?? 1) > 1), '부상으로 못 큰 선수: 전성기는 기대치, 대신 잘 다친다');
+const ceil = bowie.ceiling!;
+check(bowie.shortfall === 'injury' && Math.abs(mean(b.map((x) => x.peak)) - ceil) < 1 && b.every((x) => (x.fragile ?? 1) > 1), `부상으로 못 큰 선수(보위): 전성기는 기대치 ${ceil}, 대신 잘 다친다`);
 const o = roll(bust).map((x) => x.peak);
-const reached = o.filter((x) => x >= 84).length / o.length;
-check(reached > 0.25 && reached < 0.5 && mean(o) > 74 && mean(o) < 82, `그 밖의 이유로 못 큰 선수: 기대만큼 크는 비율 ${(100 * reached).toFixed(0)}%, 평균 ${mean(o).toFixed(1)} (실제 72, 기대 86)`);
+const reached = o.filter((x) => x >= ceil - 2).length / o.length;
+const mid = (bowie.peak + ceil) / 2;
+check(reached > 0.25 && reached < 0.5 && Math.abs(mean(o) - mid) < 4, `그 밖의 이유로 못 큰 선수: 기대만큼 크는 비율 ${(100 * reached).toFixed(0)}%, 평균 ${mean(o).toFixed(1)} (실제 ${bowie.peak}, 기대 ${ceil})`);
 
 process.exit(failed ? 1 : 0);

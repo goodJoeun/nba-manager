@@ -1,13 +1,14 @@
 // NBA 판(1984~)이 고교 판 위에 더하는 데이터 모양. 설계는 docs/NBA_PLAN.md.
 // 경기 엔진(match/)·능력치(Ratings)·전술(Tactics)은 그대로 쓰고, 여기에는 리그·드래프트·계약처럼 프로에만 있는 것을 둔다.
-import type { BasePlayer, Player, Ratings, Tactics } from '../types.ts';
+import type { BasePlayer, Player, Ratings, Tactics, TraitKey } from '../types.ts';
 
 export interface NbaName { kr: string; en: string }
 
 // ---------- 구단·리그 ----------
 
 export type Conference = 'east' | 'west';
-export type Division = 'atlantic' | 'central' | 'midwest' | 'pacific';
+// 2004-05 시즌부터 디비전이 여섯이다 (동부 애틀랜틱·센트럴·사우스이스트, 서부 노스웨스트·퍼시픽·사우스웨스트)
+export type Division = 'atlantic' | 'central' | 'midwest' | 'pacific' | 'southeast' | 'northwest' | 'southwest';
 
 // season: 시즌이 시작하는 해 (1984 = 1984-85 시즌). 드래프트 연도와 같다: 1984 드래프트 -> 1984 시즌
 export interface FranchiseSpec {
@@ -18,32 +19,58 @@ export interface FranchiseSpec {
   division: Division;
   from: number; // 리그에 들어오는 시즌. 1984보다 뒤면 창단 구단 (그해 확장 드래프트)
   moves?: { season: number; city: NbaName; name?: NbaName }[]; // 연고지 이전·개명
+  align?: { season: number; conference: Conference; division: Division }[]; // 이 시즌부터 콘퍼런스·디비전이 바뀐다
 }
+
+export type TrainingIntensity = 'light' | 'normal' | 'hard';
 
 export interface NbaTeam {
   id: string;
   players: NbaPlayer[];
   tactics: Partial<Tactics>;
   lineup?: (string | null)[];
-  prestige: number; // 구단 수준: 구단주 목표·FA 선호·AI 코치진에 쓴다 (고교 판의 학교 수준과 같은 자리)
-  payroll?: number; // 3단계(계약·샐러리캡)부터
+  prestige: number; // 구단 수준 0~100: FA 선호·AI 코치진에 쓴다 (고교 판의 학교 수준과 같은 자리). 성적에 따라 오르내린다
+  tradition: number; // 구단 수준이 되돌아가는 곳 (1984년의 수준에서 시작해 우승할 때마다 조금씩 오른다)
+  training: TrainingIntensity; // 훈련 강도: 강할수록 선수가 빨리 크고(aging.ts) 더 자주 다친다
+  staff: number; // 코치진의 선수 육성 배율 (1이 보통). AI 구단은 구단 수준에서 정한다 (league.ts)
+  stash: NbaPlayer[]; // 지명했지만 아직 오지 않은 선수 (해외에서 뛰는 선수 등. arrives 시즌에 합류한다)
 }
 
 // ---------- 선수 ----------
 
 // 고교 판 Player에서 학년(year)과 입학 경위(joined)를 빼고 나이·경력·계약을 더한다.
+// 능력치(ratings)는 base + grow × 성장 비중 - decay × 하락 비중에서 나온다 (aging.ts ratingsOf). 성장·하락은 시즌이 끝날 때 한꺼번에 적용한다
 export interface NbaPlayer extends Omit<Player, 'year' | 'joined'> {
+  en: string; // 영문 이름
   age: number;
   exp: number; // NBA 경력(년). 0 = 신인
-  // 성장 곡선: peak까지 오르고 declineAge부터 내려간다. 실제 선수는 데이터에서, 생성 선수는 무작위로
+  // 성장 곡선: peak까지 오르고 declineAge부터 내려간다. 이 세계의 peak는 리그에 들어올 때 한 번 정한다 (draft.ts rollPeak)
   curve: { peak: number; peakAge: number; declineAge: number };
+  base: Ratings; // 들어올 때의 능력치
+  grow: number; // 들어온 뒤의 성장 (능력치 단위, 성장 비중을 곱해 더한다)
+  decay: number; // 나이에 따른 하락 (능력치 단위, 하락 비중을 곱해 뺀다)
   fragile?: number; // 부상 위험 배율 (1이 보통). 부상으로 기대에 못 미친 실존 선수는 높다
-  draft?: { year: number; round: number; pick: number; teamId: string }; // 이 세계에서 실제로 뽑힌 자리
-  realId?: string; // 실존 선수의 데이터 id (초상화·실제 기록 비교용)
-  contract?: Contract; // 3단계부터. 없으면 구단에 묶여 있다고 본다
+  draft?: { year: number; round: number; pick: number; teamId: string }; // 이 세계에서 실제로 뽑힌 자리 (미지명이면 없다)
+  realId?: string; // 실존 선수의 데이터 id (생성 선수는 없다)
+  real?: { pick?: number; teamId?: string; peak: number; ceiling?: number; retire?: number }; // 실제 역사: 지명, 전성기, 은퇴 나이 (비교·역사를 아는 감독용)
+  contract: Contract;
+  since: number; // 지금 구단에 온 시즌
+  stats: StatTotals; // 이번 시즌 기록 (정규 시즌)
+  career: CareerLine[]; // 지난 시즌들의 기록
+  honors?: string[]; // 받은 상 ('1986 MVP' …)
+  arrives?: number; // 이 시즌에 리그에 들어온다 (지명되고도 해외에 남은 선수)
+  scouted?: number; // 지명한 구단이 드래프트 때 본 전성기 예상 (화면에서 '드래프트 때 평가'로 보여 준다)
+  devShift?: number; // 육성(출전 시간·훈련·코치)으로 옮겨진 전성기 (aging.ts AGING.potential, ±3 안)
 }
 
+// 연봉은 그 시즌 샐러리캡에 대한 비율이다 (rules.ts capOf를 곱하면 백만 달러). years: 남은 시즌 수 (이번 시즌 포함)
 export interface Contract { salary: number; years: number; rookie?: boolean }
+
+export interface StatTotals {
+  gp: number; gs: number; sec: number; pts: number; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number;
+  orb: number; drb: number; ast: number; stl: number; blk: number; tov: number; pf: number;
+}
+export interface CareerLine extends StatTotals { season: number; teamId: string; age: number; ovr: number; playoffs?: StatTotals }
 
 // ---------- 드래프트 ----------
 
@@ -64,9 +91,23 @@ export interface ProspectSpec {
   peakAge: number;
   declineAge: number;
   consistency: number;
+  shots?: number; // 슛 욕심 (숨은 능력치, 없으면 1). 실제 사용률에서 정한다 (src/game/types.ts Hidden)
+  steals?: number; // 가로채기 성향 (숨은 능력치, 없으면 1). 실제 스틸 비율에서 정한다 (src/game/types.ts Hidden)
+  blk?: number; // 블록 능력치 (실제 블록 비율에서 환산한 값 그대로. 수준·개성과 따로 둔다. src/game/types.ts Ratings)
   tweaks: Partial<Ratings>; // 포지션 원형에서 벗어나는 개성 (고교 판 PlayerSpec.tweaks와 같은 뜻)
-  real?: { pick: number; teamId: string }; // 실제 지명 (1984년은 이대로 지명한 채 시작한다. 그 뒤로는 참고·AI 평가용)
-  arrives?: number; // 지명되고도 늦게 온 선수가 실제로 합류한 시즌 (예: 사보니스 1986 지명 -> 1995)
+  real?: { pick: number; teamId: string }; // 실제 지명 (그 해의 드래프트 풀에서는 참고·AI 평가용. 없으면 미지명으로 리그에 들어온 선수)
+  // 지명되고도 늦게 온 선수가 실제로 합류한 시즌 (예: 사보니스 1986 지명 -> 1995). level은 합류할 때의 수준이다
+  arrives?: number;
+  trait?: TraitKey; // 성격 (data-src/overrides.json). 없으면 처음 읽을 때 정한다 (people.ts)
+  estimated?: true; // NBA 기록이 없어 지명 순위로 추정한 선수 (지명되고도 NBA에서 뛰지 못한 선수 등)
+  retire?: number; // 실제로 은퇴한 시즌의 나이 (은퇴한 선수만). 이 세계의 은퇴를 실제 쪽으로 조금 끌어당긴다 (aging.ts)
+}
+
+// 1984-85 개막 로스터의 선수 한 명 (data/rosters-1984.ts). level·tweaks는 1984-85 시즌의 실력이고, age는 그 시즌의 나이다
+export interface RosterSpec extends Omit<ProspectSpec, 'real' | 'arrives'> {
+  teamId: string;
+  exp: number; // 1984-85 전까지의 프로 경력(년). ABA 시즌도 센다
+  draft?: { year: number; round: number; pick: number; teamId: string }; // 실제로 지명된 자리 (미지명이면 없다)
 }
 
 export interface DraftClass {
@@ -119,24 +160,59 @@ export interface Series {
   bestOf: 5 | 7;
 }
 
-export interface Fixture { day: number; home: string; away: string; score?: [number, number] }
+export interface Fixture { day: number; home: string; away: string; score?: [number, number]; playIn?: string }
+
+export interface Record82 { w: number; l: number; confW: number; confL: number; homeW: number; homeL: number; pf: number; pa: number; streak: number }
+
+export interface SeasonAwards {
+  mvp?: string; roy?: string; dpoy?: string; finalsMvp?: string; // 선수 id
+  allNba: string[][]; // 1~3팀, 각 5명
+  leaders: Record<'pts' | 'reb' | 'ast' | 'stl' | 'blk', { id: string; value: number }>;
+}
+
+// 한 시즌의 결산 (기록실). 선수 이름은 그때의 것을 함께 적어 둔다 (은퇴한 선수도 읽을 수 있게)
+export interface SeasonSummary {
+  season: number;
+  standings: (StandingLine & { conference: Conference; seed?: number; round?: number })[]; // round: 플레이오프에서 오른 라운드 (1~4, 우승 5, 못 나가면 없음)
+  champion: string;
+  runnerUp: string;
+  finals: [number, number]; // 우승 팀의 승, 준우승 팀의 승
+  awards: SeasonAwards;
+  names: Record<string, string>; // 위 기록에 나오는 선수 id -> 이름
+  draft?: { pick: number; teamId: string; id: string; name: string; realPick?: number }[]; // 그해 드래프트 1라운드
+}
+
+export interface RetiredPlayer {
+  id: string; name: string; en: string; realId?: string;
+  from: number; to: number; teams: string[]; // 뛴 시즌, 거친 구단 (순서대로)
+  age: number; // 은퇴한 나이 (마지막 시즌의 나이)
+  gp: number; pts: number; reb: number; ast: number; peakOvr: number;
+  honors: string[]; titles: number;
+  draft?: NbaPlayer['draft']; real?: NbaPlayer['real'];
+}
 
 // 저장되는 커리어 전체. 고교 판 Career와 나란히 두되, 화면이 함께 쓰는 필드(seed·counter·teams·userTeamId·staff·event …)는 이름을 맞춘다.
 export interface NbaCareer {
   version: 1;
   seed: number;
-  counter: number;
+  counter: number; // 난수 흐름: 하루를 진행할 때마다 늘린다 (같은 시드·같은 선택이면 같은 세계)
   nextId: number;
   season: number; // 1984 = 1984-85
   phase: SeasonPhase;
-  userTeamId: string;
+  userTeamId: string | null; // 무인 진행이면 null
   teams: Record<string, NbaTeam>;
   freeAgents: NbaPlayer[];
   schedule: Fixture[];
-  dayIndex: number;
-  playoffs?: { series: Series[]; champion?: string };
+  dayIndex: number; // 다음에 치를 날 (schedule의 day)
+  standings: Record<string, Record82>;
+  playoffs?: { series: Series[]; round: number; champion?: string; seeds: Record<string, number>; playIn?: Fixture[] };
   draft?: DraftState;
   pickOwners?: Record<string, string>; // `${year}-${round}-${originalTeamId}` -> 지금 가진 구단 (트레이드 단계부터)
-  history: { season: number; standings: StandingLine[]; champion: string }[];
+  board?: { year: number; offsets: Record<string, number> }; // 다음 드래프트 풀의 평판 (draft.ts draftBoard). 시즌이 시작할 때 정한다
+  history: SeasonSummary[];
+  retired: RetiredPlayer[];
+  titles: Record<string, number>; // 구단별 우승 횟수 (이 세계)
   lastSeason: number; // 마지막 시즌 (2026 = 2026-27). 이 시즌의 파이널이 끝나면 게임이 끝난다
+  finished?: boolean;
+  era: { pace: number; three: number; make: number; two?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
 }

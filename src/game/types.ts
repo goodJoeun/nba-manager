@@ -8,7 +8,9 @@ export type RatingKey =
   | 'mid' | 'tp' | 'oiq' | 'diq' | 'mdf' | 'tdf' | 'drb' | 'pss' | 'reb';
 // 수비 능력치는 셋으로 나뉜다. mdf 대인 수비: 맡은 상대를 1대1로 막는 힘 / tdf 팀 수비: 도움 수비·로테이션 /
 // diq 수비IQ: 읽고 예측하는 힘 (스틸·블록 타이밍, 도움 수비 판단). 예전 세이브에는 diq만 있어 불러올 때 채운다 (school.ts upgradeCareer)
-export type Ratings = Record<RatingKey, number>;
+// blk 블록: 블록 전용 능력치. NBA 판 선수에게만 있다 (실제 블록 비율에서 환산). 없으면 엔진이 키·점프·수비 능력치로 블록 능력을 셈한다 (고교 판).
+// 기본 17종(RatingKey)에 넣지 않은 것은 고교 판의 선수 생성·훈련·화면이 17종에 맞춰져 있어서다. NBA 화면(3단계)에서 수비 능력치 옆에 보여 준다
+export type Ratings = Record<RatingKey, number> & { blk?: number };
 
 export type ProgramKey = 'shooting' | 'inside' | 'ballwork' | 'defense' | 'physical' | 'tactics' | 'rest' | 'scout';
 export type IntensityKey = 'light' | 'normal' | 'hard';
@@ -48,7 +50,7 @@ export interface BasePlayer {
 export interface Player extends BasePlayer {
   year: number;
   potential: number;
-  hidden: { consistency: number };
+  hidden: Hidden;
   condition: number; // 0~100. 훈련·경기로 떨어지고 휴식으로 회복
   injuredDays: number;
   progress: Partial<Ratings>; // 능력치별 소수점 성장 누적
@@ -58,6 +60,13 @@ export interface Player extends BasePlayer {
   morale?: number; // 사기 0~100, 60이 보통. 내 학교 선수만 변한다
   joined?: { ovr: number; scouted?: boolean; star?: boolean }; // 내 임기 중에 입학한 선수: 입학 때의 종합 능력치와 들어온 경위
 }
+
+// 숨은 능력치. consistency = 일관성(기복).
+// shots = 슛 욕심: 능력치가 같아도 공격에서 슛을 얼마나 가져가는가의 배율 (1이 보통). 고교 판에는 없다(1).
+// NBA 판은 실제 사용률에서 정한다 (scripts/nba/build-data.ts): 패스를 먼저 보는 스타(매직 존슨)는 1보다 작다
+// steals = 가로채기 성향: 스틸이 나왔을 때 그 공을 누가 가로챘는가의 배율 (1이 보통). 팀의 스틸 수는 바꾸지 않는다. 고교 판에는 없다(1).
+// NBA 판은 실제 스틸 비율에서 정한다: 수비가 좋은 스타라고 스틸을 쓸어 담지 않고, 손질이 좋은 가드(마이클 레이 리처드슨)가 가져간다
+export interface Hidden { consistency: number; shots?: number; steals?: number }
 
 export type TraitKey = 'steady' | 'worker' | 'genius' | 'clutch' | 'moody' | 'leader' | 'lazy' | 'ironman';
 export type EventKey = 'benchTalk' | 'nightPractice' | 'quarrel' | 'exam' | 'alumni' | 'slump' | 'rookie' | 'friendly' | 'ache' | 'late';
@@ -78,7 +87,7 @@ export interface Team {
 
 // 경기 엔진의 입력. Team은 그대로 넣을 수 있고, 임시 생성 팀(generateTeam)은 id 없이도 된다.
 export interface EnginePlayer extends BasePlayer {
-  hidden?: { consistency: number };
+  hidden?: Hidden;
   condition?: number;
   injuredDays?: number;
   morale?: number;
@@ -158,6 +167,7 @@ export interface GameOptions {
   log?: boolean;
   manual?: [boolean, boolean]; // 직접 지휘하는 쪽 [홈, 원정]
   prep?: [number, number]; // 경기 전 상대 분석으로 얻은 보너스 [홈, 원정]. 이 경기에서만 능력치(키 제외)에 더한다
+  neutral?: boolean; // 중립 구장: 홈 이점(TUNING.homeMake)을 주지 않는다
 }
 
 export interface PlayerView {

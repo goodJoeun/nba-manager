@@ -1,14 +1,14 @@
 {
-  "name": "basketball-manager-prototype",
+  "name": "nba-manager",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev -p 5173",
+    "dev": "next dev -p 5174",
     "build": "next build",
     "typecheck": "tsc --noEmit",
     "portraits": "node scripts/assets/portraits.ts",
     "crests": "node scripts/assets/crests.ts",
-    "start": "next start -p 5173",
+    "start": "next start -p 5174",
     "sim": "node scripts/sim/simulate.ts",
     "game": "node scripts/sim/simulate.ts game",
     "font": "node scripts/assets/font.ts"

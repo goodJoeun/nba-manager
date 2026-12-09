@@ -52,7 +52,8 @@ show('골밑 중심', me, byName('무림고'), { focus: 'inside', defense: 'man'
 show('약체 상대(빠르게·프레스)', me, byName('등택북고'), { focus: 'outside', defense: 'press', pace: 1 });
 show('약체 상대(기본)', me, byName('등택북고'), { focus: 'balanced', defense: 'man', pace: 0 });
 show('강호 상대', me, byName('해남대부속고'), { focus: 'balanced', defense: 'man', pace: 0 });
-show('최강 대 최약', byName('해남대부속고'), byName('상모고'), null);
+const weakest = teams.reduce((a, b) => (teamOverall(b) < teamOverall(a) ? b : a));
+show('최강 대 최약', byName('해남대부속고'), weakest, null);
 
 // 포지션별 3점 비중 (현 전체, 각 학교의 기본 전술)
 const pos = [0, 0, 0, 0, 0].map(() => ({ fga: 0, tpa: 0 }));

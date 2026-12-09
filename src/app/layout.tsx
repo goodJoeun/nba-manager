@@ -14,7 +14,7 @@ import './theme.css'; // 게임풍 겉모습 (globals.css 위에 덧입힌다)
 const display = Barlow_Condensed({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-display', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'SLAM BASKETBALL MANAGER',
+  title: 'NBA MANAGER 1984',
 };
 
 export const viewport: Viewport = {

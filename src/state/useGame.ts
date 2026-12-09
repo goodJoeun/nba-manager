@@ -21,12 +21,12 @@ import type { ActiveMatch, AlertKey, FeedMode, MatchPrefs, SpeedKey } from './li
 import { recruitMessage, buildMessages, mergeTraining, quiet, supersedes, teamNames, trainingDigest, welcomeMessage } from './inbox';
 import type { Message, MessageDraft } from './inbox';
 
-const SAVE_KEY = 'hoops-manager-save-v2';
-const INBOX_KEY = 'hoops-manager-inbox-v1';
-const PORTRAIT_KEY = 'hoops-manager-portraits-v1'; // 선수 이름 -> 사용자가 올린 이미지 (게임을 새로 시작해도 남는다)
-const PREFS_KEY = 'hoops-manager-match-prefs-v1'; // 경기 속도·자동 정지·중계 보기 설정
-const SLOT_KEY = 'hoops-manager-slot-v1'; // 마지막으로 하던 세이브 칸
-const MATCH_KEY = 'hoops-manager-match-v1'; // 직접 지휘하던 경기 (끝나기 전에 창이 닫혀도 이어 할 수 있게)
+const SAVE_KEY = 'nba-manager-save-v1';
+const INBOX_KEY = 'nba-manager-inbox-v1';
+const PORTRAIT_KEY = 'nba-manager-portraits-v1'; // 선수 이름 -> 사용자가 올린 이미지 (게임을 새로 시작해도 남는다)
+const PREFS_KEY = 'nba-manager-match-prefs-v1'; // 경기 속도·자동 정지·중계 보기 설정
+const SLOT_KEY = 'nba-manager-slot-v1'; // 마지막으로 하던 세이브 칸
+const MATCH_KEY = 'nba-manager-match-v1'; // 직접 지휘하던 경기 (끝나기 전에 창이 닫혀도 이어 할 수 있게)
 const INBOX_LIMIT = 80;
 
 // 세이브 칸: 1번 칸은 칸이 생기기 전의 저장 위치를 그대로 쓴다 (예전 세이브가 1번 칸에 보인다)

@@ -5,3 +5,6 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 
+
+# 선수 데이터 원본 (scripts/nba/fetch-raw.ts 가 내려받는다)
+data-src/raw/

@@ -12,7 +12,7 @@ import { Attr, Icon, PageTitle, Panel, PosBadge, Seg, usePhone } from '@/compone
 import type { ViewProps } from '@/components/shared/ui';
 import { Crest } from '@/components/shared/crest';
 
-const POS_FILTER = { all: '전체', 1: 'PG', 2: 'SG', 3: 'SF', 4: 'PF', 5: 'C' };
+const POS_FILTER: [string, string][] = [['all', '전체'], ['1', 'PG'], ['2', 'SG'], ['3', 'SF'], ['4', 'PF'], ['5', 'C']];
 const prospectName = (x: Prospect, style: NameStyle) => (style === 'en' ? x.spec.name.en : x.spec.name.kr || x.spec.name.en);
 
 // 뽑힌 선수의 이름 (뽑은 구단의 로스터나 해외 명단에서)
@@ -35,24 +35,29 @@ function DraftRoom({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: N
   return (
     <div className="page">
       <PageTitle title={`${d.year} 드래프트`} sub={clock ? `${clock.overall}순위 (${clock.round}라운드) · ${teamName(c, clock.teamId)} 차례` : '지명이 끝났습니다'}>
-        {mine && <button className="btn small" onClick={() => act('draftAuto')} title="우리 스카우트의 평가와 포지션 보강으로 대신 고릅니다">스카우트에게 맡기기</button>}
+        {mine && <button className="btn small" onClick={() => act('draftAuto')} title="이번 드래프트에 남은 우리 지명을 스카우트가 평가와 포지션 보강으로 대신 고릅니다">남은 지명 스카우트에게 맡기기</button>}
       </PageTitle>
       {mine && <div className="notice good"><Icon name="alert" /><span><b>우리 차례입니다.</b> 아래 대상자 가운데 한 명을 고르세요. 우리 지명권: {ourSlots.map((x) => `${x.overall}순위`).join(', ')}</span></div>}
       <div className="split">
         <div className="stack">
-          <Panel title="대상자" flush action={<Seg label="포지션" options={POS_FILTER} value={pos} onChange={setPos} />}>
-            <div className="table-wrap"><table className="data">
-              <thead><tr><th className="l">포지션</th><th className="l name">이름</th><th>나이</th><th title="지금의 종합">종합</th><th title="우리 스카우트가 본 전성기 수준">스카우트 평가</th>{!phone && <th title="리그의 평판이 본 전성기 수준">평판</th>}<th /></tr></thead>
+          <Panel title="대상자" flush action={phone ? undefined : <Seg label="포지션" options={POS_FILTER} value={pos} onChange={setPos} />}>
+            {phone && <div className="pad"><Seg label="포지션" options={POS_FILTER} value={pos} onChange={setPos} /></div>}
+            <div className="table-wrap"><table className="data draft-pool">
+              <thead><tr>{mine && <th className="l" />}{!phone && <th className="l">포지션</th>}<th className="l name">이름</th>{!phone && <th>나이</th>}<th title="지금의 종합">종합</th><th title="우리 스카우트가 본 전성기 수준">{phone ? '평가' : '스카우트 평가'}</th>{!phone && <th title="리그의 평판이 본 전성기 수준">평판</th>}</tr></thead>
               <tbody>
                 {pool.map((x) => (
                   <tr key={x.spec.id}>
-                    <td className="l"><PosBadge pos={x.spec.pos} /></td>
-                    <td className="l name"><b>{prospectName(x, nameStyle)}</b>{x.spec.arrives && x.spec.arrives > d.year && <span className="pill" style={{ marginLeft: 6 }} title="지명해도 해외에 남았다가 이 해에 합류합니다">{x.spec.arrives}년 합류</span>}</td>
-                    <td>{x.spec.age}</td>
+                    {mine && <td className="l"><button className="btn small primary" onClick={() => act('draftPick', x.spec.id)}>지명</button></td>}
+                    {!phone && <td className="l"><PosBadge pos={x.spec.pos} /></td>}
+                    <td className="l name">
+                      {phone && <><PosBadge pos={x.spec.pos} /> </>}<b>{prospectName(x, nameStyle)}</b>
+                      {phone && <small className="muted"> {x.spec.age}세</small>}
+                      {x.spec.arrives && x.spec.arrives > d.year && <span className="pill" style={{ marginLeft: 6 }} title="지명해도 해외에 남았다가 이 해에 합류합니다">{x.spec.arrives}년 합류</span>}
+                    </td>
+                    {!phone && <td>{x.spec.age}</td>}
                     <td><Attr v={x.ovr} /></td>
                     <td><Attr v={x.seenPeak[me] ?? 0} /></td>
                     {!phone && <td className="muted">{publicView(x.spec, DRAFT_CLASSES[d.year]?.prospects.length ?? 60, c.board?.year === d.year ? c.board.offsets : {})}</td>}
-                    <td>{mine && <button className="btn small primary" onClick={() => act('draftPick', x.spec.id)}>지명</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -107,13 +112,13 @@ export default function DraftView({ S, act }: ViewProps) {
           <Panel title={`${nextYear} 드래프트 대상자 (평판 순)`} flush>
             {top.length ? (
               <div className="table-wrap"><table className="data">
-                <thead><tr><th className="l">포지션</th><th className="l name">이름</th><th>나이</th><th title="리그의 평판이 본 전성기 수준">평판</th><th title="신인 때 실력의 수준">지금</th></tr></thead>
+                <thead><tr><th className="l">포지션</th><th className="l name">이름</th><th>나이</th><th title="리그의 평판이 본 전성기 수준">평판</th></tr></thead>
                 <tbody>
                   {top.map(({ spec, view }) => (
                     <tr key={spec.id}>
                       <td className="l"><PosBadge pos={spec.pos} /></td>
                       <td className="l name">{S.nameStyle === 'en' ? spec.name.en : spec.name.kr || spec.name.en}</td>
-                      <td>{spec.age}</td><td><b>{view}</b></td><td className="muted">{spec.level}</td>
+                      <td>{spec.age}</td><td><b>{view}</b></td>
                     </tr>
                   ))}
                 </tbody>

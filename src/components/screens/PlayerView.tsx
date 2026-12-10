@@ -88,7 +88,7 @@ export default function PlayerView({ S, act }: ViewProps) {
           <h1>{nameOf(p, S.nameStyle)}</h1>
           <div className="row">
             <PosBadge pos={p.pos} /><span>{POS_NAME[p.pos]}</span><span className="muted">·</span><span>{p.age}세</span><span className="muted">·</span>
-            <span>{p.exp ? `${p.exp}년차` : '신인'}</span>
+            <span>{p.exp ? `${p.exp + 1}년차` : '신인'}</span>
             {p.injuredDays > 0 && <span className="pill bad">부상 {p.injuredDays}일</span>}
           </div>
           <div className="row"><span className="pill club">{ballLabel(p)}</span><span className="muted">{S.nameStyle === 'en' ? p.name : p.en}</span></div>

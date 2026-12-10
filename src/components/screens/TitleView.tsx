@@ -5,6 +5,7 @@ import { SLOTS } from '@/state/useGame';
 import type { Act, GameState } from '@/state/useGame';
 import { Icon, usePhone } from '@/components/shared/ui';
 import { Crest, clubVarsOf } from '@/components/shared/crest';
+import { seasonLabel } from '@/game/nba/calendar';
 import { useDialog } from '@/components/shared/dialog';
 import FeedbackModal from '@/components/layout/FeedbackModal';
 
@@ -25,7 +26,7 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
   const lastSub = !last ? ''
     : !phone ? `${last.slot}번 칸 · ${last.team} · ${last.when}`
       : last.done ? `${last.team} · 시즌 종료`
-        : `${last.team} · ${last.when.split(' · ')[0]}`;
+        : `${last.team} · ${seasonLabel(last.season)} · ${last.when.split(' · ')[0]}`;
   const newSub = !S.slot ? (phone ? '세이브 칸이 모두 찼습니다' : '세이브 칸이 모두 찼습니다 · 저장 목록에서 칸을 지워야 합니다')
     : !phone ? `구단을 골라 1984-85 시즌부터 운영합니다 · ${S.slot}번 칸에 저장`
       : last ? '' : '구단을 골라 1984-85 시즌부터 운영합니다';

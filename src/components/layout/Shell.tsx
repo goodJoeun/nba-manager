@@ -39,7 +39,7 @@ const MORE: { key: ScreenKey; note: string }[] = [
 ];
 const MORE_KEYS = MORE.map((x) => x.key);
 
-function MoreSheet({ current, onPick, onFeedback, onClose }: { current: ScreenKey | null; onPick: (key: ScreenKey) => void; onFeedback: () => void; onClose: () => void }) {
+function MoreSheet({ current, onPick, onFeedback, onExit, onClose }: { current: ScreenKey | null; onPick: (key: ScreenKey) => void; onFeedback: () => void; onExit: () => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useDialog(box, onClose);
   return (
@@ -64,6 +64,11 @@ function MoreSheet({ current, onPick, onFeedback, onClose }: { current: ScreenKe
           <button onClick={onFeedback}>
             <Icon name="send" />
             <span><b>의견·버그 보내기</b><small>개선 의견이나 버그를 메일로 알려 주세요</small></span>
+            <Icon name="next" />
+          </button>
+          <button data-tour="exit" onClick={onExit}>
+            <Icon name="back" />
+            <span><b>표지로 나가기</b><small>지금 게임은 그대로 저장됩니다</small></span>
             <Icon name="next" />
           </button>
         </nav>
@@ -241,6 +246,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
           onClose={() => setMoreOpen(false)}
           onPick={(key) => { setMoreOpen(false); act('screen', key); }}
           onFeedback={() => { setMoreOpen(false); setFeedbackOpen(true); }}
+          onExit={() => { setMoreOpen(false); act('menu'); }}
         />
       )}
       {feedbackOpen && <FeedbackModal context={feedbackContext} onClose={() => setFeedbackOpen(false)} />}

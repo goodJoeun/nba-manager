@@ -1122,3 +1122,22 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .cover-title { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; display: grid; gap: 6px; align-self: center; }
 .ct-logo { font-family: var(--font-num); font-size: clamp(44px, 9vw, 112px); font-weight: 800; line-height: 0.9; }
 .ct-sub { font-family: var(--font-num); font-size: clamp(16px, 2.6vw, 30px); letter-spacing: 0.3em; color: rgb(255 255 255 / 0.75); }
+/* 알림 띠 안의 아이콘과 표 안의 구단 이름(문장 + 이름)은 한 줄로 */
+.notice { display: flex; align-items: center; gap: 10px; }
+.notice > svg { width: 18px; height: 18px; flex: none; }
+.notice > span { flex: 1; }
+.data td .row { flex-wrap: nowrap; white-space: nowrap; }
+/* 휴대폰 머리말: NBA 구단 이름은 길어서 줄을 바꾸지 않고 말줄임으로 자른다 */
+@media (max-width: 860px) {
+  .app-header .club { flex: 1 1 auto; min-width: 0; }
+  .app-header .club > div, .app-header .hdr-date { min-width: 0; }
+  .app-header .hdr-date { flex: 0 1 auto; }
+  .app-header .club b, .app-header .club span, .hdr-date b, .hdr-date span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-header .spacer { display: none; }
+}
+/* 드래프트 방(휴대폰): 이름 칸은 줄을 바꿔 평가 칸이 화면 안에 들게 한다 */
+@media (max-width: 860px) {
+  .data.draft-pool td.name { white-space: normal; min-width: 0; line-height: 1.35; }
+  .data.draft-pool td:first-child .btn { padding: 4px 8px; }
+  .data.draft-pool td:first-child, .data.draft-pool th:first-child { padding-left: 8px; padding-right: 4px; }
+}

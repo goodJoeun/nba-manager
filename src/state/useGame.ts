@@ -203,9 +203,9 @@ const actions = {
   dismissNotice({ S }: Ctx) { S.notice = null; },
 
   // 화면
-  screen({ S }: Ctx, key: ScreenKey) { S.screen = key; S.teamId = null; S.messageId = null; },
+  screen({ S }: Ctx, key: ScreenKey) { S.screen = key; S.teamId = null; S.playerId = null; S.messageId = null; },
   openPlayer({ S }: Ctx, id: string | null) { S.playerId = id; },
-  openTeam({ S }: Ctx, id: string | null) { S.teamId = id === playing(S).career.userTeamId ? null : id; if (id === playing(S).career.userTeamId) S.screen = 'squad'; },
+  openTeam({ S }: Ctx, id: string | null) { if (id) S.playerId = null; S.teamId = id === playing(S).career.userTeamId ? null : id; if (id === playing(S).career.userTeamId) S.screen = 'squad'; },
   openMessage({ S }: Ctx, id: number | null) {
     S.messageId = id;
     const m = S.inbox.find((x) => x.id === id);
@@ -226,8 +226,8 @@ const actions = {
   // 스카우트에게 맡긴다: 우리 차례를 AI의 눈으로 고른다
   draftAuto({ S }: Ctx) {
     const P = playing(S);
-    if (!myPick(P.career)) return;
-    runDay(P);
+    // 이번 드래프트에 남은 우리 지명을 모두 스카우트가 한다 (한 번에 한 순번씩, 드래프트가 끝나면 멈춘다)
+    for (let i = 0; i < 20 && P.career.phase === 'draft' && myPick(P.career); i++) runDay(P);
     if (P.career.phase !== 'draft') S.screen = 'home';
     save(S);
   },

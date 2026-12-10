@@ -150,12 +150,15 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
   // 드래프트가 끝났다 (새 시즌이 열렸다): 1라운드와 우리 지명
   if (before.season !== c.season && c.history.at(-1)?.draft) {
     const first = c.history.at(-1)!.draft!;
-    const ours = [...team.players, ...team.stash].filter((p) => p.draft?.year === c.season && p.draft.teamId === c.userTeamId).sort((a, b) => a.draft!.pick - b.draft!.pick);
+    // 우리가 지명한 선수: 로스터에 못 들어 방출됐거나 트레이드로 떠난 선수도 찾는다
+    const mine = new Set([...team.players, ...team.stash].map((p) => p.id));
+    const everyone = [...Object.values(c.teams).flatMap((t) => [...t.players, ...t.stash]), ...c.freeAgents];
+    const ours = everyone.filter((p) => p.draft?.year === c.season && p.draft.teamId === c.userTeamId).sort((a, b) => a.draft!.pick - b.draft!.pick);
     out.push({
       when: `${c.season} 드래프트`, kind: 'draft', title: `${c.season} 드래프트 결과`,
       summary: ours.length ? `우리 지명: ${ours.map((p) => `${p.draft!.pick}순위 ${p.name}`).join(', ')}` : '우리 구단은 이번 드래프트에서 지명하지 않았습니다.',
       lines: first.map((x) => `${x.pick}. ${teamName(c, x.teamId)} — ${x.name}${x.realPick ? ` (실제 ${x.realPick}순위)` : ''}`),
-      players: ours.map((p) => note(p, `${p.draft!.pick}순위${p.arrives ? ` · ${p.arrives}년 합류` : ''}`)),
+      players: ours.map((p) => note(p, `${p.draft!.pick}순위${!mine.has(p.id) ? (c.freeAgents.includes(p) ? ' · 로스터에 못 들어 방출' : ' · 다른 구단으로') : p.arrives ? ` · ${p.arrives}년 합류` : ''}`)),
     } as NewsDraft);
   }
 

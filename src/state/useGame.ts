@@ -3,25 +3,37 @@
 // 화면 상태와 입력 처리 (NBA 판). 게임 로직은 전부 src/game/nba에 있고, 여기서는 커리어를 들고 입력을 전달하기만 한다.
 // 리그는 커리어 객체를 제자리에서 고치므로, 상태는 하나의 변경 가능한 객체로 두고 입력을 처리할 때마다 다시 그리도록 알린다.
 // 세이브는 IndexedDB에 둔다 (store.ts). 표지가 바로 그릴 수 있게 칸의 요약만 localStorage에 둔다.
-import { useReducer, useState } from 'react';
+// 직접 지휘하는 경기(S.match)는 리그가 꾸린 경기(league.ts liveGame)를 엔진에서 한 공격권씩 돌린다 (진행과 알림은 live.ts).
+// 경기가 끝나면 그 결과를 넣어 하루를 보낸다(playDay의 ctx.played). 끝나기 전에 창이 닫혀도 이어 할 수 있게 조작 기록을 저장해 둔다.
+import { useEffect, useReducer, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { createNbaCareer, draftChoose, playDay, resumeNbaCareer, teamName, userManager } from '@/game/nba/league';
-import type { LeagueContext } from '@/game/nba/league';
+import { createGame } from '@/game/match/engine';
+import { callsOf, recording, replay } from '@/game/match/replay';
+import type { Call } from '@/game/match/replay';
+import { createNbaCareer, draftChoose, liveGame, playDay, resumeNbaCareer, teamName, userManager, userPairing } from '@/game/nba/league';
+import type { GameSetup, LeagueContext } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
+import { nextGame } from '@/game/nba/playoffs';
 import type { NbaCareer, TrainingIntensity } from '@/game/nba/types';
-import type { Tactics } from '@/game/types';
-import { whenOf } from '@/game/nba/calendar';
+import type { PlayerRole, Tactics } from '@/game/types';
+import { dateLabel, ROUND_NAME, whenOf } from '@/game/nba/calendar';
 import { readBlob, readJson, removeBlob, removeKey, writeBlob, writeJson } from './store';
 import { newsAfter, snapshot, welcome } from './news';
 import type { GameNote, News, NewsDraft } from './news';
+import { BREAK_MS, DEFAULT_PREFS, FEED_LIMIT, SPEEDS, TIRED_LEVELS, addNote, advanceMatch, beginPossession, logChange, newMatch, periodLabel, reveal } from './live';
+import type { ActiveMatch, AlertKey, FeedMode, MatchPrefs, SpeedKey } from './live';
+import { DEFENSE, DEFENSE_ROLE, FOCUS, OFFENSE_ROLE, PACE } from '@/components/shared/ui';
+
+export type { ActiveMatch } from './live';
 
 const KEY = {
   career: (slot: number) => `career-${slot}`,
   inbox: (slot: number) => `inbox-${slot}`,
   slots: 'nba-manager-slots-v1', // 칸별 요약 (localStorage)
   last: 'nba-manager-slot-v1', // 마지막으로 하던 칸
-  portraits: 'nba-manager-portraits-v1', // 선수 이름 -> 사용자가 올린 이미지 (게임을 새로 시작해도 남는다)
   names: 'nba-manager-names-v1', // 이름 표기 (한글/영문)
+  match: (slot: number) => `nba-manager-match-v1-s${slot}`, // 직접 지휘하던 경기 (localStorage. 공격권마다 쓴다)
+  prefs: 'nba-manager-match-prefs-v1', // 경기 속도·자동 정지·중계 보기·교체 방식
 };
 const INBOX_LIMIT = 200;
 export const SLOTS = [1, 2, 3];
@@ -29,8 +41,9 @@ export const SLOTS = [1, 2, 3];
 export interface SlotInfo { slot: number; teamId: string; season: number; team: string; when: string; done: boolean }
 export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft';
 export type NameStyle = 'kr' | 'en';
-// 여러 날을 한꺼번에 보낼 때 어디서 멈추는가. 플레이오프가 열릴 때, 드래프트에서 내 차례일 때, 새 시즌이 열릴 때는 언제나 멈춘다
-export type SimTarget = 'day' | 'nextGame' | 'week' | 'regularEnd' | 'playoffsEnd';
+// 여러 날을 한꺼번에 보낼 때 어디서 멈추는가. 플레이오프가 열릴 때, 드래프트에서 내 차례일 때, 새 시즌이 열릴 때는 언제나 멈춘다.
+// gameDay: 우리 경기가 있는 날의 아침 (그날을 보내지 않고 멈춘다. 직접 지휘하러 갈 때)
+export type SimTarget = 'day' | 'nextGame' | 'week' | 'regularEnd' | 'playoffsEnd' | 'gameDay';
 
 export interface GameState {
   career: NbaCareer | null;
@@ -46,9 +59,10 @@ export interface GameState {
   messageId: number | null;
   playerId: string | null; // 열어 본 선수 정보 창
   teamId: string | null; // 열어 본 다른 구단
-  portraits: Record<string, string>;
-  sim: { target: SimTarget; days: number } | null; // 여러 날을 보내는 중
+  sim: { target: SimTarget; days: number; command?: boolean } | null; // 여러 날을 보내는 중 (command: 멈추면 그 경기를 직접 지휘한다)
   notice: string | null; // 저장 실패처럼 알려야 할 것
+  match: ActiveMatch | null; // 직접 지휘하는 경기 (있으면 경기 화면을 보여 준다)
+  prefs: MatchPrefs;
 }
 export type PlayingState = GameState & { career: NbaCareer };
 
@@ -87,10 +101,168 @@ const initialState = (): GameState => {
     screen: 'home', startSeed: randomSeed(),
     nameStyle: readJson<NameStyle>(KEY.names, 'kr') === 'en' ? 'en' : 'kr',
     inbox: [], messageId: null, playerId: null, teamId: null,
-    portraits: readJson<Record<string, string>>(KEY.portraits, {}),
-    sim: null, notice: null,
+    sim: null, notice: null, match: null, prefs: loadPrefs(),
   };
 };
+
+function loadPrefs(): MatchPrefs {
+  const saved = readJson<Partial<MatchPrefs>>(KEY.prefs, {});
+  const prefs = { ...DEFAULT_PREFS, ...saved, alerts: { ...DEFAULT_PREFS.alerts, ...saved.alerts } };
+  if (!TIRED_LEVELS.includes(prefs.tiredAt)) prefs.tiredAt = DEFAULT_PREFS.tiredAt;
+  if (!(prefs.speed in SPEEDS)) prefs.speed = DEFAULT_PREFS.speed;
+  return prefs;
+}
+
+// ---------- 직접 지휘하는 경기 ----------
+
+// 점수판 아래에 적는 경기 이름: 정규 시즌의 날짜, 플레이인, 플레이오프의 라운드와 몇 차전
+function matchLabel(c: NbaCareer, setup: GameSetup) {
+  if (setup.kind === 'regular') return `정규 시즌 · ${dateLabel(c.season, c.dayIndex)}`;
+  const po = c.playoffs;
+  if (!po || po.playIn?.some((f) => !f.score)) return '플레이인 토너먼트';
+  const s = po.series.find((x) => x.round === po.round && [x.high, x.low].includes(setup.home) && [x.high, x.low].includes(setup.away));
+  if (!s) return ROUND_NAME[po.round] ?? '플레이오프';
+  const me = c.userTeamId!;
+  const [mine, theirs] = s.high === me ? s.wins : [s.wins[1], s.wins[0]];
+  return `${ROUND_NAME[s.round]} ${s.wins[0] + s.wins[1] + 1}차전 · 시리즈 ${mine}-${theirs}`;
+}
+
+// 리그가 꾸린 경기로 엔진의 경기를 만든다. calls가 있으면 그 조작을 다시 넣는다 (어긋나면 null)
+function matchOf(c: NbaCareer, setup: GameSetup, calls: Call[] = []): ActiveMatch | null {
+  const side = setup.home === c.userTeamId ? 0 : 1;
+  const raw = createGame(setup.teams[0], setup.teams[1], { seed: setup.seed, log: true, manual: side === 0 ? [true, false] : [false, true], tuning: setup.tuning });
+  if (calls.length && !replay(raw, calls)) return null;
+  return newMatch({ game: recording(raw, [...calls]), side, home: setup.home, away: setup.away, kind: setup.kind, label: matchLabel(c, setup) }, c.counter);
+}
+
+// 저장해 두는 진행 중인 경기: 엔진의 경기는 그대로 저장할 수 없어, 엔진에 넣은 조작만 적어 두었다가 불러올 때 같은 경기를 만들어 다시 넣는다
+// (src/game/match/replay.ts). 화면 쪽 상태(알림, 멈춘 이유 등)는 그대로 담는다.
+interface MatchSave {
+  v: 1;
+  season: number;
+  phase: NbaCareer['phase'];
+  dayIndex: number;
+  counter: number;
+  home: string;
+  away: string;
+  calls: Call[];
+  score: [number, number]; // 다시 넣은 결과가 저장할 때와 같은지 확인한다
+  ui: Pick<ActiveMatch, 'notes' | 'flags' | 'periodMark' | 'breakInfo' | 'pause' | 'pauseFix' | 'endSeen' | 'scene' | 'lastEnd'>;
+}
+
+// 경기가 한 공격권 진행되거나 감독이 손을 쓸 때마다 부른다. 경기가 없으면 저장해 둔 것을 지운다.
+function saveMatch(S: GameState) {
+  const m = S.match;
+  if (!S.career || !S.slot) return;
+  if (!m) { removeKey(KEY.match(S.slot)); return; }
+  if (m.pending) return; // 연출 중에는 화면이 엔진보다 한 공격권 뒤에 있다. 결과를 드러낸 뒤에 저장한다
+  const calls = callsOf(m.game);
+  if (!calls?.some((x) => x === 's')) { removeKey(KEY.match(S.slot)); return; } // 아직 시작하지 않은 경기
+  const c = S.career;
+  const { score } = m.game.result();
+  const data: MatchSave = {
+    v: 1, season: c.season, phase: c.phase, dayIndex: c.dayIndex, counter: m.counter, home: m.home, away: m.away, calls, score: [score.home, score.away],
+    ui: { notes: m.notes, flags: m.flags, periodMark: m.periodMark, breakInfo: m.breakInfo, pause: m.pause, pauseFix: m.pauseFix, endSeen: m.endSeen, scene: m.scene, lastEnd: m.lastEnd },
+  };
+  writeJson(KEY.match(S.slot), data);
+}
+
+// 이 칸에 저장해 둔, 오늘 치르던 경기 (다른 날의 것이면 null)
+const savedMatchFor = (slot: number, c: NbaCareer) => {
+  const s = readJson<MatchSave | null>(KEY.match(slot), null);
+  return s?.v === 1 && s.season === c.season && s.phase === c.phase && s.dayIndex === c.dayIndex && s.counter === c.counter && Array.isArray(s.calls) ? s : null;
+};
+
+// 저장해 둔 경기를 되살린다. 오늘 우리 경기가 아니거나 다시 넣은 결과가 저장할 때와 다르면(게임이 바뀐 경우) null
+function restoreMatch(c: NbaCareer, s: MatchSave): ActiveMatch | null {
+  const setup = liveGame(c, leagueOf(c, []));
+  if (!setup || setup.home !== s.home || setup.away !== s.away) return null;
+  const m = matchOf(c, setup, s.calls);
+  if (!m) return null;
+  const r = m.game.result();
+  if (r.score.home !== s.score[0] || r.score.away !== s.score[1]) return null;
+  Object.assign(m, s.ui);
+  m.feed = r.log.slice(-FEED_LIMIT).reverse().map((e) => ({ ...e }));
+  m.logMark = r.log.length;
+  m.possessions = s.calls.filter((x) => x === 's').length;
+  if (!r.finished && !m.pause) m.pause = '저장해 둔 경기를 이어서 합니다. 준비되면 계속 진행하세요.';
+  return m;
+}
+
+// 오늘 우리 경기를 직접 지휘하러 경기장에 들어간다. 교체 방식은 지난 경기에 쓰던 대로 시작한다
+function startCommand(S: PlayingState) {
+  if (S.match) return; // 이미 경기장에 있다: 버튼을 연달아 눌러도 경기를 새로 만들지 않는다
+  const c = S.career;
+  const setup = liveGame(c, leagueOf(c, []));
+  const m = setup && matchOf(c, setup);
+  if (!m) return;
+  if (S.prefs.autoSub) m.game.setAuto(m.side, true);
+  S.match = m;
+  S.playerId = null; S.teamId = null;
+}
+
+// 경기를 바로 멈춘다. 연출 중인 공격권이 있으면 결과를 곧바로 드러낸다 (경기 종료·끝까지 맡기기·화면을 떠날 때)
+function stopMatchTimer(S: GameState) {
+  const m = S.match;
+  if (!m) return;
+  if (m.timer) clearTimeout(m.timer);
+  m.timer = null;
+  m.playing = false;
+  m.interlude = null;
+  if (m.pending) reveal(m, S.prefs, m.pending);
+}
+
+// 경기를 한 공격권씩 흘려보낸다. 공격권마다 코트 연출을 보여 준 뒤 결과를 드러내고,
+// 중요한 순간이면 멈추고, 쿼터 사이에는 잠깐 쉬었다가 이어 간다.
+// keepGoing이 false면 공격권 하나만 보여 주고 멈춘다 (일시정지 중 공격권 하나 진행)
+function tick(S: GameState, rerender: () => void, keepGoing = true) {
+  const m = S.match;
+  if (!m || (keepGoing && !m.playing)) return;
+  m.timer = null;
+  m.interlude = null;
+  const b = beginPossession(m, S.prefs);
+  if (!b) { stopMatchTimer(S); rerender(); return; }
+
+  const finishUp = () => {
+    if (S.match !== m) return; // 그사이 경기를 떠났다
+    m.timer = null;
+    const r = reveal(m, S.prefs, b.pending);
+    if (r.finished) stopMatchTimer(S);
+    else if (r.stop) { m.pause = r.stop; stopMatchTimer(S); }
+    saveMatch(S); // 공격권마다 저장해 두면 창이 닫혀도 여기서부터 이어 할 수 있다
+    if (r.finished || r.stop) {
+      // 멈췄다
+    } else if (!keepGoing || !m.playing) {
+      // 공격권 하나만 보여 주거나, 연출 중에 일시정지를 눌렀다
+    } else if (r.periodEnded) {
+      m.interlude = `${periodLabel(m.game.view().period)} 시작 전 휴식`;
+      m.timer = setTimeout(() => tick(S, rerender), BREAK_MS);
+    } else {
+      m.timer = setTimeout(() => tick(S, rerender), SPEEDS[S.prefs.speed].gap);
+    }
+    rerender();
+  };
+
+  if (b.ms > 0) { m.timer = setTimeout(finishUp, b.ms); rerender(); } else finishUp();
+}
+
+// 방금 엔진이 남긴 중계 한 줄(교체·작전 타임)을 화면 중계에 옮긴다. 연출 중이면 그 공격권 뒤에 붙인다
+function pushLastLog(m: ActiveMatch) {
+  const last = m.game.result().log.at(-1);
+  if (!last) return;
+  if (m.pending) m.deferredLog.push({ ...last });
+  else m.feed.unshift({ ...last });
+}
+
+const liveOf = (S: GameState): ActiveMatch => { if (!S.match) throw new Error('진행 중인 경기가 없습니다.'); return S.match; };
+
+// 중계에 남기는 전술·개인 지시의 이름 (화면의 버튼 글자와 같다)
+const FOCUS_NAME: Record<string, string> = FOCUS;
+const DEFENSE_NAME: Record<string, string> = DEFENSE;
+const PACE_NAME: Record<string, string> = Object.fromEntries(PACE);
+const TACTIC_LABEL: Partial<Record<keyof Tactics, string>> = { focus: '공격', defense: '수비', pace: '템포', keyPlayerId: '에이스', denyPlayerId: '집중 마크', denyDefenderId: '마크 담당' };
+const OFFENSE_ROLE_NAME: Record<string, string> = Object.fromEntries(OFFENSE_ROLE);
+const DEFENSE_ROLE_NAME: Record<string, string> = Object.fromEntries(DEFENSE_ROLE);
 
 // ---------- 하루 ----------
 
@@ -109,12 +281,12 @@ function deliver(S: GameState, drafts: NewsDraft[]) {
   S.inbox = [...fresh.reverse(), ...S.inbox].slice(0, INBOX_LIMIT);
 }
 
-// 하루를 보낸다. 돌려주는 값: 우리 경기
-function runDay(S: PlayingState): GameNote[] {
+// 하루를 보낸다. played: 직접 지휘해 끝낸 우리 경기 (리그는 그 대진을 다시 돌리지 않고 이 결과를 쓴다). 돌려주는 값: 우리 경기
+function runDay(S: PlayingState, played?: LeagueContext['played']): GameNote[] {
   const c = S.career;
   const before = snapshot(c);
   const notes: GameNote[] = [];
-  const ctx = leagueOf(c, notes);
+  const ctx: LeagueContext = { ...leagueOf(c, notes), played };
   playDay(c, ctx); // 드래프트에서 우리 차례면 AI의 눈으로 대신 고른다
   deliver(S, newsAfter(c, before, notes));
   return notes;
@@ -123,12 +295,13 @@ function runDay(S: PlayingState): GameNote[] {
 // 내 차례의 드래프트인가
 export const myPick = (c: NbaCareer) => c.phase === 'draft' && !!c.draft && onTheClock(c.draft)?.teamId === c.userTeamId;
 
-// 여러 날을 보낸다. 한 번에 40ms 안팎씩 나눠 돌려 화면이 멈추지 않게 하고, 멈출 때가 되면 저장한다
-function simulate(S: PlayingState, rerender: () => void, target: SimTarget) {
-  if (S.sim || S.career.finished) return;
+// 여러 날을 보낸다. 한 번에 40ms 안팎씩 나눠 돌려 화면이 멈추지 않게 하고, 멈출 때가 되면 저장한다.
+// command: 우리 경기가 있는 날에 멈췄으면 그 경기를 직접 지휘하러 들어간다
+function simulate(S: PlayingState, rerender: () => void, target: SimTarget, command = false) {
+  if (S.sim || S.match || S.career.finished) return;
   const c = S.career;
   const start = { season: c.season, phase: c.phase, user: c.userTeamId };
-  S.sim = { target, days: 0 };
+  S.sim = { target, days: 0, command };
   const reached = (games: GameNote[]) => {
     if (c.finished || c.season !== start.season || c.phase === 'draft') return true;
     if (c.phase !== start.phase) return true; // 플레이오프가 열렸다
@@ -137,19 +310,22 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget) {
     if (target === 'week') return S.sim!.days >= 7;
     return false; // regularEnd·playoffsEnd: 단계가 바뀔 때 멈춘다
   };
+  const stop = () => {
+    const go = S.sim?.command;
+    S.sim = null;
+    if (c.phase === 'draft') S.screen = 'draft';
+    else if (go && userPairing(c)) startCommand(S);
+    save(S);
+    rerender();
+  };
   const step = () => {
     if (!S.sim || S.career !== c) return; // 멈춤을 눌렀거나 다른 게임을 열었다
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
+      if (target === 'gameDay' && userPairing(c)) { stop(); return; }
       const games = runDay(S);
       S.sim.days++;
-      if (reached(games)) {
-        S.sim = null;
-        if (c.phase === 'draft') S.screen = 'draft';
-        save(S);
-        rerender();
-        return;
-      }
+      if (reached(games)) { stop(); return; }
     }
     rerender();
     setTimeout(step, 0);
@@ -171,11 +347,14 @@ const actions = {
     if (!S.slot) return;
     const c = createNbaCareer({ seed: S.startSeed, userTeamId: teamId }, { managers: { [teamId]: userManager } });
     S.career = c;
-    S.screen = 'home'; S.inbox = []; S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null;
+    S.screen = 'home'; S.inbox = []; S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.match = null;
+    removeKey(KEY.match(S.slot)); // 이 칸에 남아 있던 다른 게임의 경기
     deliver(S, [welcome(c)]);
     save(S);
   },
   load({ S, rerender }: Ctx, slot: number) {
+    stopMatchTimer(S);
+    S.match = null;
     S.loading = true;
     void Promise.all([readBlob<NbaCareer>(KEY.career(slot)), readBlob<News[]>(KEY.inbox(slot))]).then(([c, inbox]) => {
       S.loading = false;
@@ -184,19 +363,23 @@ const actions = {
       S.career = c; S.slot = slot; S.inbox = inbox ?? [];
       S.screen = myPick(c) || c.phase === 'draft' ? 'draft' : 'home';
       S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null;
+      const saved = savedMatchFor(slot, c);
+      S.match = saved ? restoreMatch(c, saved) : null; // 치르던 경기가 있으면 경기장에서 이어 한다
       writeJson(KEY.last, slot);
       rerender();
     });
   },
   deleteSlot({ S }: Ctx, slot: number) {
-    void removeBlob(KEY.career(slot)); void removeBlob(KEY.inbox(slot));
+    void removeBlob(KEY.career(slot)); void removeBlob(KEY.inbox(slot)); removeKey(KEY.match(slot));
     S.slots[slot - 1] = null;
     writeJson(KEY.slots, S.slots);
     if (S.lastSlot === slot) S.lastSlot = lastOf(S.slots, 1);
     S.slot = firstEmpty(S.slots);
   },
   menu({ S }: Ctx) {
-    if (S.career) save(S);
+    if (S.career) { saveMatch(S); save(S); }
+    stopMatchTimer(S);
+    S.match = null; // 치르던 경기는 저장해 둔 것으로 남아, 이 칸을 다시 열면 이어 한다
     S.sim = null; S.career = null; S.stage = 'title';
     S.lastSlot = S.slot || S.lastSlot; S.slot = firstEmpty(S.slots);
   },
@@ -213,14 +396,17 @@ const actions = {
   },
   readAll({ S }: Ctx) { for (const m of S.inbox) m.unread = false; },
   nameStyle({ S }: Ctx, style: NameStyle) { S.nameStyle = style; writeJson(KEY.names, style); },
-  setPortrait({ S }: Ctx, name: string, url: string | null) {
-    if (url) S.portraits[name] = url; else delete S.portraits[name];
-    if (!writeJson(KEY.portraits, S.portraits)) S.notice = '사진을 저장하지 못했습니다. 더 작은 이미지를 써 주세요.';
-  },
 
   // 시간
   sim({ S, rerender }: Ctx, target: SimTarget) { simulate(playing(S), rerender, target); },
   stopSim({ S }: Ctx) { if (S.sim) { S.sim = null; save(S); } },
+  // 다음 우리 경기를 직접 지휘한다: 오늘이면 바로 경기장으로, 아니면 그 경기 날 아침까지 보낸 뒤 들어간다
+  command({ S, rerender }: Ctx) {
+    const P = playing(S);
+    if (S.match || S.sim) return;
+    if (userPairing(P.career)) startCommand(P);
+    else simulate(P, rerender, 'gameDay', true);
+  },
 
   // 드래프트 방
   // 스카우트에게 맡긴다: 우리 차례를 AI의 눈으로 고른다
@@ -249,6 +435,178 @@ const actions = {
     save(S);
   },
   setTraining({ S }: Ctx, intensity: TrainingIntensity) { userTeamOf(S).training = intensity; save(S); },
+
+  // 경기 중
+  play({ S, rerender }: Ctx) {
+    const m = liveOf(S);
+    if (m.playing || m.game.finished) return;
+    m.pause = null;
+    m.playing = true;
+    if (m.pending) return; // 연출 중인 공격권이 끝나면 이어서 진행한다
+    m.timer = setTimeout(() => tick(S, rerender), 0);
+  },
+  // 일시정지: 연출 중인 공격권은 끝까지 보여 준 뒤 멈춘다
+  pause({ S }: Ctx) {
+    const m = liveOf(S);
+    m.playing = false;
+    m.interlude = null;
+    if (!m.pending && m.timer) { clearTimeout(m.timer); m.timer = null; }
+  },
+  // 멈춘 상태에서 공격권 하나만 진행 (자세히 보고 싶을 때)
+  step({ S, rerender }: Ctx) {
+    const m = liveOf(S);
+    if (m.playing || m.pending || m.game.finished) return;
+    m.pause = null;
+    tick(S, rerender, false);
+  },
+  dismissEnd({ S }: Ctx) { liveOf(S).endSeen = true; },
+  // 경기 시작 전에는 경기 화면을 나갈 수 있다 (날짜는 그대로라 다시 들어오면 된다)
+  leaveMatch({ S }: Ctx) {
+    const m = S.match;
+    if (!m || m.possessions > 0 || m.feed.length) return; // 이미 나갔으면(두 번 누름) 그대로 둔다
+    stopMatchTimer(S);
+    S.match = null;
+    S.screen = 'home';
+  },
+  // 선수별 개인 지시 (경기 중 바로 적용)
+  playerRole({ S }: Ctx, id: string, kind: 'offense' | 'defense', value: string) {
+    const m = liveOf(S);
+    const me = m.game.view().teams[m.side];
+    const roles = { ...(me.tactics.roles ?? {}) };
+    const before = roles[id]?.[kind] ?? '';
+    if (before === value) return;
+    const role = { ...roles[id], [kind]: value || undefined };
+    if (!role.offense && !role.defense) delete roles[id];
+    else roles[id] = role as PlayerRole;
+    m.game.setTactics(m.side, { roles });
+    const names = kind === 'offense' ? OFFENSE_ROLE_NAME : DEFENSE_ROLE_NAME;
+    const who = [...me.court, ...me.bench].find((p) => p.id === id)?.name ?? '';
+    logChange(m, `role:${id}:${kind}`, `개인 지시 · ${who} ${kind === 'offense' ? '공격' : '수비'}`, names[before] ?? '기본', names[value] ?? '기본');
+  },
+  speed({ S }: Ctx, key: SpeedKey) { S.prefs.speed = key; writeJson(KEY.prefs, S.prefs); },
+  toggleAlert({ S }: Ctx, key: AlertKey) { S.prefs.alerts[key] = !S.prefs.alerts[key]; writeJson(KEY.prefs, S.prefs); },
+  tiredAt({ S }: Ctx, level: number) {
+    if (!TIRED_LEVELS.includes(level)) return;
+    S.prefs.tiredAt = level;
+    writeJson(KEY.prefs, S.prefs);
+  },
+  feedMode({ S }: Ctx, mode: FeedMode) { S.prefs.feed = mode; writeJson(KEY.prefs, S.prefs); },
+  timeout({ S }: Ctx) {
+    const m = liveOf(S);
+    if (!m.game.timeout(m.side)) return;
+    pushLastLog(m);
+    // 작전 타임 동안 경기를 멈춰 전술과 교체를 손볼 시간을 준다
+    const text = '작전 타임: 상대의 기세를 끊고 코트 위 선수들이 숨을 돌렸습니다. 전술과 교체를 손본 뒤 계속 진행하세요.';
+    addNote(m, m.game.view(), 'info', text, true);
+    m.pause = text;
+    m.pauseFix = null;
+    m.playing = false;
+    m.interlude = null;
+    if (!m.pending && m.timer) { clearTimeout(m.timer); m.timer = null; }
+  },
+  // 교체 방식: AI 코치 ↔ 직접. 고른 방식은 다음 경기도 그대로 시작한다
+  autosub({ S }: Ctx) {
+    const m = liveOf(S);
+    const auto = !m.game.view().teams[m.side].auto;
+    m.game.setAuto(m.side, auto);
+    S.prefs.autoSub = auto;
+    writeJson(KEY.prefs, S.prefs);
+  },
+  // AI 코치에게 맡기고 건너뛴다. scope가 'period'면 이번 쿼터 끝까지만, 'game'이면 경기 끝까지
+  skip({ S }: Ctx, scope: 'period' | 'game' = 'game') {
+    const m = liveOf(S);
+    if (m.game.finished) return;
+    stopMatchTimer(S);
+    m.pause = null;
+    m.selected = null;
+    const wasAuto = m.game.view().teams[m.side].auto;
+    const period = m.game.view().period;
+    m.game.setAuto(m.side, true);
+    addNote(m, m.game.view(), 'info', scope === 'game' ? 'AI 코치가 남은 경기를 맡았습니다.' : `AI 코치가 ${periodLabel(period)} 남은 시간을 맡았습니다.`);
+    while (!m.game.finished) {
+      const r = advanceMatch(m, S.prefs, false);
+      if (scope === 'period' && r.periodEnded) break;
+    }
+    const [h, a] = m.game.view().teams;
+    if (m.game.finished) {
+      addNote(m, m.game.view(), 'info', `경기 종료 · ${h.name} ${h.score} : ${a.score} ${a.name}`);
+    } else {
+      if (!wasAuto) m.game.setAuto(m.side, false); // 쿼터만 맡겼으면 교체 방식은 원래대로
+      const text = `${periodLabel(period)} 종료 · ${h.name} ${h.score} : ${a.score} ${a.name}. 다시 직접 지휘합니다.`;
+      addNote(m, m.game.view(), 'info', text, true);
+      m.pause = text;
+      m.pauseFix = null;
+    }
+  },
+  pick({ S }: Ctx, where: 'court' | 'bench', id: string) {
+    const m = liveOf(S);
+    if (m.game.finished) return;
+    if (where === 'court') { m.selected = m.selected === id ? null : id; return; }
+    if (!m.selected) return;
+    const outId = m.selected;
+    if (m.game.substitute(m.side, outId, id)) pushLastLog(m);
+    // 알림에 걸린 선수를 직접 바꿨으면 그 선수는 해결된 것으로 본다
+    if (m.pauseFix?.kind === 'sub' && m.pauseFix.playerIds.includes(outId)) {
+      const left = m.pauseFix.playerIds.filter((x) => x !== outId);
+      if (left.length) m.pauseFix = { ...m.pauseFix, playerIds: left };
+      else {
+        m.pauseFix = null;
+        if (m.pause) m.pause = '교체를 마쳤습니다. 계속 진행하세요.';
+      }
+    }
+    m.selected = null;
+  },
+  // 알림 띠의 추천 교체: 고르는 단계 없이 바로 바꾼다. 지친 선수가 여럿이면 [나갈 선수, 들어갈 선수] 짝을 한꺼번에 받는다
+  swap({ S }: Ctx, pairs: [string, string][]) {
+    const m = liveOf(S);
+    if (m.game.finished) return;
+    const me = m.game.view().teams[m.side];
+    const nameOf = Object.fromEntries([...me.court, ...me.bench].map((p) => [p.id, p.name]));
+    const done: string[] = [];
+    for (const [outId, inId] of pairs) {
+      if (!m.game.substitute(m.side, outId, inId)) continue;
+      pushLastLog(m);
+      done.push(`${nameOf[outId]} → ${nameOf[inId]}`);
+    }
+    m.pauseFix = null;
+    m.selected = null;
+    if (m.pause && done.length) m.pause = `교체 완료: ${done.join(', ')}. 계속 진행하세요.`;
+  },
+  matchTactic({ S }: Ctx, key: keyof Tactics, value: string) {
+    const m = liveOf(S);
+    const view = m.game.view();
+    const before = view.teams[m.side].tactics;
+    const next = { [key]: key === 'pace' ? Number(value) : value || null } as Partial<Tactics>;
+    if ((before[key] ?? null) === (next[key] ?? null)) return;
+    if (key === 'denyPlayerId') next.denyDefenderId = null; // 대상이 바뀌면 담당을 다시 고른다
+    m.game.setTactics(m.side, next);
+    // 무엇을 무엇으로 바꿨는지 중계에 남긴다
+    const everyone = Object.fromEntries(view.teams.flatMap((t) => [...t.court, ...t.bench]).map((p) => [p.id, p.name]));
+    const said = (k: keyof Tactics, x: Tactics[keyof Tactics] | undefined) => {
+      if (k === 'focus') return FOCUS_NAME[(x as Tactics['focus']) ?? 'balanced'];
+      if (k === 'defense') return DEFENSE_NAME[(x as Tactics['defense']) ?? 'man'];
+      if (k === 'pace') return PACE_NAME[String(Math.round((x as number) ?? 0))];
+      return x ? everyone[x as string] ?? '?' : k === 'denyDefenderId' ? '같은 자리 선수' : '없음';
+    };
+    const label = TACTIC_LABEL[key];
+    if (label) logChange(m, `tactic:${key}`, `전술 변경 · ${label}`, said(key, before[key]), said(key, next[key]));
+  },
+  // 경기 결과를 넣어 하루를 보내고 결과 화면을 떠난다. to: 'home'이면 홈으로, 'report'면 받은 소식의 경기 소식으로
+  finish({ S }: Ctx, to: 'home' | 'report' = 'report') {
+    const m = S.match;
+    if (!m || !m.game.finished) return; // 이미 반영했다 (결과 화면의 버튼을 두 번 누른 경우)
+    stopMatchTimer(S);
+    S.match = null;
+    const P = playing(S);
+    const before = S.inbox[0]?.id ?? 0;
+    runDay(P, { home: m.home, away: m.away, result: m.game.result() });
+    const report = S.inbox.find((x) => x.id > before && x.kind === 'game');
+    S.playerId = null; S.teamId = null;
+    if (P.career.phase === 'draft') S.screen = 'draft';
+    else if (to === 'report' && report) { report.unread = false; S.screen = 'inbox'; S.messageId = report.id; }
+    else { S.screen = 'home'; S.messageId = null; }
+    save(S);
+  },
 };
 
 type Actions = typeof actions;
@@ -257,15 +615,20 @@ type ActionArgs<K extends keyof Actions> = Actions[K] extends (ctx: Ctx, ...args
 export type Act = <K extends keyof Actions>(name: K, ...args: ActionArgs<K>) => void;
 
 // 지금 어떤 화면을 보고 있는지. 이 값이 바뀌는 입력은 화면 전환으로 본다
-const viewKey = (S: GameState) => [S.career ? 'game' : S.stage, S.screen, S.teamId ?? '', S.messageId ?? ''].join('|');
+const viewKey = (S: GameState) => [
+  S.career ? 'game' : S.stage, S.screen, S.teamId ?? '', S.messageId ?? '',
+  S.match ? (S.match.game.finished && !S.match.pending ? 'result' : 'match') : '',
+].join('|');
 let transitions = 0;
 
 export function useGame(): { S: GameState; act: Act } {
   const [S] = useState(initialState);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => () => stopMatchTimer(S), [S]);
   const act: Act = (name, ...args) => {
     const before = viewKey(S);
     (actions[name] as (ctx: Ctx, ...rest: unknown[]) => void)({ S, rerender }, ...args);
+    saveMatch(S);
     // 화면이 바뀌는 입력이면 브라우저의 화면 전환 기능으로 부드럽게 넘긴다 (지원하지 않거나 움직임을 줄이도록 했으면 바로)
     if (viewKey(S) !== before && typeof document.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const turn = ++transitions;

@@ -35,3 +35,29 @@ function luminance(hex: string) {
   const lin = (c: number) => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
   return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
 }
+
+// 경기 화면의 두 팀 색 [홈, 원정]: 구단의 어두운 쪽 색(clubColorOf). 두 색이 비슷하면(색상이 가깝거나 둘 다 무채색) 상대 팀을 다른 구단 색으로,
+// 그것도 비슷하면 회청색으로 바꾼다. 코트의 선수 점과 점수 흐름에서 두 팀이 갈려 보이게
+export function courtColorsOf(ids: [string, string], season: number, mySide: number): [string, string] {
+  const colors = ids.map((id) => clubColorOf(id, season)) as [string, string];
+  const other = 1 - mySide;
+  if (!alike(colors[0], colors[1])) return colors;
+  const alt = lookOf(ids[other], season).colors.find((x) => !alike(x, colors[mySide]) && luminance(x) <= 0.3);
+  colors[other] = alt ?? '#475569';
+  return colors;
+}
+
+function hueSat(hex: string): [number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((x) => x / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!d) return [0, 0];
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, d / (1 - Math.abs(max + min - 1) || 1)];
+}
+function alike(a: string, b: string) {
+  const [ha, sa] = hueSat(a), [hb, sb] = hueSat(b);
+  if (sa < 0.2 || sb < 0.2) return sa < 0.2 && sb < 0.2; // 무채색(검정·회색)끼리
+  const gap = Math.abs(ha - hb);
+  return Math.min(gap, 360 - gap) < 40;
+}

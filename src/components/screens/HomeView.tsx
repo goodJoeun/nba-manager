@@ -50,6 +50,11 @@ export default function HomeView({ S, act }: ViewProps) {
             <div className="versus">
               <b>{next.label}</b>
               <p className="muted">{next.home ? '홈 경기' : '원정 경기'}{next.inDays > 0 ? ` · ${next.inDays}일 뒤` : ''}</p>
+              {/* 결과만 보기가 기본이고(진행 버튼), 고비가 되는 경기는 경기장에서 직접 지휘한다 (docs/NBA_PLAN.md 4.4절) */}
+              <div className="row next-command">
+                <button className="btn primary small" disabled={Boolean(S.sim)} onClick={() => act('command')}><Icon name="ball" />직접 지휘</button>
+                <span className="hint">{next.inDays === 0 ? '경기장에서 1쿼터부터 직접 지휘합니다.' : '경기 날까지 보낸 뒤 경기장으로 갑니다.'}</span>
+              </div>
             </div>
           ) : (
             <p className="muted">{c.phase === 'playoffs' ? '플레이오프가 끝났습니다. 남은 시리즈를 지켜봅니다.' : c.phase === 'regular' ? '남은 경기가 없습니다.' : '다음 시즌을 기다립니다.'}</p>

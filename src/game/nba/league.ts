@@ -10,7 +10,7 @@ import { HONOR, seasonAwards } from './awards.ts';
 import { askOf, appeal, marketValue, PAY, payroll, rookieContract, upside, yearsFor } from './contracts.ts';
 import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
-import { alignmentOf, FRANCHISE, franchiseName, franchisesIn } from './data/franchises.ts';
+import { alignmentOf, FRANCHISE, franchiseName, franchiseNick, franchisesIn } from './data/franchises.ts';
 import { ROSTERS_1984 } from './data/rosters-1984.ts';
 import { ageUp, closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_KEYS } from './player.ts';
 import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOver, seriesWinner, shuffleTie, winPct, type Club } from './playoffs.ts';
@@ -47,7 +47,13 @@ export interface Manager {
 }
 export type GameKind = 'regular' | 'playoff' | 'final';
 // onGame: 경기가 끝날 때마다 (화면이 우리 구단의 박스스코어를 소식으로 만든다)
-export interface LeagueContext { managers?: Record<string, Manager>; log?: (line: string) => void; onGame?: (kind: GameKind, home: string, away: string, g: GameResult) => void }
+// played: 화면에서 직접 지휘해 이미 끝낸 경기 (liveGame으로 만든 것). 오늘 그 대진을 치를 때 엔진을 다시 돌리지 않고 이 결과를 쓴다
+export interface LeagueContext {
+  managers?: Record<string, Manager>;
+  log?: (line: string) => void;
+  onGame?: (kind: GameKind, home: string, away: string, g: GameResult) => void;
+  played?: { home: string; away: string; result: GameResult };
+}
 const managerOf = (ctx: LeagueContext, id: string) => ctx.managers?.[id] ?? aiManager;
 
 // 로스터에서 이 선수의 자리: 가치가 나보다 높은 선수 수
@@ -320,7 +326,10 @@ function addStats(to: StatTotals, line: BoxTeam['players'][number]) {
 }
 
 
-function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away: string, kind: 'regular' | 'playoff' | 'final') {
+// 한 경기의 준비: 두 팀의 출전 명단(오늘 쉬는 선수를 뺀 출전 순서), 이 경기에서만 덧입히는 조정 계수, 엔진의 시드.
+// 난수는 쉬게 할 선수(홈, 원정 순)와 시드에만 쓴다. 리그가 치르는 경기와 화면이 직접 지휘하는 경기(liveGame)가 같은 방식으로 꾸린다
+export interface GameSetup { kind: GameKind; home: string; away: string; teams: [EngineTeam, EngineTeam]; seed: number; tuning?: Record<string, number> }
+function setupGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away: string, kind: GameKind): GameSetup {
   const ht = c.teams[home], at = c.teams[away];
   const rest = (t: NbaTeam) => (kind === 'regular' ? managerOf(ctx, t.id).rest?.(c, t, rng) : undefined);
   const hr = rest(ht), ar = rest(at);
@@ -331,7 +340,20 @@ function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away
   const mov = (id: string) => { const r = c.standings[id]; return r && r.w + r.l ? (r.pf - r.pa) / (r.w + r.l) : 0; };
   const edge = PLAYOFF.edge * clamp(mov(home) - mov(away), -PLAYOFF.edgeCap, PLAYOFF.edgeCap);
   const tuning = po ? { tiredEnergy: TUNING.tiredEnergy - PLAYOFF.tired, restedEnergy: TUNING.restedEnergy - PLAYOFF.rested, homeMake: TUNING.homeMake + edge } : undefined;
-  const g = simulateGame(side(ht, hr), side(at, ar), { seed: rng.int(0, 2 ** 31 - 1), tuning });
+  const teams: [EngineTeam, EngineTeam] = [side(ht, hr), side(at, ar)];
+  return { kind, home, away, teams, seed: rng.int(0, 2 ** 31 - 1), tuning };
+}
+
+// 경기를 치르고(given이 있으면 그 결과를 쓰고) 기록·컨디션·부상을 반영한다
+function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away: string, kind: GameKind) {
+  const ht = c.teams[home], at = c.teams[away];
+  const given = ctx.played && ctx.played.home === home && ctx.played.away === away ? ctx.played.result : null;
+  let g: GameResult;
+  if (given) g = given;
+  else {
+    const s = setupGame(c, rng, ctx, home, away, kind);
+    g = simulateGame(s.teams[0], s.teams[1], { seed: s.seed, tuning: s.tuning });
+  }
   ctx.onGame?.(kind, home, away, g);
   const byId = new Map([...ht.players, ...at.players].map((p) => [p.id, p]));
   g.box.forEach((box, side) => {
@@ -351,6 +373,40 @@ function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away
     }
   });
   return g;
+}
+
+// 우리 구단이 오늘 치를 경기 (playDay가 오늘 치르는 경기 가운데 하나). 없으면 null
+export function userPairing(c: NbaCareer): { kind: GameKind; home: string; away: string } | null {
+  const me = c.userTeamId;
+  if (!me || c.finished) return null;
+  const mine = (f: { home: string; away: string }) => f.home === me || f.away === me;
+  if (c.phase === 'regular') {
+    const f = c.schedule.find((x) => x.day === c.dayIndex && !x.score && mine(x));
+    return f ? { kind: 'regular', home: f.home, away: f.away } : null;
+  }
+  if (c.phase !== 'playoffs' || !c.playoffs) return null;
+  const po = c.playoffs;
+  if (po.playIn?.some((f) => !f.score)) {
+    const f = po.playIn.find((x) => !x.score && !x.home.startsWith('?') && !x.away.startsWith('?') && mine(x));
+    return f ? { kind: 'playoff', home: f.home, away: f.away } : null;
+  }
+  const s = po.series.find((x) => x.round === po.round && !seriesOver(x) && (x.high === me || x.low === me));
+  if (!s) return null;
+  const { home, away } = nextGame(s);
+  return { kind: po.round === 4 ? 'final' : 'playoff', home, away };
+}
+
+// 화면이 직접 지휘할 우리 구단의 오늘 경기. 리그가 치르는 경기와 같은 방식으로 꾸리되(쉬는 선수, 플레이오프 로테이션과 조정 계수),
+// 난수는 하루의 난수(rngOf)를 건드리지 않고 오늘의 커리어 상태(시드, counter)에서 따로 뽑는다. 그래서 커리어를 다시 불러와도 같은 경기가 만들어져,
+// 저장해 둔 조작(match/replay.ts)을 다시 넣어 이어 할 수 있다. 팀 이름은 중계 문구에 쓰이므로 구단 별칭으로 둔다.
+// 경기가 끝나면 그 결과를 ctx.played에 담아 playDay를 부른다
+export function liveGame(c: NbaCareer, ctx: LeagueContext): GameSetup | null {
+  const pair = userPairing(c);
+  if (!pair) return null;
+  const rng = makeRng(Math.floor(unitHash(`live:${c.seed}:${c.counter}:${pair.home}:${pair.away}`) * 2 ** 32));
+  const s = setupGame(c, rng, ctx, pair.home, pair.away, pair.kind);
+  const nick = (id: string) => franchiseNick(FRANCHISE[id], c.season);
+  return { ...s, teams: [{ ...s.teams[0], name: nick(pair.home) }, { ...s.teams[1], name: nick(pair.away) }] };
 }
 
 function record(c: NbaCareer, home: string, away: string, hs: number, as: number) {

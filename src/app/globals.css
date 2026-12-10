@@ -520,7 +520,6 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 .portrait > svg.blank .bg { fill: #d5d9de; }
 .portrait > img, .portrait > svg { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 .portrait > img.face { transform: scale(1.7); transform-origin: 50% 0; }
-.portrait-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .profile-photo { display: grid; justify-items: center; gap: 8px; }
 .name-cell { display: inline-flex; align-items: center; gap: 8px; }
 

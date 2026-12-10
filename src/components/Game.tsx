@@ -18,6 +18,7 @@ import TeamsView, { TeamView } from './screens/TeamsView';
 import LeadersView from './screens/LeadersView';
 import RecordsView from './screens/RecordsView';
 import PlayerView from './screens/PlayerView';
+import MatchView from './screens/MatchView';
 import TouchTips from './layout/TouchTips';
 
 const SCREENS: Record<ScreenKey, ComponentType<ViewProps>> = {
@@ -43,7 +44,7 @@ export default function Game() {
   return (
     <>
       <Shell S={S} act={act}>
-        {S.playerId ? <PlayerView S={S} act={act} /> : team ? <TeamView S={S} act={act} team={team} /> : <Screen S={S} act={act} />}
+        {S.match ? <MatchView S={S} act={act} match={S.match} /> : S.playerId ? <PlayerView S={S} act={act} /> : team ? <TeamView S={S} act={act} team={team} /> : <Screen S={S} act={act} />}
       </Shell>
       <TouchTips />
     </>

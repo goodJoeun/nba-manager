@@ -20,11 +20,11 @@ npm run crests   # public/crests/의 구단 문장 그림 목록 만들기 (그�
 - `src/app/` — Next.js(App Router) 진입점과 전역 스타일
 - `src/components/` — React 화면
   - `Game.tsx`, `GameLoader.tsx` — 게임 진입점 (화면 고르기, 브라우저에서만 그리기)
-  - `screens/` — 화면별 컴포넌트 (`HomeView`, `SquadView`, `StandingsView`, `DraftView` …)
+  - `screens/` — 화면별 컴포넌트 (`HomeView`, `SquadView`, `StandingsView`, `DraftView` …, 직접 지휘는 `MatchView`·`MatchBoards`·`ResultView`)
   - `layout/` — 화면 틀 (`Shell`: 머리띠·메뉴, `Tutorial`: 화면 안내, `TouchTips`: 터치 설명)
-  - `court/` — 코트 그림 (`FullCourt`·`choreo`: 경기 중 풀코트 연출, `Court`: 하프 코트). 직접 지휘 화면을 NBA 판으로 다시 만들 때 쓴다
-  - `shared/` — 여러 화면이 함께 쓰는 부품 (`ui.tsx`, `nba.ts`, `crest.tsx`: 구단 문장, `Portrait.tsx`: 사용자가 올린 사진)
-- `src/state/` — 화면 상태와 입력. `useGame.ts`가 상태·세이브(`store.ts`, IndexedDB)를 맡고, `news.ts`가 받은 소식을 만든다
+  - `court/` — 코트 그림 (`FullCourt`·`choreo`: 직접 지휘의 풀코트 연출, `Court`: 하프 코트)
+  - `shared/` — 여러 화면이 함께 쓰는 부품 (`ui.tsx`, `nba.ts`, `crest.tsx`: 구단 문장, `Portrait.tsx`: 선수 얼굴 자리. 사진은 아직 비워 둔다)
+- `src/state/` — 화면 상태와 입력. `useGame.ts`가 상태·세이브(`store.ts`, IndexedDB)를 맡고, `news.ts`가 받은 소식을, `live.ts`가 직접 지휘하는 경기의 진행(공격권 하나씩, 알림, 중계)을 맡는다
 - `src/game/` — 게임 로직(TypeScript). React나 브라우저에 의존하지 않는다
   - `types.ts`, `rng.ts` — 선수·팀·경기의 공용 타입과 시드 난수
   - `match/` — 경기 한 판: 엔진, 이어 하기용 조작 기록, 경기 평점, 코트 좌표
@@ -47,6 +47,7 @@ npm run crests   # public/crests/의 구단 문장 그림 목록 만들기 (그�
 ```bash
 node scripts/check/engine-check.ts      # 경기 엔진: 1984-85 구단끼리 전술·전력 차에 따른 경기 내용 (엔진을 고치면 함께 본다)
 node scripts/check/replay-check.ts      # 직접 지휘하는 경기를 중간에 저장했다가 이어 해도 같게 흘러가는지
+node scripts/check/nba-live-check.ts    # 우리 경기를 모두 직접 지휘해 한 시즌: 경기 꾸리기·이어 하기·결과 넣기, 한 경기에 걸리는 시간
 node scripts/check/nba-draft-check.ts   # 드래프트 순서·지명 규칙
 node scripts/check/nba-league-check.ts  # 시즌·플레이오프·오프시즌
 ```

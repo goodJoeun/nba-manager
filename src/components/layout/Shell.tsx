@@ -1,4 +1,5 @@
-// 화면 틀: 위쪽 구단 머리띠(날짜·다음 경기·진행 버튼)와 왼쪽 메뉴. 휴대폰에서는 진행 버튼과 메뉴를 화면 아래에 고정한다
+// 화면 틀: 위쪽 구단 머리띠(날짜·다음 경기·진행 버튼)와 왼쪽 메뉴. 휴대폰에서는 진행 버튼과 메뉴를 화면 아래에 고정한다.
+// 직접 지휘하는 경기 중(S.match)에는 메뉴와 진행 버튼을 감추고 경기 화면만 둔다 (경기 화면이 제 조작 버튼을 가진다)
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { whenOf } from '@/game/nba/calendar';
@@ -83,14 +84,14 @@ function simButtons(c: NbaCareer): { target: SimTarget; label: string; sub: stri
   const next = nextGameOf(c);
   if (c.phase === 'regular') {
     return [
-      { target: 'nextGame', label: '다음 경기', sub: next ? `${next.label}` : '남은 경기 없음', main: true },
+      { target: 'nextGame', label: '다음 경기', sub: next ? `결과만 · ${next.label}` : '남은 경기 없음', main: true },
       { target: 'week', label: '일주일', sub: '7일을 보낸다' },
       { target: 'regularEnd', label: '정규 시즌 끝까지', sub: '플레이오프가 열리면 멈춘다' },
     ];
   }
   const alive = !!next;
   return [
-    alive ? { target: 'nextGame', label: '다음 경기', sub: next!.label, main: true } : { target: 'day', label: '하루', sub: '다른 구단의 경기를 본다', main: true },
+    alive ? { target: 'nextGame', label: '다음 경기', sub: `결과만 · ${next!.label}`, main: true } : { target: 'day', label: '하루', sub: '다른 구단의 경기를 본다', main: true },
     { target: 'playoffsEnd', label: '시즌 끝까지', sub: '파이널이 끝나고 드래프트에서 멈춘다' },
   ];
 }
@@ -112,18 +113,23 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     if (dockRef.current) ro.observe(dockRef.current);
     return () => ro.disconnect();
   }, []);
-  useLayoutEffect(() => { window.scrollTo(0, 0); }, [S.screen, S.teamId, S.messageId]);
+  const inMatch = Boolean(S.match);
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [S.screen, S.teamId, S.messageId, inMatch]);
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // 화면 안내: 새 게임의 개막 전에 한 번 저절로 뜬다
   const [tour, setTour] = useState(() => S.career.season === 1984 && S.career.dayIndex === 0 && S.career.phase === 'regular' && !tutorialDone());
 
-  // 스페이스: 다음 경기까지 (입력 칸이나 버튼에 초점이 있으면 건드리지 않는다)
+  // 스페이스: 다음 경기까지, 경기 중이면 진행·일시정지 (입력 칸이나 버튼에 초점이 있으면 건드리지 않는다)
   const onSpace = useRef<() => void>(() => {});
   const c = S.career;
   const buttons = simButtons(c);
   onSpace.current = () => {
+    if (S.match) {
+      if (!S.match.game.finished) act(S.match.playing ? 'pause' : 'play');
+      return;
+    }
     if (moreOpen || feedbackOpen || tour || S.playerId) return;
     if (S.sim) act('stopSim');
     else if (myPick(c)) act('screen', 'draft');
@@ -167,6 +173,16 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       {buttons.slice(1).map((b) => (
         <button key={b.target} className="btn ghost" title={b.sub} onClick={() => act('sim', b.target)}>{b.label}</button>
       ))}
+      {next && (
+        <button
+          className="btn command-btn"
+          data-tour="command"
+          title={next.inDays === 0 ? '오늘 경기를 경기장에서 직접 지휘합니다. 1쿼터를 시작하기 전에는 홈으로 돌아올 수 있습니다' : `경기 날(${next.inDays}일 뒤)까지 보낸 뒤 그 경기를 직접 지휘합니다`}
+          onClick={() => act('command')}
+        >
+          <Icon name="ball" />직접 지휘
+        </button>
+      )}
       {buttons[0] && (
         <button className="btn continue" data-tour="continue" onClick={() => act('sim', buttons[0].target)} title="단축키: 스페이스">
           <span className="c-main">{buttons[0].label}<Icon name="next" /></span>
@@ -177,7 +193,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
   );
 
   return (
-    <div ref={appRef} className="app" style={clubVarsOf(team.id, c.season)}>
+    <div ref={appRef} className={`app ${inMatch ? 'in-match' : ''}`} style={clubVarsOf(team.id, c.season)}>
       <header ref={headerRef} className="app-header">
         <div className="club">
           <Crest id={team.id} season={c.season} size={34} />
@@ -188,16 +204,19 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
           <span>{when.sub}</span>
         </div>
         <div className="spacer" />
-        {!phone && next && !S.sim && <div className="next-chip" data-tour="next"><span>다음 경기</span><b>{next.label}</b></div>}
-        <div className="hdr-act">{actions}</div>
-        <button className="hdr-inbox hdr-guide m-only" data-tour="guide" aria-label="화면 안내 다시 보기" onClick={() => setTour(true)}><Icon name="help" /></button>
-        <button className={`hdr-inbox m-only ${S.screen === 'inbox' ? 'on' : ''}`} data-tour="inbox" aria-label={unread ? `받은 소식, 읽지 않은 소식 ${unread}건` : '받은 소식'} onClick={() => act('screen', 'inbox')}>
-          <Icon name="inbox" />
-          {unread > 0 && <i className="badge">{unread > 9 ? '9+' : unread}</i>}
-        </button>
+        {inMatch && <span className="pill live">{S.match!.game.finished ? '경기 종료' : S.match!.possessions > 0 || S.match!.feed.length > 0 ? '경기 중' : '경기 전'}</span>}
+        {!inMatch && !phone && next && !S.sim && <div className="next-chip" data-tour="next"><span>다음 경기</span><b>{next.label}</b></div>}
+        {!inMatch && <div className="hdr-act">{actions}</div>}
+        {!inMatch && <button className="hdr-inbox hdr-guide m-only" data-tour="guide" aria-label="화면 안내 다시 보기" onClick={() => setTour(true)}><Icon name="help" /></button>}
+        {!inMatch && (
+          <button className={`hdr-inbox m-only ${S.screen === 'inbox' ? 'on' : ''}`} data-tour="inbox" aria-label={unread ? `받은 소식, 읽지 않은 소식 ${unread}건` : '받은 소식'} onClick={() => act('screen', 'inbox')}>
+            <Icon name="inbox" />
+            {unread > 0 && <i className="badge">{unread > 9 ? '9+' : unread}</i>}
+          </button>
+        )}
       </header>
 
-      <nav className="sidebar" aria-label="메뉴">
+      {!inMatch && <nav className="sidebar" aria-label="메뉴">
         <div className="side-club">
           <Crest id={team.id} season={c.season} size={46} />
           <div><b>{name}</b><span>{rec ? `${rec.w}승 ${rec.l}패` : ''} · <span className="nowrap">구단 수준 {Math.round(team.prestige)}</span></span></div>
@@ -215,9 +234,9 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         <button className="nav-item nav-guide" data-tour="guide" onClick={() => setTour(true)}><Icon name="help" />화면 안내 보기</button>
         <button className="nav-item nav-feedback" aria-haspopup="dialog" onClick={() => setFeedbackOpen(true)}><Icon name="send" />의견·버그 보내기</button>
         <button className="nav-item nav-reset" data-tour="exit" title="지금 게임은 그대로 저장됩니다" onClick={() => act('menu')}><Icon name="back" />표지로 나가기</button>
-      </nav>
+      </nav>}
 
-      <div ref={dockRef} className="dock">
+      {!inMatch && <div ref={dockRef} className="dock">
         {actions && <div className="dock-act">{actions}</div>}
         <nav className="tabbar" aria-label="아래쪽 메뉴">
           {TABS.map((n) => (
@@ -229,7 +248,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
             <Icon name="more" /><span>더보기</span>
           </button>
         </nav>
-      </div>
+      </div>}
 
       <div className="content">
         {S.notice && (
@@ -240,7 +259,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         )}
         {children}
       </div>
-      {moreOpen && (
+      {moreOpen && !inMatch && (
         <MoreSheet
           current={S.screen}
           onClose={() => setMoreOpen(false)}
@@ -250,7 +269,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         />
       )}
       {feedbackOpen && <FeedbackModal context={feedbackContext} onClose={() => setFeedbackOpen(false)} />}
-      {tour && <Tutorial team={name} onClose={() => setTour(false)} />}
+      {tour && !inMatch && <Tutorial team={name} onClose={() => setTour(false)} />}
     </div>
   );
 }

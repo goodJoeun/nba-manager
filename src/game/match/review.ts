@@ -57,7 +57,11 @@ export function reviewMatch(mine: BoxTeam, opp: BoxTeam, tactics: Partial<Tactic
   }
   const defense = tactics.defense ?? 'man';
   const oppFg = pct(b.fgm, b.fga);
-  if (defense === 'press') lines.push(`프레스 수비: 상대 턴오버 ${b.tov}개를 끌어냈고, 우리 파울은 ${a.pf}개였습니다. ${b.tov >= 15 && a.pf <= 20 ? '압박이 통했습니다.' : a.pf > 20 ? '파울이 많아 자유투를 내줬습니다.' : '압박 효과가 크지 않았습니다.'}`);
+  // 프레스는 상대와 견준다: 턴오버와 파울의 수는 경기 길이와 시대마다 달라 정해 둔 개수로는 고교 판(40분)과 NBA(48분)를 함께 잴 수 없다
+  if (defense === 'press') {
+    const forced = b.tov - a.tov, extra = a.pf - b.pf;
+    lines.push(`프레스 수비: 턴오버 ${a.tov} 대 ${b.tov}, 파울 ${a.pf} 대 ${b.pf}. ${forced >= 4 && extra <= 3 ? '압박이 통했습니다.' : extra > 3 ? '파울이 많아 자유투를 내줬습니다.' : '압박 효과가 크지 않았습니다.'}`);
+  }
   else if (defense === 'zone') lines.push(`존 수비: 상대 3점슛 ${b.tpm}/${b.tpa} (${pct(b.tpm, b.tpa)}%). ${pct(b.tpm, b.tpa) >= 37 ? '외곽을 많이 내줬습니다.' : '외곽 허용이 감당할 만했습니다.'}`);
   else if (oppFg >= 50) lines.push(`수비: 상대 야투 성공률이 ${oppFg}%였습니다. 수비 방식을 바꿔 볼 만합니다.`);
   else if (oppFg <= 38) lines.push(`수비: 상대 야투 성공률을 ${oppFg}%로 묶었습니다.`);
@@ -71,7 +75,7 @@ export function reviewMatch(mine: BoxTeam, opp: BoxTeam, tactics: Partial<Tactic
   const fouledOut = mine.players.filter((p) => p.pf >= TUNING.foulOutLimit).map((p) => p.name);
   if (fouledOut.length) lines.push(`${fouledOut.join(', ')} ${TUNING.foulOutLimit}반칙 퇴장. 파울 관리가 필요합니다.`);
   const oppTop = opp.players.reduce((x, y) => (y.pts > x.pts ? y : x));
-  if (oppTop.pts >= 25) lines.push(`상대 ${oppTop.name}에게 ${oppTop.pts}점을 내줬습니다. 다시 만나면 집중 마크를 고려할 만합니다.`);
+  if (oppTop.pts >= Math.round(25 * (TUNING.periodSeconds / 600))) lines.push(`상대 ${oppTop.name}에게 ${oppTop.pts}점을 내줬습니다. 다시 만나면 집중 마크를 고려할 만합니다.`);
   if (a.bench - b.bench >= 10) lines.push(`벤치 득점 ${a.bench} 대 ${b.bench}로 앞섰습니다.`);
   else if (b.bench - a.bench >= 10) lines.push(`벤치 득점 ${a.bench} 대 ${b.bench}로 밀렸습니다.`);
   return lines;

@@ -262,8 +262,10 @@ export function ModalBox({ className, labelledBy, label, role = 'dialog', style,
 }
 
 // 경기 중 전술 변경용 선택 상자 세 개
-export function TacticSelects({ tactics, onChange }: {
+// defenses: 고를 수 있는 수비 방식 (시대 규칙으로 지역방어를 막을 때 줄인다. 없으면 모두)
+export function TacticSelects({ tactics, defenses = DEFENSE, onChange }: {
   tactics: Partial<Tactics>;
+  defenses?: Record<string, string>;
   onChange: (key: 'focus' | 'defense' | 'pace', value: string) => void;
 }) {
   return (
@@ -272,7 +274,7 @@ export function TacticSelects({ tactics, onChange }: {
     <div className="tac-rows">
       <div className="tac-row"><span className="hint">공격</span><Seg label="공격 중심" options={FOCUS} titles={FOCUS_BRIEF} value={tactics.focus} onChange={(v) => onChange('focus', v)} /></div>
       <p className="tac-brief">{FOCUS_BRIEF[tactics.focus ?? 'balanced']}</p>
-      <div className="tac-row"><span className="hint">수비</span><Seg label="수비 방식" options={DEFENSE} titles={DEFENSE_BRIEF} value={tactics.defense} onChange={(v) => onChange('defense', v)} /></div>
+      <div className="tac-row"><span className="hint">수비</span><Seg label="수비 방식" options={defenses} titles={DEFENSE_BRIEF} value={tactics.defense} onChange={(v) => onChange('defense', v)} /></div>
       <p className="tac-brief">{DEFENSE_BRIEF[tactics.defense ?? 'man']}</p>
       {/* 경기 화면에는 '재생 속도'(화면이 흘러가는 빠르기)도 있다. 이쪽은 팀이 공격하는 빠르기라 '공격 템포'로 적는다 */}
       <div className="tac-row"><span className="hint tac-pace">공격 템포</span><Seg label="공격 템포" options={PACE} titles={PACE_BRIEF} value={Math.round(tactics.pace ?? 0)} onChange={(v) => onChange('pace', v)} /></div>

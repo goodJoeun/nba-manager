@@ -8,7 +8,7 @@ import { seasonLabel } from '@/game/nba/calendar';
 import type { NbaCareer, NbaPlayer, StatTotals } from '@/game/nba/types';
 import { ATTR_GROUPS, Attr, CondBar, Icon, PageTitle, Panel, PosBadge, POS_NAME, RATING_SHORT, usePhone } from '@/components/shared/ui';
 import type { ViewProps } from '@/components/shared/ui';
-import Portrait, { PortraitEditor } from '@/components/shared/Portrait';
+import Portrait from '@/components/shared/Portrait';
 import { Crest } from '@/components/shared/crest';
 import { avg, money, mpg, nameOf, pctOf, rpg } from '@/components/shared/nba';
 
@@ -67,7 +67,6 @@ export default function PlayerView({ S, act }: ViewProps) {
   const ahead = p.age <= 27 ? Math.round(upside(p)) : 0;
   const mine = teamId === c.userTeamId;
   const seasons = [...p.career].reverse();
-  const photo = S.portraits[p.name];
 
   return (
     <div className="page">
@@ -78,8 +77,7 @@ export default function PlayerView({ S, act }: ViewProps) {
 
       <div className="profile-head">
         <div className="profile-photo">
-          <Portrait name={p.name} src={photo} size={phone ? 120 : 176} />
-          {!phone && <PortraitEditor hasCustom={Boolean(photo)} onSet={(url) => act('setPortrait', p.name, url)} onClear={() => act('setPortrait', p.name, null)} />}
+          <Portrait name={p.name} size={phone ? 120 : 176} />
         </div>
         <div className="who">
           <span className="row">

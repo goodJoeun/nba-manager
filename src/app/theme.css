@@ -1141,3 +1141,11 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .data.draft-pool td:first-child .btn { padding: 4px 8px; }
   .data.draft-pool td:first-child, .data.draft-pool th:first-child { padding-left: 8px; padding-right: 4px; }
 }
+
+/* 직접 지휘: 홈의 다음 경기 칸에서는 버튼과 안내를 한 줄 아래에 둔다. 휴대폰의 아래 진행 줄에는 넣지 않는다
+   (일주일·끝까지·다음 경기에 더하면 '다음 경기'가 화면 밖으로 밀린다. 휴대폰에서는 홈의 다음 경기 칸에서 들어간다) */
+.versus .next-command { grid-column: 1 / -1; justify-content: center; gap: 10px; }
+.command-btn svg { width: 16px; height: 16px; }
+@media (max-width: 860px) {
+  .dock-act .command-btn { display: none; }
+}

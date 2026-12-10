@@ -22,7 +22,7 @@ import { DATA_DIR, FIRST_POOL, LAST_POOL } from './extract.ts';
 import { derive, toLine, type Derived, type SeasonLine, type StatKey } from './stats.ts';
 import { ARCHETYPE, RATING_KEYS } from '../../src/game/team/generate.ts';
 import { composites, TUNING } from '../../src/game/match/engine.ts';
-import { applyNbaRules, eraOf } from '../../src/game/nba/rules.ts';
+import { applyNbaRules, eraOf, NBA_1984 } from '../../src/game/nba/rules.ts';
 import { RATING_MAX } from '../../src/game/nba/draft.ts';
 import { GROW_KEYS, GROW_W, nbaOverall as overall, reachOvr } from '../../src/game/nba/player.ts';
 import type { AgeTendency } from '../../src/game/nba/types.ts';
@@ -55,7 +55,7 @@ export const SPEC = {
   anchor: 66, scale: 1.5, cap: 36,
   keys: { jmp: { gain: 0.6, archetype: true } } as Partial<Record<RatingKey, { gain: number; archetype: boolean }>>,
 };
-// 슛 욕심(숨은 능력치 shots): 엔진은 코트의 다섯 명에게 슛을 (usage)³ × shots 비율로 나눈다 (usage는 능력치에서 나온다).
+// 슛 욕심(숨은 능력치 shots): 엔진은 코트의 다섯 명에게 슛을 (usage)^usagePower × shots 비율로 나눈다 (usage는 능력치에서 나온다. NBA 판 usagePower는 rules.ts).
 // 실제 사용률은 12%~33%로 벌어지고 능력치와 꼭 같이 가지 않으므로(패스를 먼저 보는 매직 존슨, 득점을 몰아 하는 버나드 킹),
 // shots = (사용률 / 평균)^exp ÷ usage³ 로 두어 같은 코트에서 슛 비중이 실제 사용률을 따르게 한다. 평균이 1이 되게 맞추고 범위를 묶는다
 export const SHOTS = { usgMean: 19, exp: 1.4, min: 0.3, max: 3 };
@@ -147,14 +147,17 @@ export const THREES = { exp: 1, fgaK: 20, shrink: 300, att: 30, min: 0.05, max: 
 export const FOULS = { exp: 1.3, k: 40, min: 0.3, max: 3, pos: 0.13 };
 // 나이에 따른 숨은 성향 (명세의 byAge): 위의 셈은 전성기 무렵의 한 값이라, 자라며·늙으며 바뀌는 쏘는 양을 담지 못한다
 // (실제 시즌 재현에서 36분당 야투 시도가 19~22세 -2.1개, 34세 넘어 +1.3개). calibrate-tendencies.ts가 실제 시즌을 재현하며 시즌마다 맞춘 값을
-// 나이마다 모아(가까운 나이를 near만큼 섞고, 선수 평균을 prior분만큼 섞는다) 직선에서 tol(로그 눈금) 넘게 벗어나는 나이만 남긴다 (많아야 max개).
+// 나이마다 모아(한 살·두 살 차이의 나이를 near만큼 섞고, 선수 평균을 prior분만큼 섞는다) 직선에서 tol(로그 눈금) 넘게 벗어나는 나이만 남긴다 (많아야 max개).
+// 시즌마다 맞춘 값은 그 시즌의 동료·능력치에 맞춘 값이라 해마다 크게 출렁인다 (슛 욕심이 이듬해 로그 눈금 표준편차 0.6. 폴 피어스 27~30세 0.50 → 1.57 → 1.05 → 0.28).
+// 이것을 그대로 따르면 세계에서 한 선수의 36분당 야투 시도가 해마다 실제의 두 배로 흔들리고(로그 표준편차 0.26, 실제 0.14) 스타의 슛 몫이 지나치게 몰리는 시즌이 생긴다.
+// 그래서 가까운 나이를 넓게 섞어 선수의 결(나이에 따른 흐름)만 남긴다. 해마다의 사정(동료·역할)은 세계가 따로 만든다
 // 모든 나이가 평균에서 tol 안이면 한 값으로 쓴다. 손 보정(overrides)이 있는 성향은 그 값을 평생 쓴다
 // 볼 점유 필요도(hold)와 오프볼 가치(offBall): 전성기(24~30세) 기록에서 셈한 값 (scripts/nba/calibrate-ball.ts --write, NBA_PLAN 5.1절).
 // 엔진은 쓰지 않고 화면이 선수 유형과 선발의 짜임을 보이는 데 쓴다 (src/game/nba/ball.ts)
 export const BALL = join(import.meta.dirname, '../../data-src/ball.json');
 export const TENDENCIES = join(import.meta.dirname, '../../data-src/tendencies.json');
 export type TendPoint = [number, number, number, number, number, number]; // [시즌, 나이, 가중치(분), shots, threes, fouls]
-export const AGE_FIT = { near: 0.25, prior: 150, tol: 0.05, max: 8 };
+export const AGE_FIT = { near: [0.6, 0.3], prior: 1000, tol: 0.08, max: 5 };
 export function ageCurve(xs: { age: number; w: number; v: number }[]): number[] {
   const by = new Map<number, { w: number; l: number }>();
   for (const x of xs) {
@@ -168,7 +171,7 @@ export function ageCurve(xs: { age: number; w: number; v: number }[]): number[] 
   const sm = ages.map((a) => {
     let sw = AGE_FIT.prior, sl = AGE_FIT.prior * mean;
     for (const b of ages) {
-      const k = a === b ? 1 : Math.abs(a - b) === 1 ? AGE_FIT.near : 0;
+      const k = a === b ? 1 : (AGE_FIT.near[Math.abs(a - b) - 1] ?? 0);
       sw += k * by.get(b)!.w; sl += k * by.get(b)!.w * by.get(b)!.l;
     }
     return sl / sw;
@@ -358,7 +361,7 @@ function usgOf(list: { s: SeasonLine; w: number }[]) {
   return (sum + SHOTS.usgMean * SHRINK.minutes) / (w + SHRINK.minutes);
 }
 const shotsRaw = (usg: number, ratings: Ratings, pos: number) =>
-  (usg / SHOTS.usgMean) ** SHOTS.exp / composites({ id: '', name: '', pos, ratings }).usage ** 3;
+  (usg / SHOTS.usgMean) ** SHOTS.exp / composites({ id: '', name: '', pos, ratings }).usage ** NBA_1984.usagePower;
 // 신인의 슛 욕심은 전성기 무렵의 사용률을 전성기 능력치(게임의 성장식 player.ts reachOvr로 키운 능력치)와 견줘 잰다.
 // 신인 때 사용률과 능력치로 재면, 신인 때 공을 덜 만진 선수(벤 월리스, 루디 고베어)가 자라면서 슛을 끝없이 몰아 쏜다
 const PEAK_USG = { before: 2 }; // 전성기 나이 이만큼 전부터 하락 나이까지의 시즌

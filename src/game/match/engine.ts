@@ -130,6 +130,7 @@ export const TUNING = {
   focusUsageBias: 1.0, // 중심 전술에 맞는 선수에게 공이 몰리는 정도
   keyPlayerUsage: 1.35, // 에이스 지정: 공격 비중 증가. 진짜 에이스에게 몰아주면 조금 이득이고, 아닌 선수를 고르면 본전이다
   // 한 선수에게 슛이 몰리는 데는 한계가 있고(상한), 몰릴수록 수비가 쏠려 그 선수는 어렵게 쏘고 동료는 편해진다
+  usagePower: 3, // 슛을 나누는 무게: 공격 비중(usage)의 이 제곱 × 슛 욕심(shots)
   usageCap: 0.40, // 한 선수가 가져갈 수 있는 팀 슛 비중의 상한
   usageCapKey: 0.50, // 에이스로 지정하면 더 몰아줄 수 있다
   crowdFrom: 0.30, // 슛 비중이 이보다 크면 수비가 쏠리기 시작한다
@@ -577,7 +578,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
   function chooseShooter(off: GameTeam, def: GameTeam, deny: Deny, marker: GamePlayer | undefined) {
     const focus = off.tactics.focus;
     const weights = off.court.map((p) => {
-        let w = p.c.usage ** 3 * p.shots * (0.5 + 0.5 * p.energy);
+        let w = p.c.usage ** T.usagePower * p.shots * (0.5 + 0.5 * p.energy);
         const role = offenseRole(off, p);
         if (role === 'aggressive') w *= T.roles.aggressiveUsage;
         else if (role === 'conservative') w *= T.roles.conservativeUsage;

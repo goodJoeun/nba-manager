@@ -1,25 +1,6 @@
-// 선수 초상화. 이미지(올린 것이나 연결된 원작 이미지)가 있으면 그것을, 없으면 회색 사람 모양의 기본 그림을 보여 준다.
+// 선수 사진. 사용자가 올린 이미지가 있으면 그것을, 없으면 회색 사람 모양의 기본 그림을 보여 준다 (실존 선수의 사진은 싣지 않는다).
 import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { ORIGINAL } from '@/game/data/original';
-import { PORTRAIT_SLUGS } from '@/game/data/portraits';
-import portraitFiles from '@/game/data/portrait-files.json';
-import type { Player } from '@/game/types';
-
-// 원작 선수 이름(한국어판·원작 표기 모두) -> public/portraits/ 의 이미지 주소. npm run portraits 로 연결된 파일만 담긴다.
-const FILES = portraitFiles as Record<string, string>;
-const LICENSED = new Map<string, string>();
-for (const spec of [...ORIGINAL.schools, ...ORIGINAL.nationals].flatMap((s) => s.players)) {
-  const slug = PORTRAIT_SLUGS[spec.name.kr];
-  const file = slug && FILES[slug];
-  if (!file) continue;
-  const url = `/portraits/${encodeURIComponent(file)}`;
-  LICENSED.set(spec.name.kr, url);
-  LICENSED.set(spec.name.jp, url);
-}
-
-// 원작 선수면 연결된 이미지 주소, 아니면 undefined
-export const licensedPortrait = (p: Player) => (p.fixed ? LICENSED.get(p.name) : undefined);
 
 // 이미지가 없는 선수의 기본 그림: 회색 사람 모양
 function Avatar() {
@@ -44,8 +25,7 @@ export default function Portrait({ name, src, size = 48, round = false }: {
   return (
     <span className={`portrait ${round ? 'round' : ''}`} style={{ width: size, height: size }}>
       {show
-        // 연결된 원작 이미지는 세로로 긴 상반신이라, 작은 크기에서는 얼굴 쪽으로 당겨 보여 준다
-        ? <img className={size <= 40 && show.startsWith('/portraits/') ? 'face' : undefined} src={show} alt={`${name} 이미지`} loading="lazy" decoding="async" onError={() => setFailed(show)} />
+        ? <img src={show} alt={`${name} 이미지`} loading="lazy" decoding="async" onError={() => setFailed(show)} />
         : <Avatar />}
     </span>
   );

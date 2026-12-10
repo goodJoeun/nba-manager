@@ -1,99 +1,46 @@
-// 일정: 올해 달력 전체를 시기별로 보여 준다. 지난 경기는 결과를, 남은 연습 경기는 상대를 함께 적는다.
+// 일정: 우리 구단의 정규 시즌 82경기를 달별로. 치른 경기는 점수, 남은 경기는 날짜와 상대
 import { useState } from 'react';
-import { today, userMatchDays } from '@/game/career/season';
-import { teamOverall } from '@/game/team/school';
-import type { CalendarDay } from '@/game/types';
-import { Attr, CalendarStrip, PageTitle, Panel, SchoolName, Seg, usePhone } from '@/components/shared/ui';
+import { teamName } from '@/game/nba/league';
+import { dateOf, dateLabel, seasonLabel } from '@/game/nba/calendar';
+import { PageTitle, Panel, Seg } from '@/components/shared/ui';
 import type { ViewProps } from '@/components/shared/ui';
+import { Crest } from '@/components/shared/crest';
 
 export default function ScheduleView({ S, act }: ViewProps) {
   const c = S.career;
-  const d = today(c);
-  const ours = new Set(userMatchDays(c)); // 우리 팀이 뛰는 날 (달력 순번)
-  // 올해 치른 우리 경기의 결과 소식 (날짜 -> 소식)
-  const results = new Map(S.inbox.filter((m) => m.kind === 'match' && m.year === c.year).map((m) => [m.day, m]));
-  const pick = (id: string) => act('school', id);
-  // 휴대폰에서는 긴 달력을 다 내려 보지 않게, 먼저 앞으로 남은 경기만 보여 준다
-  const phone = usePhone();
-  const [mode, setMode] = useState<'upcoming' | 'all'>(phone ? 'upcoming' : 'all');
-  // 다가오는 경기: 오늘부터의 연습 경기, 우리가 뛰는 공식전, 졸업식
-  const upcoming = ({ i, day }: { i: number; day: CalendarDay }) =>
-    i >= c.dayIndex && (day.type === 'practice' || day.type === 'graduation' || (day.type === 'official' && ours.has(i)));
-
-  // 이어지는 같은 시기끼리 묶는다
-  const groups: { phase: string; days: { i: number; day: CalendarDay }[] }[] = [];
-  c.calendar.forEach((day, i) => {
-    const last = groups[groups.length - 1];
-    if (last && last.phase === day.phase) last.days.push({ i, day });
-    else groups.push({ phase: day.phase, days: [{ i, day }] });
-  });
-
-  const left = c.calendar.slice(c.dayIndex);
-  const practiceLeft = left.filter((x) => x.type === 'practice').length;
-  const officialLeft = [...ours].filter((i) => c.calendar[i].type === 'official').length;
-  const next = d?.userMatch ? `오늘 · ${d.userMatch.opponent}` : d?.daysToNextMatch == null ? '올해 남은 경기 없음' : `${d.daysToNextMatch}일 후`;
-
-  const row = ({ i, day }: { i: number; day: CalendarDay }) => {
-    const past = i < c.dayIndex;
-    const now = i === c.dayIndex && !c.finished;
-    const result = results.get(i + 1);
-    const opp = day.opponentId ? c.teams[day.opponentId] : undefined;
-    let what;
-    if (result) {
-      // 소식 제목: "승리 · 우리 76 : 70 상대"
-      what = (
-        <button className="name-link sched-result" title="경기 소식 보기" onClick={() => act('openMessage', result.id)}>
-          <span className={`pill ${result.won ? 'good' : 'bad'}`}>{result.won ? '승' : '패'}</span>
-          {result.title.replace(/^(승리|패배) · /, '')}
-        </button>
-      );
-    } else if (day.type === 'practice') {
-      what = <>연습 경기{opp && <> · <SchoolName id={opp.id} name={opp.name} onPick={pick} /> <Attr v={teamOverall(opp)} /></>}</>;
-    } else if (day.type === 'official') {
-      what = past || !ours.has(i) ? <span className="faint">공식전 · 우리 경기 없음</span> : <b>공식전{day.start ? ' · 대회 첫날' : ''}</b>;
-    } else if (day.type === 'graduation') {
-      what = <b>졸업식 · 3학년 졸업, 다음 날 신입생 입학</b>;
-    } else {
-      what = <span className="faint">{day.camp ? '합숙 훈련' : '훈련'}</span>;
-    }
-    return (
-      <li key={i} className={`sched-day ${day.type} ${past ? 'past' : ''} ${now ? 'now' : ''}`}>
-        <span className="num">{i + 1}일</span>
-        <span className="what">{what}</span>
-        {now && <span className="pill club">오늘</span>}
-      </li>
-    );
-  };
-
+  const me = c.userTeamId!;
+  const games = c.schedule.filter((f) => f.home === me || f.away === me);
+  const months = [...new Set(games.map((f) => dateOf(c.season, f.day).month))];
+  const nowMonth = dateOf(c.season, Math.min(c.dayIndex, games.at(-1)?.day ?? 0)).month;
+  const [month, setMonth] = useState<number>(months.includes(nowMonth) ? nowMonth : months[0]);
+  const shown = games.filter((f) => dateOf(c.season, f.day).month === month);
+  const won = games.filter((f) => f.score && (f.home === me ? f.score[0] > f.score[1] : f.score[1] > f.score[0])).length;
+  const played = games.filter((f) => f.score).length;
   return (
     <div className="page">
-      <PageTitle title="일정" sub={`${c.year}년차 · 전체 ${c.calendar.length}일 · 학교 이름을 누르면 학교 정보, 지난 경기를 누르면 경기 소식`}>
-        <Seg label="일정 보기" options={{ upcoming: '다가오는 경기', all: '전체 일정' }} value={mode} onChange={(v) => setMode(v as 'upcoming' | 'all')} />
-      </PageTitle>
-      <Panel title={`${c.year}년차 달력`}>
-        <div className="kv">
-          <div><small>오늘</small><b>{c.finished ? '종료' : `${c.dayIndex + 1}일째`}</b><span className="muted">{d?.phase ?? '캠페인 종료'}</span></div>
-          <div><small>다음 경기</small><b>{next}</b></div>
-          <div><small>남은 연습 경기</small><b>{practiceLeft}경기</b></div>
-          <div><small>남은 공식전</small><b>{officialLeft}일</b><span className="muted">대회에서 살아남는 동안</span></div>
-        </div>
-        <CalendarStrip career={c} />
+      <PageTitle title="일정" sub={`${seasonLabel(c.season)} 정규 시즌 · ${played}경기 ${won}승 ${played - won}패 · 남은 경기 ${games.length - played}`} />
+      <Seg label="달" options={months.map((m) => [String(m), `${m}월`] as [string, string])} value={month} onChange={(v) => setMonth(Number(v))} />
+      <Panel title={`${month}월`} flush>
+        <div className="table-wrap"><table className="data">
+          <thead><tr><th className="l">날짜</th><th className="c">장소</th><th className="l">상대</th><th className="c">결과</th></tr></thead>
+          <tbody>
+            {shown.map((f) => {
+              const home = f.home === me;
+              const opp = home ? f.away : f.home;
+              const score = f.score ? (home ? f.score : [f.score[1], f.score[0]]) : null;
+              return (
+                <tr key={`${f.day}-${f.home}`} className={f.day === c.dayIndex && c.phase === 'regular' ? 'me' : ''}>
+                  <td className="l">{dateLabel(c.season, f.day)}</td>
+                  <td className="c muted">{home ? '홈' : '원정'}</td>
+                  <td className="l"><span className="row"><Crest id={opp} season={c.season} size={18} /><button className="name-link" onClick={() => act('openTeam', opp)}>{teamName(c, opp)}</button></span></td>
+                  <td className="c">{score ? <><b className={score[0] > score[1] ? 'good' : 'bad'}>{score[0] > score[1] ? '승' : '패'}</b> {score[0]}-{score[1]}</> : <span className="faint">-</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table></div>
       </Panel>
-      <div className="sched">
-        {mode === 'upcoming' && !groups.some((g) => g.days.some(upcoming)) && <Panel title="다가오는 경기"><p className="muted">올해 남은 경기가 없습니다.</p></Panel>}
-        {groups.map((g) => {
-          const from = g.days[0].i;
-          const to = g.days[g.days.length - 1].i;
-          const days = mode === 'upcoming' ? g.days.filter(upcoming) : g.days;
-          if (!days.length) return null;
-          const state = to < c.dayIndex ? '지남' : from > c.dayIndex ? `${from - c.dayIndex}일 후 시작` : '진행 중';
-          return (
-            <Panel key={from} title={g.phase} flush action={<span className="hint">{from + 1}~{to + 1}일 · {state}</span>} className={to < c.dayIndex ? 'sched-past' : ''}>
-              <ul className="sched-list">{days.map(row)}</ul>
-            </Panel>
-          );
-        })}
-      </div>
+      {c.phase !== 'regular' && <p className="hint">정규 시즌이 끝났습니다. 플레이오프는 순위·플레이오프 화면에서 봅니다.</p>}
     </div>
   );
 }

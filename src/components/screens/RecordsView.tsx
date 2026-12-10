@@ -1,43 +1,95 @@
-import { PageTitle, Panel, pct } from '@/components/shared/ui';
+// 기록실: 시즌마다의 우승·수상·드래프트 1순위, 구단별 우승, 은퇴한 큰 선수들
+import { useState } from 'react';
+import { teamName } from '@/game/nba/league';
+import { seasonLabel } from '@/game/nba/calendar';
+import { HONOR } from '@/game/nba/awards';
+import { PageTitle, Panel, Seg, usePhone } from '@/components/shared/ui';
 import type { ViewProps } from '@/components/shared/ui';
+import { Crest } from '@/components/shared/crest';
+
+const VIEWS = { seasons: '시즌', titles: '구단별 우승', legends: '은퇴한 선수' };
 
 export default function RecordsView({ S, act }: ViewProps) {
   const c = S.career;
-  const roster = new Set(c.teams[c.userTeamId].players.map((p) => p.id));
-  const mine = Object.values(c.stats).filter((s) => s.teamId === c.userTeamId && s.gp > 0).sort((a, b) => b.pts / b.gp - a.pts / a.gp);
+  const phone = usePhone();
+  const [view, setView] = useState<keyof typeof VIEWS>('seasons');
+  const seasons = [...c.history].reverse();
+  const titles = Object.entries(c.titles).sort((a, b) => b[1] - a[1]);
+  const legends = [...c.retired].sort((a, b) => b.peakOvr - a.peakOvr || b.pts - a.pts).slice(0, 40);
+  const mine = c.history.map((h) => ({ h, me: h.standings.find((x) => x.teamId === c.userTeamId) })).filter((x) => x.me);
   return (
     <div className="page">
-      <PageTitle title="기록" sub={`${c.year}년차 공식전 기준 · 우리 학교 선수 기록과 역대 대회 성적`}>
-        <button className="btn small" onClick={() => act('screen', 'leaders')}>현·대회 선수 순위는 리더보드에서</button>
-      </PageTitle>
-      <Panel title="우리 학교 선수 기록 · 경기당 평균" flush action={mine.length > 0 && <span className="hint">경기 수만 합계 · 선수를 누르면 상세</span>}>
-        {mine.length ? (
-          <div className="table-wrap"><table className="data">
-            <thead><tr><th className="l name">선수</th><th title="출전한 경기 수 (합계)">경기</th><th title="경기당 출전 시간">분</th><th title="경기당 득점">득점</th><th title="경기당 리바운드">리바</th><th title="경기당 어시스트">어시</th><th title="경기당 스틸">스틸</th><th title="경기당 블록">블록</th><th title="야투 성공률">야투%</th><th title="3점슛 성공률">3점%</th></tr></thead>
-            <tbody>
-              {mine.map((s) => (
-                <tr key={s.id} className={roster.has(s.id) ? 'click' : ''} onClick={roster.has(s.id) ? () => act('player', s.id) : undefined}>
-                  <td className="l name">{roster.has(s.id) ? <button type="button" className="name-link" aria-label={`${s.name} 상세 보기`}>{s.name}</button> : s.name}</td><td>{s.gp}</td><td>{(s.sec / 60 / s.gp).toFixed(1)}</td>
-                  <td><b>{(s.pts / s.gp).toFixed(1)}</b></td><td>{(s.reb / s.gp).toFixed(1)}</td><td>{(s.ast / s.gp).toFixed(1)}</td>
-                  <td>{(s.stl / s.gp).toFixed(1)}</td><td>{(s.blk / s.gp).toFixed(1)}</td><td>{pct(s.fgm, s.fga)}</td><td>{pct(s.tpm, s.tpa)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-        ) : <p className="empty">올해 공식전 기록이 아직 없습니다.</p>}
-      </Panel>
-      <Panel title="역대 대회 성적" flush>
-        {c.results.length ? (
-          <div className="table-wrap"><table className="data">
-            <thead><tr><th className="l">연도</th><th className="l">대회</th><th className="l">우리 학교</th><th className="l">현 예선 1위</th><th className="l">전국 우승</th></tr></thead>
-            <tbody>
-              {c.results.map((r, i) => (
-                <tr key={i}><td className="l">{r.year}년차</td><td className="l">{r.name}</td><td className="l"><b>{r.userFinish}</b></td><td className="l">{r.prefChampion}</td><td className="l">{r.champion}</td></tr>
-              ))}
-            </tbody>
-          </table></div>
-        ) : <p className="empty">아직 끝난 대회가 없습니다.</p>}
-      </Panel>
+      <PageTitle title="기록실" sub={`이 세계의 ${c.history.length}시즌`} />
+      <Seg label="기록 종류" options={VIEWS} value={view} onChange={(v) => setView(v as keyof typeof VIEWS)} />
+      {view === 'seasons' && (
+        <>
+          {mine.length > 0 && (
+            <Panel title="우리 구단" flush>
+              <div className="table-wrap"><table className="data">
+                <thead><tr><th className="l">시즌</th><th>승</th><th>패</th><th>시드</th><th className="l">플레이오프</th></tr></thead>
+                <tbody>
+                  {[...mine].reverse().map(({ h, me }) => (
+                    <tr key={h.season}>
+                      <td className="l">{seasonLabel(h.season)}</td><td>{me!.wins}</td><td>{me!.losses}</td><td>{me!.seed ?? '-'}</td>
+                      <td className="l">{me!.round === 5 ? <b className="good">우승</b> : me!.round === 4 ? '파이널' : me!.round === 3 ? '콘퍼런스 결승' : me!.round === 2 ? '콘퍼런스 준결승' : me!.round === 1 ? '1라운드' : <span className="faint">탈락</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            </Panel>
+          )}
+          <Panel title="시즌별 우승과 수상" flush>
+            {seasons.length ? (
+              <div className="table-wrap"><table className="data">
+                <thead><tr><th className="l">시즌</th><th className="l">우승</th><th className="c">파이널</th><th className="l">{HONOR.mvp}</th>{!phone && <><th className="l">{HONOR.finalsMvp}</th><th className="l">{HONOR.roy}</th><th className="l">1순위</th></>}</tr></thead>
+                <tbody>
+                  {seasons.map((h) => {
+                    const n = (id?: string) => (id ? <button className="name-link" onClick={() => act('openPlayer', id)}>{h.names[id] ?? id}</button> : '-');
+                    const first = h.draft?.[0];
+                    return (
+                      <tr key={h.season} className={h.champion === c.userTeamId ? 'me' : ''}>
+                        <td className="l">{seasonLabel(h.season)}</td>
+                        <td className="l"><span className="row"><Crest id={h.champion} season={h.season} size={18} />{teamName(c, h.champion)}</span></td>
+                        <td className="c">{h.finals[0]}-{h.finals[1]} <span className="faint">{teamName(c, h.runnerUp)}</span></td>
+                        <td className="l">{n(h.awards.mvp)}</td>
+                        {!phone && <><td className="l">{n(h.awards.finalsMvp)}</td><td className="l">{n(h.awards.roy)}</td>
+                          <td className="l">{first ? <>{first.name} <span className="faint">{teamName(c, first.teamId)}</span></> : '-'}</td></>}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table></div>
+            ) : <p className="muted pad">첫 시즌이 끝나면 여기에 우승과 수상이 쌓입니다.</p>}
+          </Panel>
+        </>
+      )}
+      {view === 'titles' && (
+        <Panel title="구단별 우승 (이 세계)">
+          {titles.length ? (
+            <ul className="lines">
+              {titles.map(([id, n]) => <li key={id} className={id === c.userTeamId ? 'me' : ''}><span className="row"><Crest id={id} season={c.season} size={20} />{teamName(c, id)}</span><b>{n}번</b></li>)}
+            </ul>
+          ) : <p className="muted">아직 우승한 구단이 없습니다.</p>}
+        </Panel>
+      )}
+      {view === 'legends' && (
+        <Panel title="은퇴한 선수 (가장 높았던 종합 순)" flush>
+          {legends.length ? (
+            <div className="table-wrap"><table className="data">
+              <thead><tr><th className="l name">선수</th><th className="l">시즌</th><th>경기</th><th>득점</th><th>최고 종합</th><th>우승</th>{!phone && <th className="l">수상</th>}</tr></thead>
+              <tbody>
+                {legends.map((r) => (
+                  <tr key={r.id} className="click" onClick={() => act('openPlayer', r.id)}>
+                    <td className="l name"><button type="button" className="name-link">{S.nameStyle === 'en' ? r.en : r.name}</button></td>
+                    <td className="l">{r.from}~{r.to}</td><td>{r.gp}</td><td>{r.gp ? (r.pts / r.gp).toFixed(1) : '-'}</td><td>{r.peakOvr}</td><td>{r.titles || ''}</td>
+                    {!phone && <td className="l muted">{r.honors.filter((h) => !h.endsWith(HONOR.title)).slice(0, 4).join(' · ')}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          ) : <p className="muted pad">아직 은퇴한 선수가 없습니다.</p>}
+        </Panel>
+      )}
     </div>
   );
 }

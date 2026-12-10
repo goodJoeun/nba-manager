@@ -1,0 +1,210 @@
+// 받은 소식: 하루(또는 여러 날)를 보내기 전과 뒤의 리그를 견주어 감독에게 오는 소식으로 만든다.
+// 소식은 따로 저장되므로, 나중에 선수가 은퇴하거나 구단 이름이 바뀌어도 읽을 수 있게 이름을 미리 풀어 둔다.
+import type { BoxTeam } from '@/game/types';
+import type { NbaCareer, NbaPlayer, SeasonSummary, TradeRecord } from '@/game/nba/types';
+import { teamName } from '@/game/nba/league';
+import { ovrOf } from '@/game/nba/player';
+import { dateLabel, ROUND_NAME, seasonLabel } from '@/game/nba/calendar';
+import { HONOR } from '@/game/nba/awards';
+import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
+
+export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason';
+
+export interface NewsPlayer { id: string; name: string; pos: number; age: number; ovr: number; note?: string }
+
+export interface News {
+  id: number;
+  season: number;
+  when: string; // '11월 3일', '파이널', '오프시즌'
+  kind: NewsKind;
+  title: string;
+  summary: string;
+  unread: boolean;
+  won?: boolean;
+  box?: BoxTeam[]; // 우리 경기의 박스스코어 (홈, 원정)
+  lines?: string[]; // 본문 줄
+  players?: NewsPlayer[];
+}
+export type NewsDraft = Omit<News, 'id' | 'unread' | 'season'> & { season?: number };
+
+// 우리 구단의 경기 하나 (league.ts LeagueContext.onGame이 알린다)
+export interface GameNote { kind: 'regular' | 'playoff' | 'final'; home: string; away: string; box: BoxTeam[]; overtime: boolean }
+
+// 하루를 보내기 전의 모습
+export interface Snapshot {
+  season: number; phase: NbaCareer['phase']; round: number; dayIndex: number;
+  roster: Map<string, { name: string; injured: number; pos: number; age: number; ovr: number }>;
+  trades: number; history: number; draftIndex: number; finished: boolean;
+}
+
+const userOf = (c: NbaCareer) => c.teams[c.userTeamId!];
+export function snapshot(c: NbaCareer): Snapshot {
+  return {
+    season: c.season, phase: c.phase, round: c.playoffs?.round ?? 0, dayIndex: c.dayIndex,
+    roster: new Map(userOf(c).players.map((p) => [p.id, { name: p.name, injured: p.injuredDays, pos: p.pos, age: p.age, ovr: ovrOf(p) }])),
+    trades: c.trades?.length ?? 0, history: c.history.length, draftIndex: c.draft?.index ?? 0, finished: !!c.finished,
+  };
+}
+
+const note = (p: NbaPlayer, extra?: string): NewsPlayer => ({ id: p.id, name: p.name, pos: p.pos, age: p.age, ovr: ovrOf(p), note: extra });
+const names = (c: NbaCareer, ids: string[], rec: TradeRecord) => ids.map((id) => rec.names[id] ?? id).join(', ');
+const pickName = (k: string) => { const [year, round, from] = k.split('-'); return `${year} ${round}라운드 지명권(${from})`; };
+
+export function welcome(c: NbaCareer): NewsDraft {
+  const team = userOf(c);
+  const top = [...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, 3);
+  return {
+    when: dateLabel(c.season, 0), kind: 'welcome',
+    title: `${teamName(c, team.id)}에 오신 것을 환영합니다`,
+    summary: `${seasonLabel(c.season)} 시즌이 곧 개막합니다. 82경기를 치르고 플레이오프를 노립니다.`,
+    lines: [
+      `주축 선수: ${top.map((p) => `${p.name} (${ovrOf(p)})`).join(', ')}`,
+      '선수의 재계약·FA·트레이드는 아직 구단 프런트가 맡습니다. 감독은 전술과 훈련, 드래프트를 정합니다.',
+      '머리띠의 "다음 경기"는 우리 구단의 다음 경기까지, "일주일"·"정규 시즌 끝까지"는 여러 날을 한꺼번에 보냅니다. 플레이오프가 열리거나 드래프트에서 우리 차례가 오면 멈춥니다.',
+    ],
+  } as NewsDraft;
+}
+
+// 경기 결과 한 통
+export function gameNews(c: NbaCareer, g: GameNote, when: string): NewsDraft {
+  const me = c.userTeamId!;
+  const side = g.home === me ? 0 : 1;
+  const mine = g.box[side], theirs = g.box[1 - side];
+  const won = mine.score > theirs.score;
+  const opp = teamName(c, side === 0 ? g.away : g.home);
+  const top = [...mine.players].sort((a, b) => b.pts - a.pts)[0];
+  const tag = g.kind === 'regular' ? '' : g.kind === 'final' ? '[파이널] ' : '[플레이오프] ';
+  return {
+    when, kind: 'game', won, box: g.box,
+    title: `${tag}${won ? '승' : '패'} ${mine.score}-${theirs.score} ${side === 0 ? 'vs' : '@'} ${opp}${g.overtime ? ' (연장)' : ''}`,
+    summary: top ? `${top.name} ${top.pts}점 ${top.orb + top.drb}리바운드 ${top.ast}어시스트` : '',
+  };
+}
+
+// 하루 뒤의 소식들. games: 그동안 치른 우리 경기
+export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): NewsDraft[] {
+  const out: NewsDraft[] = [];
+  const team = userOf(c);
+  const when = c.phase === 'regular' ? dateLabel(c.season, Math.max(0, c.dayIndex - 1)) : c.phase === 'playoffs' ? ROUND_NAME[c.playoffs?.round ?? 1] : '오프시즌';
+  for (const g of games) out.push(gameNews(c, g, before.phase === 'regular' ? dateLabel(before.season, before.dayIndex) : ROUND_NAME[before.round] ?? '플레이오프'));
+
+  // 부상: 새로 다친 우리 선수
+  if (before.season === c.season) {
+    const hurt = team.players.filter((p) => p.injuredDays > 0 && (before.roster.get(p.id)?.injured ?? 0) === 0 && before.roster.has(p.id));
+    if (hurt.length) out.push({
+      when, kind: 'injury', title: `부상: ${hurt.map((p) => p.name).join(', ')}`,
+      summary: hurt.map((p) => `${p.name} ${p.injuredDays}일 결장 예상`).join(' · '),
+      players: hurt.map((p) => note(p, `${p.injuredDays}일`)),
+    } as NewsDraft);
+  }
+
+  // 트레이드: 우리 구단이 낀 것은 따로, 리그의 큰 트레이드는 한데 모아
+  const fresh = (c.trades ?? []).slice(before.trades);
+  for (const r of fresh.filter((x) => x.teams.includes(c.userTeamId!))) {
+    const i = r.teams.indexOf(c.userTeamId!);
+    const other = teamName(c, r.teams[1 - i]);
+    const sent = [names(c, r.players[i], r), ...r.picks[i].map(pickName)].filter(Boolean).join(', ');
+    const got = [names(c, r.players[1 - i], r), ...r.picks[1 - i].map(pickName)].filter(Boolean).join(', ');
+    out.push({ when, kind: 'trade', title: `트레이드: ${other}`, summary: `보냄 ${sent || '없음'} · 받음 ${got || '없음'}`, lines: [`보낸 것: ${sent || '없음'}`, `받은 것: ${got || '없음'}`] } as NewsDraft);
+  }
+  const league = fresh.filter((x) => !x.teams.includes(c.userTeamId!));
+  if (league.length) out.push({
+    when, kind: 'trade', title: `리그 트레이드 ${league.length}건`, summary: league.map((r) => `${teamName(c, r.teams[0])} ↔ ${teamName(c, r.teams[1])}`).join(' · '),
+    lines: league.map((r) => `${teamName(c, r.teams[0])} → ${names(c, r.players[0], r) || '지명권'} / ${teamName(c, r.teams[1])} → ${names(c, r.players[1], r) || '지명권'}`),
+  } as NewsDraft);
+
+  // 정규 시즌이 끝나 플레이오프가 열렸다
+  if (before.phase === 'regular' && c.phase === 'playoffs') {
+    const seed = c.playoffs?.seeds[c.userTeamId!];
+    const rec = c.standings[c.userTeamId!];
+    out.push({
+      when: '정규 시즌 종료', kind: 'playoffs',
+      title: seed ? `플레이오프 진출: ${seed}번 시드` : '플레이오프 탈락',
+      summary: `${rec.w}승 ${rec.l}패로 정규 시즌을 마쳤습니다.${seed ? '' : ' 남은 시즌은 다른 구단의 플레이오프를 지켜봅니다.'}`,
+    } as NewsDraft);
+  }
+  // 플레이오프 라운드가 끝났다
+  if (before.phase === 'playoffs' && c.playoffs && c.playoffs.round > before.round) {
+    const done = c.playoffs.series.filter((s) => s.round === before.round);
+    const mine = done.find((s) => s.high === c.userTeamId || s.low === c.userTeamId);
+    out.push({
+      when: ROUND_NAME[before.round], kind: 'playoffs', title: `${ROUND_NAME[before.round]} 결과`,
+      summary: mine ? (seriesWinnerOf(mine) === c.userTeamId ? '다음 라운드에 올랐습니다.' : '시리즈에서 졌습니다.') : `${done.length}개 시리즈가 끝났습니다.`,
+      lines: done.map((s) => `${teamName(c, seriesWinnerOf(s)!)} ${Math.max(...s.wins)}-${Math.min(...s.wins)} ${teamName(c, seriesWinnerOf(s) === s.high ? s.low : s.high)}`),
+    } as NewsDraft);
+  }
+  // 시즌 결산 (파이널이 끝났다)
+  if (c.history.length > before.history) out.push(seasonNews(c, c.history[c.history.length - 1]));
+  // 드래프트가 열려 우리 차례에서 멈췄다
+  if (before.phase !== 'draft' && c.phase === 'draft' && c.draft) {
+    const mine = c.draft.order.filter((x) => x.teamId === c.userTeamId);
+    out.push({
+      when: `${c.draft.year} 드래프트`, kind: 'draft', title: `${c.draft.year} 드래프트: 우리 차례입니다`,
+      summary: `우리 지명권 ${mine.map((x) => `${x.overall}순위`).join(', ')} · 드래프트 화면에서 고르세요.`,
+      lines: [
+        `로터리 결과: ${c.draft.order.slice(0, 5).map((x) => `${x.overall}. ${teamName(c, x.teamId)}`).join(' · ')}`,
+        ...c.draft.picks.map((x) => `${x.slot.overall}순위 ${teamName(c, x.slot.teamId)}: ${nameIn(c, x.prospectId)}`),
+      ],
+    } as NewsDraft);
+  }
+  // 드래프트가 끝났다 (새 시즌이 열렸다): 1라운드와 우리 지명
+  if (before.season !== c.season && c.history.at(-1)?.draft) {
+    const first = c.history.at(-1)!.draft!;
+    const ours = [...team.players, ...team.stash].filter((p) => p.draft?.year === c.season && p.draft.teamId === c.userTeamId).sort((a, b) => a.draft!.pick - b.draft!.pick);
+    out.push({
+      when: `${c.season} 드래프트`, kind: 'draft', title: `${c.season} 드래프트 결과`,
+      summary: ours.length ? `우리 지명: ${ours.map((p) => `${p.draft!.pick}순위 ${p.name}`).join(', ')}` : '우리 구단은 이번 드래프트에서 지명하지 않았습니다.',
+      lines: first.map((x) => `${x.pick}. ${teamName(c, x.teamId)} — ${x.name}${x.realPick ? ` (실제 ${x.realPick}순위)` : ''}`),
+      players: ours.map((p) => note(p, `${p.draft!.pick}순위${p.arrives ? ` · ${p.arrives}년 합류` : ''}`)),
+    } as NewsDraft);
+  }
+
+  // 오프시즌의 로스터 변화 (시즌이 바뀌었거나 드래프트가 끝났을 때)
+  if (before.season !== c.season || (before.phase === 'draft' && c.phase !== 'draft')) {
+    const now = new Set(team.players.map((p) => p.id));
+    const left = [...before.roster].filter(([id]) => !now.has(id));
+    const retiredIds = new Set(c.retired.map((r) => r.id));
+    const gone = left.filter(([id]) => retiredIds.has(id));
+    const moved = left.filter(([id]) => !retiredIds.has(id));
+    const arrived = team.players.filter((p) => !before.roster.has(p.id));
+    if (left.length || arrived.length) out.push({
+      when: '오프시즌', kind: 'offseason', title: `${seasonLabel(c.season)} 로스터 변화`,
+      summary: `은퇴 ${gone.length}명 · 떠남 ${moved.length}명 · 합류 ${arrived.length}명`,
+      lines: [
+        ...gone.map(([, x]) => `은퇴: ${x.name} (${x.age}세)`),
+        ...moved.map(([id, x]) => `떠남: ${x.name}${whereNow(c, id)}`),
+        ...arrived.map((p) => `합류: ${p.name} (${p.age}세, 종합 ${ovrOf(p)}${p.draft?.year === c.season && p.draft.teamId === c.userTeamId ? `, ${p.draft.pick}순위 지명` : ''})`),
+      ],
+    } as NewsDraft);
+  }
+  return out;
+}
+
+// 드래프트에서 뽑힌 선수의 이름 (뽑은 구단의 로스터나 해외 명단에서 찾는다)
+function nameIn(c: NbaCareer, prospectId: string) {
+  for (const t of Object.values(c.teams)) for (const p of [...t.players, ...t.stash]) if (p.realId === prospectId || p.id === prospectId) return p.name;
+  return c.draft?.pool.find((x) => x.spec.id === prospectId)?.spec.name.kr ?? prospectId;
+}
+
+function whereNow(c: NbaCareer, id: string) {
+  for (const t of Object.values(c.teams)) if (t.players.some((p) => p.id === id)) return ` → ${teamName(c, t.id)}`;
+  return c.freeAgents.some((p) => p.id === id) ? ' → 자유계약' : '';
+}
+
+
+export function seasonNews(c: NbaCareer, s: SeasonSummary): NewsDraft {
+  const me = s.standings.find((x) => x.teamId === c.userTeamId);
+  const name = (id?: string) => (id ? s.names[id] ?? id : '-');
+  const reach = me?.round === 5 ? '우승' : me?.round ? `${ROUND_NAME[me.round]} 진출` : '플레이오프 탈락';
+  return {
+    season: s.season, when: '시즌 결산', kind: 'season',
+    title: `${seasonLabel(s.season)} 우승: ${teamName(c, s.champion)}`,
+    summary: `우리 구단 ${me ? `${me.wins}승 ${me.losses}패 · ${reach}` : ''}`,
+    lines: [
+      `파이널: ${teamName(c, s.champion)} ${s.finals[0]}-${s.finals[1]} ${teamName(c, s.runnerUp)}`,
+      `${HONOR.mvp}: ${name(s.awards.mvp)} · ${HONOR.finalsMvp}: ${name(s.awards.finalsMvp)}`,
+      `${HONOR.roy}: ${name(s.awards.roy)} · ${HONOR.dpoy}: ${name(s.awards.dpoy)}`,
+      ...s.awards.allNba.map((t, i) => `${HONOR.allNba[i]}: ${t.map(name).join(', ')}`),
+    ],
+  };
+}

@@ -11,14 +11,13 @@ import HomeView from './screens/HomeView';
 import InboxView from './screens/InboxView';
 import SquadView from './screens/SquadView';
 import TacticsView from './screens/TacticsView';
-import TrainingView from './screens/TrainingView';
-import CompView from './screens/CompView';
-import RecordsView from './screens/RecordsView';
-import LeadersView from './screens/LeadersView';
 import ScheduleView from './screens/ScheduleView';
-import SchoolsView from './screens/SchoolsView';
-import MatchView from './screens/MatchView';
-import SchoolView from './screens/SchoolView';
+import StandingsView from './screens/StandingsView';
+import DraftView from './screens/DraftView';
+import TeamsView, { TeamView } from './screens/TeamsView';
+import LeadersView from './screens/LeadersView';
+import RecordsView from './screens/RecordsView';
+import PlayerView from './screens/PlayerView';
 import TouchTips from './layout/TouchTips';
 
 const SCREENS: Record<ScreenKey, ComponentType<ViewProps>> = {
@@ -26,10 +25,10 @@ const SCREENS: Record<ScreenKey, ComponentType<ViewProps>> = {
   inbox: InboxView,
   squad: SquadView,
   tactics: TacticsView,
-  training: TrainingView,
   schedule: ScheduleView,
-  comp: CompView,
-  schools: SchoolsView,
+  standings: StandingsView,
+  draft: DraftView,
+  teams: TeamsView,
   leaders: LeadersView,
   records: RecordsView,
 };
@@ -40,13 +39,13 @@ export default function Game() {
   const { S, act } = useGame();
   if (!isPlaying(S)) return <>{S.stage === 'title' ? <TitleView S={S} act={act} /> : <StartView S={S} act={act} />}<TouchTips /></>;
   const Screen = SCREENS[S.screen];
-  const school = S.schoolId ? S.career.teams[S.schoolId] : undefined; // 다른 현 대표는 대회가 끝나면 정리되어 없을 수 있다
+  const team = S.teamId ? S.career.teams[S.teamId] : undefined;
   return (
     <>
-    <Shell S={S} act={act}>
-      {S.match ? <MatchView S={S} act={act} match={S.match} /> : school ? <SchoolView S={S} act={act} team={school} /> : <Screen S={S} act={act} />}
-    </Shell>
-    <TouchTips />
+      <Shell S={S} act={act}>
+        {S.playerId ? <PlayerView S={S} act={act} /> : team ? <TeamView S={S} act={act} team={team} /> : <Screen S={S} act={act} />}
+      </Shell>
+      <TouchTips />
     </>
   );
 }

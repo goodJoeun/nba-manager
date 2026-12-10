@@ -1,11 +1,8 @@
 // 여러 화면이 함께 쓰는 작은 부품과 표기 규칙.
-import { useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useDialog } from './dialog';
-import { ORIGINAL } from '@/game/data/original';
-import crestSvgs from '@/game/data/crest-svgs.json';
 import { playerRating } from '@/game/match/review';
-import type { BoxTeam, Career, Defense, Focus, GrowthEvent, Match, NameStyle, RatingKey, Tactics } from '@/game/types';
-import type { MatchLine } from '@/state/inbox';
+import type { BoxTeam, Defense, Focus, RatingKey, Tactics } from '@/game/types';
 import type { Act, PlayingState } from '@/state/useGame';
 export type { Act, PlayingState };
 
@@ -24,7 +21,6 @@ const onPhoneChange = (notify: () => void) => {
 };
 export const usePhone = () => useSyncExternalStore(onPhoneChange, () => window.matchMedia(PHONE_QUERY).matches, () => false);
 
-export const NAME_STYLE: Record<NameStyle, string> = { kr: '한국어판', jp: '원작' };
 export const POS = ['', 'PG', 'SG', 'SF', 'PF', 'C'];
 export const POS_NAME = ['', '포인트 가드', '슈팅 가드', '스몰 포워드', '파워 포워드', '센터'];
 export const FOCUS: Record<Focus, string> = { balanced: '균형', inside: '골밑 중심', outside: '외곽 중심', spread: '5아웃' };
@@ -91,77 +87,6 @@ export const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.mi
 export const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 export const pct = (made: number, tried: number) => (tried ? `${Math.round((100 * made) / tried)}%` : '-');
 export const condClass = (c: number) => (c < 50 ? 'low' : c < 75 ? 'mid' : 'green');
-
-export const userTeam = (career: Career) => career.teams[career.userTeamId];
-export const teamName = (career: Career, id: string) => career.teams[id]?.name ?? '?';
-export const isUser = (career: Career, id: string | undefined) => id === career.userTeamId;
-
-// ---------- 학교 색과 문장 ----------
-
-// 학교 이름으로 고정된 색상을 정한다
-export function clubHue(name: string) {
-  let h = 7;
-  for (const ch of name) h = (h * 31 + (ch.codePointAt(0) ?? 0)) % 360;
-  return h;
-}
-// 학교 색의 밝기: 그 위에 흰 글씨를 올려도 읽히도록(명암 대비 4.5 이상) 색상마다 밝기를 맞춘다.
-// 파랑·보라는 46% 그대로, 노랑·연두·청록처럼 원래 밝은 색상은 더 어둡게 잡는다.
-const CLUB_SATURATION = 62;
-const CLUB_MAX_LUMINANCE = 0.15;
-function luminance(h: number, s: number, l: number) {
-  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
-  const f = (n: number) => { const k = (n + h / 30) % 12; return l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
-  const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * lin(f(0)) + 0.7152 * lin(f(8)) + 0.0722 * lin(f(4));
-}
-function clubLightness(hue: number) {
-  let l = 46;
-  while (l > 20 && luminance(hue, CLUB_SATURATION, l) > CLUB_MAX_LUMINANCE) l -= 1;
-  return l;
-}
-export const clubColor = (name: string) => { const h = clubHue(name); return `hsl(${h} ${CLUB_SATURATION}% ${clubLightness(h)}%)`; };
-// 경기 화면의 양 팀 색. 두 학교 색이 비슷하면 상대(mySide가 아닌 쪽)를 어두운 원정 유니폼 색으로 바꿔 구분한다.
-export function matchColors(names: [string, string], mySide: number): [string, string] {
-  const hues = names.map(clubHue);
-  const gap = Math.abs(hues[0] - hues[1]);
-  const colors: [string, string] = [clubColor(names[0]), clubColor(names[1])];
-  if (Math.min(gap, 360 - gap) < 50) colors[1 - mySide] = `hsl(${hues[1 - mySide]} 18% 24%)`;
-  return colors;
-}
-export const clubVars = (name: string) => ({ '--club': clubColor(name) }) as CSSProperties;
-
-// 도에이 공식 상품의 팀 마크와 유니폼 글자. 나머지 학교는 게임용 문장을 사용한다.
-// https://store.toei-anim.co.jp/shop/g/gSLD00034P1/ (북산)
-// https://store.toei-anim.co.jp/shop/g/gSLD00201P1/ (산왕)
-// https://www.toei-anim.co.jp/dvd/slamdunk/ (능남·해남)
-const uniformMarks = new Set(['북산고', '산왕공고', '능남고', '해남대부속고']);
-const crestFiles = new Map<string, string>();
-// SVG 문장은 코드에 실린 것을 data 주소로 쓴다 (그림 파일 요청이 나가지 않는다. scripts/assets/crests.ts). 목록에 없으면 파일을 요청한다
-const inlineCrests = crestSvgs as Record<string, string>;
-for (const { name } of [...ORIGINAL.schools, ...ORIGINAL.nationals]) {
-  const extension = uniformMarks.has(name.kr) ? 'webp' : 'svg';
-  const svg = extension === 'svg' ? inlineCrests[name.kr] : undefined;
-  const file = svg ? `data:image/svg+xml,${encodeURIComponent(svg)}` : `/crests/${encodeURIComponent(name.kr)}.${extension}`;
-  crestFiles.set(name.kr, file);
-  crestFiles.set(name.jp, file);
-}
-
-export function Crest({ name, size = 32 }: { name: string; size?: number }) {
-  const file = crestFiles.get(name);
-  const [failedFile, setFailedFile] = useState<string>();
-  if (file && file !== failedFile) {
-    return <img src={file} alt="" width={size} height={(size * 36) / 32}
-      style={{ flex: 'none', objectFit: 'contain' }} onError={() => setFailedFile(file)} />;
-  }
-  const hue = clubHue(name);
-  return (
-    <svg width={size} height={(size * 36) / 32} viewBox="0 0 32 36" aria-hidden="true" style={{ flex: 'none' }}>
-      <path d="M16 1.5 30 6v12c0 8.6-6.2 13.7-14 16.5C8.2 31.7 2 26.6 2 18V6z" fill={`hsl(${hue} 62% 40%)`} stroke={`hsl(${hue} 70% 72%)`} strokeWidth="1.5" />
-      <path d="M2.8 13h26.4" stroke={`hsl(${hue} 70% 72% / .45)`} strokeWidth="1" />
-      <text x="16" y="25" textAnchor="middle" fontSize="12.5" fontWeight="800" fill="#fff">{name.slice(0, 1)}</text>
-    </svg>
-  );
-}
 
 // ---------- 아이콘 ----------
 
@@ -358,33 +283,6 @@ export function TacticSelects({ tactics, onChange }: {
 
 // ---------- 경기 결과 ----------
 
-export const linesOf = (career: Career, matches: Match[]): MatchLine[] => matches.map((m) => ({
-  home: teamName(career, m.home), away: teamName(career, m.away), homeId: m.home, awayId: m.away, homeScore: m.homeScore, awayScore: m.awayScore,
-  overtime: m.overtime, mine: isUser(career, m.home) || isUser(career, m.away),
-}));
-
-// 학교 이름: 누르면 학교 정보 화면으로 (onPick이 없거나 id를 모르면 그냥 글자)
-export function SchoolName({ id, name, onPick }: { id?: string; name: string; onPick?: (id: string) => void }) {
-  return id && onPick ? <button className="name-link" title="학교 정보 보기" onClick={(e) => { e.stopPropagation(); onPick(id); }}>{name}</button> : <>{name}</>;
-}
-
-export function ResultList({ lines, onPick }: { lines: MatchLine[]; onPick?: (id: string) => void }) {
-  return (
-    <ul className="lines results">
-      {lines.map((m, i) => {
-        const homeWon = m.homeScore > m.awayScore;
-        return (
-          <li key={i} className={m.mine ? 'me' : ''}>
-            <span className={homeWon ? 'win' : ''}><SchoolName id={m.homeId} name={m.home} onPick={onPick} /></span>
-            <span className="score">{m.homeScore} - {m.awayScore}{m.overtime ? ' (연)' : ''}</span>
-            <span className={`r ${homeWon ? '' : 'win'}`}><SchoolName id={m.awayId} name={m.away} onPick={onPick} /></span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 export function FormPills({ results, size = 5 }: { results: boolean[]; size?: number }) {
   const cells: (boolean | null)[] = [...results.slice(0, size)].reverse(); // 오래된 경기부터 왼쪽에
   while (cells.length < size) cells.unshift(null);
@@ -421,45 +319,5 @@ export function BoxTable({ team }: { team: BoxTeam }) {
         ))}
       </tbody>
     </table></div>
-  );
-}
-
-export function GrowthList({ growth }: { growth: GrowthEvent[] }) {
-  if (!growth.length) return <p className="muted">눈에 띄게 오른 능력치가 없습니다.</p>;
-  // 능력치는 한 번에 1씩 오르므로, 같은 항목의 가장 낮은 기록과 가장 높은 기록으로 상승폭을 구한다
-  const by: Record<string, Record<string, { lo: number; to: number }>> = {};
-  for (const g of growth) {
-    const ups = (by[g.name] ??= {});
-    const u = ups[g.label];
-    ups[g.label] = u ? { lo: Math.min(u.lo, g.to), to: Math.max(u.to, g.to) } : { lo: g.to, to: g.to };
-  }
-  return (
-    <ul className="lines">
-      {Object.entries(by).map(([name, ups]) => (
-        <li key={name}>
-          <b>{name}</b>
-          <span className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-            {Object.entries(ups).map(([label, u]) => <span key={label} className="pill good" title={`${u.lo - 1} → ${u.to}`}>{label} {u.to} <b>+{u.to - u.lo + 1}</b></span>)}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function CalendarStrip({ career }: { career: Career }) {
-  return (
-    <>
-      <div className="calendar">
-        {career.calendar.map((d, i) => (
-          <i key={i} className={`${d.type} ${i < career.dayIndex ? 'past' : ''} ${i === career.dayIndex ? 'now' : ''}`} title={`${i + 1}일 · ${d.phase}`} />
-        ))}
-      </div>
-      <div className="legend">
-        <span><i />훈련</span>
-        <span><i style={{ background: 'var(--info)' }} />연습 경기</span>
-        <span><i style={{ background: 'var(--club)' }} />공식전</span>
-      </div>
-    </>
   );
 }

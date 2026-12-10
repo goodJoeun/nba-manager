@@ -1,6 +1,7 @@
 // 리그 한 바퀴 (docs/NBA_PLAN.md 4·7·10절, 15절 2·4단계): 정규 시즌(시즌 중·마감 트레이드) → 플레이오프 → 시즌 결산 → 성장·은퇴 → 계약 → 확장 → 드래프트 → FA → 트레이드 → 다음 시즌.
 // 화면 없이도 돌도록 하루 단위(playDay)로 진행한다. 구단 운영의 판단(드래프트, 출전 순서, 재계약, FA, 트레이드, 훈련 강도)은 Manager가 내린다:
-// AI 구단은 aiManager, 사용자의 구단은 화면(3단계)이나 무인 검사용 감독(scripts/balance/nba-rebuild.ts)이 맡는다.
+// AI 구단은 aiManager, 사용자의 구단은 화면(userManager)이나 무인 검사용 감독(scripts/balance/nba-rebuild.ts)이 맡는다.
+// 화면의 감독(live)이면 드래프트에서 그 구단의 차례에 멈추고(phase 'draft'), 화면이 고르면(draftChoose) 오프시즌의 나머지를 이어 간다.
 import { simulateGame, TUNING } from '../match/engine.ts';
 import { makeRng, type Rng } from '../rng.ts';
 import { composites } from '../match/engine.ts';
@@ -16,7 +17,7 @@ import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOve
 import { applyNbaRules, learnEra, seasonRules, type LeagueAverages, type SeasonRules } from './rules.ts';
 import { GAMES, makeSchedule } from './schedule.ts';
 import { aiTradeView, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type Market, type TradeView } from './trade.ts';
-import type { BoxTeam, Composites, Defense, EngineTeam, Focus } from '../types.ts';
+import type { BoxTeam, Composites, Defense, EngineTeam, Focus, GameResult } from '../types.ts';
 import type {
   Conference, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
 } from './types.ts';
@@ -42,8 +43,11 @@ export interface Manager {
   accept?(c: NbaCareer, team: NbaTeam, deal: Deal, j: Judgement): boolean; // 들어온 제안을 받을지 (없으면 받는 가치 ≥ 주는 가치 × 1.05)
   taxLimit?(c: NbaCareer, team: NbaTeam): number | null; // 트레이드로 연봉을 더 받을 때 넘기지 않는 연봉 총액 (없으면 제한 없음)
   rest?(c: NbaCareer, team: NbaTeam, rng: Rng): Set<string>; // 오늘 정규 시즌 경기에 쉬게 할 선수 id (없으면 아무도 쉬지 않는다)
+  live?: boolean; // 사람이 화면에서 정한다: 드래프트에서 이 구단의 차례가 오면 멈추고 화면의 선택(draftChoose)을 기다린다
 }
-export interface LeagueContext { managers?: Record<string, Manager>; log?: (line: string) => void }
+export type GameKind = 'regular' | 'playoff' | 'final';
+// onGame: 경기가 끝날 때마다 (화면이 우리 구단의 박스스코어를 소식으로 만든다)
+export interface LeagueContext { managers?: Record<string, Manager>; log?: (line: string) => void; onGame?: (kind: GameKind, home: string, away: string, g: GameResult) => void }
 const managerOf = (ctx: LeagueContext, id: string) => ctx.managers?.[id] ?? aiManager;
 
 // 로스터에서 이 선수의 자리: 가치가 나보다 높은 선수 수
@@ -115,6 +119,10 @@ export const aiManager: Manager = {
   shop: (c, team, window, rng) => (rng.chance(TRADE.shop[window][team.mode ?? 'middle'] * TRADE.activity(c.season)) ? TRADE.partners(c.season) : 0),
   taxLimit: (_c, team) => TRADE.tax[team.mode ?? 'middle'],
 };
+// 화면의 감독: 드래프트는 직접 고르고(live), 훈련 강도는 화면에서 정한 대로 둔다. 트레이드는 아직 화면이 없어(4단계) 나서지도 받지도 않는다.
+// 재계약·FA·로스터 정리·휴식은 구단 프런트(AI)가 맡는다. 전술은 팀의 ownTactics가 켜져 있으면 감독이 정한 것을 쓴다 (coachTactics)
+export const userManager: Manager = { ...aiManager, live: true, training: (_c, team) => team.training, shop: () => 0, accept: () => false };
+
 const usedMle = new Set<string>(); // 이번 오프시즌에 중간 규모 예외를 쓴 구단 (오프시즌마다 비운다)
 const signedNow = new Set<string>(); // 이번 오프시즌에 FA로 데려온 선수 (그 오프시즌에는 트레이드할 수 없다)
 
@@ -167,7 +175,8 @@ export function leagueAverages(c: NbaCareer): LeagueAverages {
 }
 
 function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
-  applyNbaRules(c.season, c.era, leagueAverages(c));
+  c.averages = leagueAverages(c);
+  applyNbaRules(c.season, c.era, c.averages);
   const clubs = clubsOf(c.season);
   c.schedule = makeSchedule(rng, clubs);
   c.dayIndex = 0;
@@ -181,7 +190,7 @@ function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
     team.training = m.training(c, team, rng);
     team.staff = m.staff(c, team);
     for (const p of team.players) { p.condition = 100; p.stats = emptyStats(); }
-    team.tactics = pickTactics(team, seasonRules(c.season));
+    coachTactics(team, seasonRules(c.season));
     team.mode = m.mode(c, team);
   }
 }
@@ -189,6 +198,11 @@ function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
 // AI 감독의 전술: 주전 구성에 맞게 (고교 판 school.ts pickTactics와 같은 생각). 지역방어는 허용된 시대에만
 // AI 구단의 전술: 주전 다섯의 골밑·외곽 쏠림이 lean보다 크면 그쪽을 공격 중심으로, 골밑 수비가 외곽 수비보다 zoneGap만큼 나으면 지역방어
 export const AI_TACTICS = { lean: 0.03, zoneGap: 0.04 };
+// 코치진이 전술을 다시 짠다. 감독이 직접 정한 구단(ownTactics)은 그대로 두되, 그 시대에 허용되지 않는 지역방어는 맨투맨으로 돌린다
+function coachTactics(team: NbaTeam, rules: SeasonRules) {
+  if (!team.ownTactics) team.tactics = pickTactics(team, rules);
+  else if (!rules.zone && team.tactics.defense === 'zone') team.tactics = { ...team.tactics, defense: 'man' };
+}
 export function pickTactics(team: NbaTeam, rules: SeasonRules) {
   const top = [...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, 5);
   if (top.length < 5) return {};
@@ -305,21 +319,20 @@ function addStats(to: StatTotals, line: BoxTeam['players'][number]) {
   for (const k of STAT_KEYS) if (k !== 'gp' && k !== 'gs') to[k] += (line as unknown as Record<string, number>)[k] ?? 0;
 }
 
-// 플레이오프 기록 (시즌 동안 선수 id -> 합계). 저장할 커리어에는 시즌이 끝날 때 넘긴다
-const playoffStats = new WeakMap<NbaCareer, Map<string, StatTotals>>();
-const finalsStats = new WeakMap<NbaCareer, Map<string, StatTotals>>();
 
 function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away: string, kind: 'regular' | 'playoff' | 'final') {
   const ht = c.teams[home], at = c.teams[away];
   const rest = (t: NbaTeam) => (kind === 'regular' ? managerOf(ctx, t.id).rest?.(c, t, rng) : undefined);
   const hr = rest(ht), ar = rest(at);
   const po = kind !== 'regular';
-  // AI 구단만 로테이션을 줄인다 (사용자 구단은 감독이 정한 출전 순서 그대로)
-  const side = (t: NbaTeam, r?: Set<string>) => { const e = engineTeam(c, t, ctx, r); return po && !ctx.managers?.[t.id] ? { ...e, players: e.players.slice(0, PLAYOFF.bench) } : e; };
+  // AI 구단과 화면의 감독은 로테이션을 줄인다 (무인 검사용 감독은 정한 출전 순서 그대로. 화면에는 아직 출전 순서를 정하는 곳이 없다)
+  const shorten = (t: NbaTeam) => !ctx.managers?.[t.id] || !!ctx.managers[t.id].live;
+  const side = (t: NbaTeam, r?: Set<string>) => { const e = engineTeam(c, t, ctx, r); return po && shorten(t) ? { ...e, players: e.players.slice(0, PLAYOFF.bench) } : e; };
   const mov = (id: string) => { const r = c.standings[id]; return r && r.w + r.l ? (r.pf - r.pa) / (r.w + r.l) : 0; };
   const edge = PLAYOFF.edge * clamp(mov(home) - mov(away), -PLAYOFF.edgeCap, PLAYOFF.edgeCap);
   const tuning = po ? { tiredEnergy: TUNING.tiredEnergy - PLAYOFF.tired, restedEnergy: TUNING.restedEnergy - PLAYOFF.rested, homeMake: TUNING.homeMake + edge } : undefined;
   const g = simulateGame(side(ht, hr), side(at, ar), { seed: rng.int(0, 2 ** 31 - 1), tuning });
+  ctx.onGame?.(kind, home, away, g);
   const byId = new Map([...ht.players, ...at.players].map((p) => [p.id, p]));
   g.box.forEach((box, side) => {
     const team = side === 0 ? ht : at;
@@ -328,12 +341,8 @@ function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away
       if (!p) continue;
       if (kind === 'regular') addStats(p.stats, line);
       else {
-        const po = playoffStats.get(c) ?? playoffStats.set(c, new Map()).get(c)!;
-        addStats(po.get(p.id) ?? po.set(p.id, emptyStats()).get(p.id)!, line);
-        if (kind === 'final') {
-          const fi = finalsStats.get(c) ?? finalsStats.set(c, new Map()).get(c)!;
-          addStats(fi.get(p.id) ?? fi.set(p.id, emptyStats()).get(p.id)!, line);
-        }
+        addStats((c.postStats ??= {})[p.id] ??= emptyStats(), line);
+        if (kind === 'final') addStats((c.finalsStats ??= {})[p.id] ??= emptyStats(), line);
       }
       if (line.sec) {
         p.condition = Math.max(0, p.condition - BODY.gameCost * (line.sec / 2880) * (p.trait === 'ironman' ? 0.8 : 1));
@@ -372,6 +381,7 @@ function overnight(c: NbaCareer, played: Set<string>) {
 // 돌려주는 값: 오늘 치른 경기 수 (0이면 시즌이 넘어갔다)
 export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
   if (c.finished) return 0;
+  if (c.phase === 'draft') { draftChoose(c, ctx, null); return 1; } // 화면의 감독 차례에 그냥 하루를 넘기면 AI의 눈으로 대신 고른다
   const rng = rngOf(c);
   const played = new Set<string>();
   if (c.phase === 'regular') {
@@ -385,7 +395,7 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
     c.dayIndex++;
     if (!c.schedule.some((f) => !f.score)) startPlayoffs(c, rng);
     overnight(c, played);
-    if (c.dayIndex % 20 === 0) for (const team of Object.values(c.teams)) team.tactics = pickTactics(team, seasonRules(c.season));
+    if (c.dayIndex % 20 === 0) for (const team of Object.values(c.teams)) coachTactics(team, seasonRules(c.season));
     // 트레이드 창: 정규 시즌의 35%(시즌 중)와 60%(마감)가 지난 날 밤
     if (c.phase === 'regular') {
       const last = c.schedule.reduce((m, f) => Math.max(m, f.day), 0);
@@ -452,7 +462,7 @@ function runTrades(c: NbaCareer, ctx: LeagueContext, rng: Rng, window: TradeWind
     for (const id of new Set(made.flatMap((r) => r.teams))) {
       const team = c.teams[id];
       while (team.players.length < rules.rosterMin) if (!signBest(c, team, ctx, PAY.min)) team.players.push(filler(c, rng, team.id));
-      team.tactics = pickTactics(team, rules);
+      coachTactics(team, rules);
     }
   }
   return made;
@@ -490,8 +500,8 @@ function startPlayoffs(c: NbaCareer, rng: Rng) {
   }
   c.phase = 'playoffs';
   c.playoffs = { series: [], round: 1, seeds: order };
-  playoffStats.set(c, new Map());
-  finalsStats.set(c, new Map());
+  c.postStats = {};
+  c.finalsStats = {};
   if (rules.playIn) {
     c.playoffs.playIn = [];
     for (const conf of ['east', 'west'] as Conference[]) {
@@ -551,9 +561,9 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
   // 상
   const candidates = Object.values(c.teams).flatMap((t) => t.players.map((p) => ({ p, teamId: t.id })));
   const awards = seasonAwards(candidates, c.standings);
-  const fin = finalsStats.get(c) ?? new Map();
+  const fin = c.finalsStats ?? {};
   const champs = c.teams[champion].players;
-  const fmvp = champs.reduce<NbaPlayer | undefined>((b, p) => (!fin.get(p.id) ? b : !b || gameScore(fin.get(p.id)!) > gameScore(fin.get(b.id)!) ? p : b), undefined);
+  const fmvp = champs.reduce<NbaPlayer | undefined>((b, p) => (!fin[p.id] ? b : !b || gameScore(fin[p.id]) > gameScore(fin[b.id]) ? p : b), undefined);
   awards.finalsMvp = fmvp?.id;
   honor(findPlayer(c, awards.mvp), `${season + 1} ${HONOR.mvp}`);
   honor(findPlayer(c, awards.roy), `${season + 1} ${HONOR.roy}`);
@@ -561,7 +571,7 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
   honor(fmvp, `${season + 1} ${HONOR.finalsMvp}`);
   awards.allNba.forEach((team, i) => team.forEach((id) => honor(findPlayer(c, id), `${season + 1} ${HONOR.allNba[i]}`)));
   for (const k of ['pts', 'reb', 'ast'] as const) honor(findPlayer(c, awards.leaders[k].id), `${season + 1} ${HONOR[k]}`);
-  for (const p of champs) if (p.stats.gp || playoffStats.get(c)?.get(p.id)?.gp) honor(p, `${season + 1} ${HONOR.title}`);
+  for (const p of champs) if (p.stats.gp || c.postStats?.[p.id]?.gp) honor(p, `${season + 1} ${HONOR.title}`);
   c.titles[champion] = (c.titles[champion] ?? 0) + 1;
   const ids = [awards.mvp, awards.roy, awards.dpoy, awards.finalsMvp, ...awards.allNba.flat(), ...Object.values(awards.leaders).map((x) => x.id)].filter((x): x is string => !!x);
   const summary: SeasonSummary = {
@@ -576,18 +586,18 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
   c.era = learnEra(c.era, season, leagueShape(Object.values(c.teams).flatMap((t) => t.players.map((p) => p.stats))));
 
   // 기록 넘기기, 성장·하락, 나이
-  const po2 = playoffStats.get(c) ?? new Map();
+  const po2 = c.postStats ?? {};
   for (const team of Object.values(c.teams)) {
     for (const p of team.players) {
       const minutes = p.stats.sec / 60;
-      closeSeason(p, season, team.id, po2.get(p.id));
+      closeSeason(p, season, team.id, po2[p.id]);
       develop(rng, p, { minutes, intensity: team.training, staff: team.staff });
       ageUp(p); p.exp++;
     }
     for (const p of team.stash) { develop(rng, p, { minutes: 1500, intensity: 'normal', staff: 1 }); ageUp(p); }
   }
   for (const p of c.freeAgents) { develop(rng, p, { minutes: 0, intensity: 'normal', staff: 1 }); ageUp(p); }
-  playoffStats.delete(c); finalsStats.delete(c);
+  delete c.postStats; delete c.finalsStats;
 
   if (season >= c.lastSeason) { c.finished = true; c.phase = 'offseason'; return; }
   offseason(c, ctx, rng, summary);
@@ -678,7 +688,16 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
   // 4) 드래프트 (지난 시즌 성적 + 창단 구단은 하위권 성적으로 친다)
   const standings: StandingLine[] = summary.standings.map((s) => ({ teamId: s.teamId, wins: s.wins, losses: s.losses, playoff: s.playoff }));
   for (const id of newcomers.map((f) => f.id)) standings.push({ teamId: id, wins: 30, losses: 52, playoff: false });
-  runDraft(c, ctx, rng, next, standings, summary);
+  if (openSeasonDraft(c, ctx, rng, next, standings) && !runPicks(c, ctx, rng)) return; // 화면의 감독 차례: 고를 때까지 멈춘다 (draftChoose)
+  closeSeasonDraft(c, rng);
+  afterDraft(c, ctx, rng);
+}
+
+// 드래프트 뒤의 오프시즌 (5~9)과 새 시즌
+function afterDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng) {
+  const summary = c.history.at(-1)!;
+  const next = summary.season + 1;
+  const rulesNext = seasonRules(next);
   // 5) 해외에서 오는 선수
   for (const team of Object.values(c.teams)) {
     const arriving = team.stash.filter((p) => (p.arrives ?? 0) <= next);
@@ -755,39 +774,86 @@ function expansionDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, ids: string[
   void rng;
 }
 
-function runDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, year: number, standings: StandingLine[], summary: SeasonSummary) {
+// 드래프트를 연다 (그해의 풀이 없으면 false). 지명 순서는 지난 시즌 성적과 지명권 주인 표로 정한다
+function openSeasonDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, year: number, standings: StandingLine[]) {
   const cls = DRAFT_CLASSES[year];
-  if (!cls) return;
+  if (!cls) return false;
   const order = draftOrder(rng, year, standings, gameRounds(year), c.pickOwners ?? {});
   // 쓴 지명권(그해와 그 전)은 주인 표에서 지운다
   for (const k of Object.keys(c.pickOwners ?? {})) if (parsePick(k).year <= year) delete c.pickOwners![k];
   const user = c.userTeamId && ctx.managers?.[c.userTeamId] ? c.userTeamId : null;
   const scoutDays = user ? managerOf(ctx, user).scout?.(c, c.teams[user], cls.prospects) ?? {} : {};
   const board = c.board?.year === year ? c.board.offsets : draftBoard(rng, cls);
-  const state = openDraft(rng, cls, order, user ?? '', scoutDays, board);
+  c.draft = openDraft(rng, cls, order, user ?? '', scoutDays, board);
+  return true;
+}
+
+// 차례대로 지명한다. 화면의 감독(live) 차례가 오면 멈추고 false (그동안 phase는 'draft'), 드래프트가 끝나면 true
+function runPicks(c: NbaCareer, ctx: LeagueContext, rng: Rng) {
+  const state = c.draft!;
   while (!draftDone(state)) {
     const slot = onTheClock(state)!;
-    const team = c.teams[slot.teamId];
-    const choice = managerOf(ctx, slot.teamId).draft(c, team, state.pool);
-    const made = userSelect(state, slot.teamId, choice.spec.id);
-    if (!made) break;
-    const { prospect } = made;
-    const p = playerFromSpec(prospect.spec, { season: year, age: prospect.spec.age, exp: 0, contract: rookieContract(slot.round, slot.overall), rng, base: prospect.player.ratings });
-    p.draft = { year, round: slot.round, pick: slot.overall, teamId: slot.teamId };
-    p.scouted = prospect.seenPeak[slot.teamId];
-    if (prospect.spec.arrives && prospect.spec.arrives > year) { p.arrives = prospect.spec.arrives; team.stash.push(p); }
-    else team.players.push(p);
+    const m = managerOf(ctx, slot.teamId);
+    if (m.live) { c.phase = 'draft'; return false; }
+    if (!draftPick(c, rng, m.draft(c, c.teams[slot.teamId], state.pool).spec.id)) break;
   }
-  // 뽑히지 않은 선수는 자유계약 시장으로 (해외에 남은 선수는 합류하는 해에)
+  return true;
+}
+
+// 지금 차례의 구단이 이 선수를 뽑는다
+function draftPick(c: NbaCareer, rng: Rng, prospectId: string) {
+  const state = c.draft!;
+  const year = state.year;
+  const slot = onTheClock(state)!;
+  const team = c.teams[slot.teamId];
+  const made = userSelect(state, slot.teamId, prospectId);
+  if (!made) return false;
+  const { prospect } = made;
+  const p = playerFromSpec(prospect.spec, { season: year, age: prospect.spec.age, exp: 0, contract: rookieContract(slot.round, slot.overall), rng, base: prospect.player.ratings });
+  p.draft = { year, round: slot.round, pick: slot.overall, teamId: slot.teamId };
+  p.scouted = prospect.seenPeak[slot.teamId];
+  if (prospect.spec.arrives && prospect.spec.arrives > year) { p.arrives = prospect.spec.arrives; team.stash.push(p); }
+  else team.players.push(p);
+  return true;
+}
+
+// 드래프트를 닫는다: 뽑히지 않은 선수는 자유계약 시장으로 (해외에 남은 선수는 합류하는 해에), 1라운드는 시즌 결산에 적는다
+function closeSeasonDraft(c: NbaCareer, rng: Rng) {
+  const state = c.draft;
+  if (!state) return;
+  const cls = DRAFT_CLASSES[state.year];
+  const year = state.year;
   for (const x of state.pool) {
     const p = playerFromSpec(x.spec, { season: year, age: x.spec.age, exp: 0, contract: { salary: PAY.min, years: 0 }, rng, base: x.player.ratings });
     if (x.spec.arrives && x.spec.arrives > year) p.arrives = x.spec.arrives;
     c.freeAgents.push(p);
   }
-  summary.draft = state.picks.filter((x) => x.slot.round === 1).map((x) => {
+  c.history.at(-1)!.draft = state.picks.filter((x) => x.slot.round === 1).map((x) => {
     const spec = cls.prospects.find((s) => s.id === x.prospectId)!;
     return { pick: x.slot.overall, teamId: x.slot.teamId, ...(x.slot.originalTeamId !== x.slot.teamId ? { from: x.slot.originalTeamId } : {}), id: spec.id, name: spec.name.kr || spec.name.en, realPick: spec.real?.pick };
   });
+  c.draft = undefined;
+}
+
+// 드래프트에서 화면의 감독 차례에 고른다 (prospectId가 null이거나 풀에 없으면 AI의 눈으로 대신 고른다).
+// 다음 차례까지 AI 구단들이 이어서 뽑고, 드래프트가 끝나면 오프시즌의 나머지를 마치고 새 시즌을 연다. 돌려주는 값: 고른 선수 id (멈춰 있지 않았으면 null)
+export function draftChoose(c: NbaCareer, ctx: LeagueContext, prospectId: string | null) {
+  const state = c.draft;
+  const slot = state && onTheClock(state);
+  if (c.phase !== 'draft' || !state || !slot) return null;
+  const rng = rngOf(c);
+  const id = prospectId && state.pool.some((x) => x.spec.id === prospectId) ? prospectId : aiManager.draft(c, c.teams[slot.teamId], state.pool).spec.id;
+  draftPick(c, rng, id);
+  if (!runPicks(c, ctx, rng)) return id;
+  closeSeasonDraft(c, rng);
+  afterDraft(c, ctx, rng);
+  return id;
+}
+
+// 저장한 커리어를 다시 열 때: 엔진의 전역 설정(TUNING)은 저장되지 않으므로 그 시즌의 규칙과 리그 평균을 다시 입힌다
+export function resumeNbaCareer(c: NbaCareer) {
+  applyNbaRules(c.season, c.era, c.averages ?? leagueAverages(c));
+  return c;
 }
 
 // FA 제도: 1987년 여름(1987-88 시즌을 앞둔 오프시즌)까지는 계약이 끝난 선수도 원 소속 구단이 같은 조건을 내면 붙잡았다 (우선 협상권).

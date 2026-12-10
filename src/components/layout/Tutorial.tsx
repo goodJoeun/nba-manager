@@ -1,5 +1,5 @@
 // 처음 하는 감독을 위한 화면 안내: 버튼·메뉴를 하나씩 비추며 짧은 설명 창을 띄운다.
-// 새 게임의 부임 첫날에 한 번 저절로 뜨고, 메뉴(휴대폰은 머리띠의 ? 버튼)에서 언제든 다시 볼 수 있다.
+// 새 게임의 개막 전날에 한 번 저절로 뜨고, 메뉴(휴대폰은 머리띠의 ? 버튼)에서 언제든 다시 볼 수 있다.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const DONE_KEY = 'nba-manager-tutorial-done';
@@ -13,20 +13,19 @@ type Step = {
   optional?: boolean; // 대상이 이 화면 크기에 없으면 건너뛴다 (휴대폰에는 없는 메뉴 등)
 };
 
-const STEPS = (team: string, years: number): Step[] => [
-  { title: `${team} 감독 부임을 환영합니다`, body: `${years}년 동안 팀을 맡아 전국 제패에 도전합니다. 화면의 주요 버튼을 하나씩 짚어 드릴게요. 언제든 "건너뛰기"로 닫을 수 있습니다.` },
-  { target: '[data-tour="date"]', title: '오늘 날짜', body: '몇 년차 며칠째인지, 지금이 어떤 시기(훈련 기간·대회 기간)인지 보여 줍니다.' },
-  { target: '[data-tour="next"]', title: '다음 경기', body: '다음 경기까지 며칠 남았는지 알려 줍니다. 경기 날에는 상대 학교 이름이 나옵니다.', optional: true },
-  { target: '[data-tour="continue"]', title: '계속 — 하루 보내기', body: '정해 둔 훈련을 하고 다음 날로 넘어갑니다. 경기 날이면 "경기 준비"로, 결정할 일이 있으면 "결정 필요"로 바뀝니다. 단축키는 스페이스입니다.' },
-  { target: '[data-tour="auto"]', title: '다음 경기까지', body: 'AI 코치에게 훈련을 맡기고 다음 경기일까지 한 번에 넘어갑니다. 바쁠 때 쓰세요. AI 코치는 무리하지 않아 강하게 훈련하지 않고 메뉴도 날마다 바꾸므로, 직접 짜는 것보다 덜 큽니다.', optional: true },
-  { target: '[data-tour="inbox"]', title: '받은 소식', body: '코치 보고, 경기 결과, 선수 소식이 쌓입니다. 읽지 않은 소식은 숫자로 표시됩니다.' },
-  { target: '[data-tour="squad"]', title: '선수단', body: '선수들의 능력치·컨디션·성격을 확인합니다. 이름을 누르면 선수 카드가 열립니다.' },
-  { target: '[data-tour="tactics"]', title: '전술', body: '선발 다섯 명과 공격·수비 방식을 정합니다. 처음에는 코치 추천을 그대로 써도 됩니다.' },
-  { target: '[data-tour="training"]', title: '훈련', body: '팀 훈련 메뉴와 강도, 선수별 개인 훈련을 고릅니다. 컨디션이 떨어지면 쉬어 가세요.' },
-  { target: '[data-tour="comp"]', title: '대회', body: '지금 치르는 대회의 대진과 순위를 봅니다. 현 예선을 넘어 전국 대회까지 올라가야 합니다.', optional: true },
-  { target: '[data-tour="more"]', title: '더보기', body: '대회 대진·순위, 일정, 다른 학교, 리더보드, 기록은 여기에 모여 있습니다. 현 예선을 넘어 전국 대회까지 올라가야 합니다.', optional: true },
-  { target: '[data-tour="exit"]', title: '표지로 나가기', body: '게임은 하루가 지날 때마다 저절로 저장됩니다. 여기서 나가도 표지에서 이어 할 수 있습니다.', optional: true },
-  { target: '[data-tour="guide"]', title: '안내 다시 보기', body: '이 안내는 여기에서 언제든 다시 볼 수 있습니다. 이제 "계속"을 눌러 첫날을 보내 보세요!' },
+const STEPS = (team: string): Step[] => [
+  { title: `${team}를 맡았습니다`, body: '1984-85 시즌부터 구단을 운영합니다. 화면의 주요 버튼을 하나씩 짚어 드릴게요. 언제든 "건너뛰기"로 닫을 수 있습니다.' },
+  { target: '[data-tour="date"]', title: '오늘 날짜', body: '시즌과 날짜, 지금이 정규 시즌·플레이오프·드래프트 가운데 어디인지 보여 줍니다.' },
+  { target: '[data-tour="next"]', title: '다음 경기', body: '우리 구단의 다음 경기 날짜와 상대입니다.', optional: true },
+  { target: '[data-tour="continue"]', title: '다음 경기까지', body: '우리 구단의 다음 경기까지 날을 보냅니다. 단축키는 스페이스입니다. "일주일", "정규 시즌 끝까지"로 여러 날을 한꺼번에 보낼 수도 있습니다. 플레이오프가 열리거나 드래프트에서 우리 차례가 오면 멈춥니다.' },
+  { target: '[data-tour="inbox"]', title: '받은 소식', body: '경기 결과와 박스스코어, 부상, 트레이드, 시즌 결산이 쌓입니다. 읽지 않은 소식은 숫자로 표시됩니다.' },
+  { target: '[data-tour="squad"]', title: '선수단', body: '선수들의 종합·계약·이번 시즌 기록을 봅니다. 이름을 누르면 선수 정보가 열립니다.' },
+  { target: '[data-tour="tactics"]', title: '전술·훈련', body: '공격·수비 방식과 공격 템포, 훈련 강도를 정합니다. 처음에는 코치진에게 맡겨도 됩니다.', optional: true },
+  { target: '[data-tour="standings"]', title: '순위·플레이오프', body: '콘퍼런스 순위와 플레이오프 대진을 봅니다.' },
+  { target: '[data-tour="draft"]', title: '드래프트', body: '파이널이 끝나면 드래프트가 열립니다. 실제 역사의 선수들이 나오지만, 누가 몇 순위로 뽑힐지는 이 세계의 성적과 스카우트의 눈이 정합니다.', optional: true },
+  { target: '[data-tour="more"]', title: '더보기', body: '전술·훈련, 드래프트, 다른 구단, 리그 리더, 기록실은 여기에 모여 있습니다.', optional: true },
+  { target: '[data-tour="exit"]', title: '표지로 나가기', body: '게임은 날을 보낼 때마다 저절로 저장됩니다. 여기서 나가도 표지에서 이어 할 수 있습니다.', optional: true },
+  { target: '[data-tour="guide"]', title: '안내 다시 보기', body: '이 안내는 여기에서 언제든 다시 볼 수 있습니다. 이제 "다음 경기"를 눌러 개막전을 치러 보세요!' },
 ];
 
 const PAD = 6; // 비추는 칸이 대상보다 이만큼 넓다
@@ -43,11 +42,11 @@ function findVisible(selector: string): HTMLElement | null {
 
 type Box = { top: number; left: number; width: number; height: number };
 
-export default function Tutorial({ team, years, onClose }: { team: string; years: number; onClose: () => void }) {
+export default function Tutorial({ team, onClose }: { team: string; onClose: () => void }) {
   // 화면에 대상이 없는 단계는 미리 빼 둔다 (휴대폰에는 '다음 경기' 표시나 '표지로 나가기'가 없다)
   // 처음 그릴 때는 머리띠·메뉴가 아직 화면에 없으므로, 그려진 뒤(layout effect)에 고른다
-  const [steps, setSteps] = useState(() => STEPS(team, years));
-  useLayoutEffect(() => { setSteps(STEPS(team, years).filter((s) => !s.optional || !s.target || findVisible(s.target))); }, [team, years]);
+  const [steps, setSteps] = useState(() => STEPS(team));
+  useLayoutEffect(() => { setSteps(STEPS(team).filter((s) => !s.optional || !s.target || findVisible(s.target))); }, [team]);
   const [i, setI] = useState(0);
   const [hole, setHole] = useState<Box | null>(null);
   const [card, setCard] = useState<{ top: number; left: number } | null>(null);

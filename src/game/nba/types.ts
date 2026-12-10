@@ -1,6 +1,7 @@
 // NBA 판(1984~)이 고교 판 위에 더하는 데이터 모양. 설계는 docs/NBA_PLAN.md.
 // 경기 엔진(match/)·능력치(Ratings)·전술(Tactics)은 그대로 쓰고, 여기에는 리그·드래프트·계약처럼 프로에만 있는 것을 둔다.
 import type { BasePlayer, Player, Ratings, Tactics, TraitKey } from '../types.ts';
+import type { LeagueAverages } from './rules.ts';
 
 export interface NbaName { kr: string; en: string }
 
@@ -30,6 +31,7 @@ export interface NbaTeam {
   id: string;
   players: NbaPlayer[];
   tactics: Partial<Tactics>;
+  ownTactics?: boolean; // 감독(화면)이 전술을 직접 정했다: 코치진이 다시 짜지 않는다 (league.ts coachTactics)
   lineup?: (string | null)[];
   prestige: number; // 구단 수준 0~100: FA 선호·AI 코치진에 쓴다 (고교 판의 학교 수준과 같은 자리). 성적에 따라 오르내린다
   tradition: number; // 구단 수준이 되돌아가는 곳 (1984년의 수준에서 시작해 우승할 때마다 조금씩 오른다)
@@ -250,5 +252,8 @@ export interface NbaCareer {
   titles: Record<string, number>; // 구단별 우승 횟수 (이 세계)
   lastSeason: number; // 마지막 시즌 (2026 = 2026-27). 이 시즌의 파이널이 끝나면 게임이 끝난다
   finished?: boolean;
+  averages?: LeagueAverages; // 이번 시즌의 리그 평균 (시즌이 시작할 때 잰다. 저장한 게임을 다시 열 때 엔진 설정을 되살린다)
+  postStats?: Record<string, StatTotals>; // 이번 플레이오프의 선수 기록 (시즌이 끝나면 커리어 한 줄로 넘기고 지운다)
+  finalsStats?: Record<string, StatTotals>; // 이번 파이널의 선수 기록 (파이널 MVP)
   era: { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number; minutes?: number; ft?: number; orb?: number; blk?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
 }

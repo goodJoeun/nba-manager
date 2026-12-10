@@ -33,11 +33,16 @@ const lerp = (curve: [number, number][], x: number) => {
   return curve.at(-1)![1];
 };
 
-// 구단들이 보는 선수의 가치: 지금 종합 + 나이에 따른 성장 기대 (실제 전성기는 모른다). 서른이 넘으면 깎는다
+// 구단들이 보는 선수의 가치 (재계약·FA·연봉·확장 드래프트): 지금 종합 + 앞으로 클 몫. 서른이 넘으면 깎는다.
+// 앞으로 클 몫은 나이로 본 리그 평균(GROW_AHEAD)에, 선수가 리그에서 뛴 해만큼 알아본 실제 전성기까지 남은 몫(전성기 - 1.5 - 종합)을 섞는다.
+// 섞는 비중은 트레이드의 어림과 같다 (OUTLOOK.seen, 16절 10번). 이것이 없으면 트레이드에서는 비싸게 보는 곧 클 선수를 재계약 때 놓아준다
 const GROW_AHEAD: Record<number, number> = { 19: 9, 20: 8, 21: 6.5, 22: 5, 23: 3.5, 24: 2.2, 25: 1.2, 26: 0.5 };
 export function marketValue(p: NbaPlayer) {
   const ovr = ovrOf(p);
-  return ovr + (GROW_AHEAD[p.age] ?? 0) * 0.6 - Math.max(0, p.age - 30) * 0.8;
+  let ahead = GROW_AHEAD[p.age] ?? 0;
+  const w = p.age < OUTLOOK.peakAge ? seenWeight(p.exp) : 0;
+  if (w > 0) ahead = (1 - w) * ahead + w * (p.curve.peak - 1.5 - ovr);
+  return ovr + ahead * 0.6 - Math.max(0, p.age - 30) * 0.8;
 }
 // 이 수준·나이의 선수가 부르는 연봉 (캡 대비)
 export const fairPay = (value: number, age: number) => clamp(lerp(PAY.curve, value) * (1 - PAY.oldCut * Math.max(0, age - PAY.oldFrom + 1)), PAY.min, PAY.max);
@@ -72,6 +77,7 @@ export const salaryFits = (payrollBefore: number, out: number, inc: number) => p
 //   sd       t년 뒤 종합의 흔들림 (어림이 틀리는 폭). 가치가 별 선수 쪽으로 가파르므로 흔들림이 크면 기대 가치가 조금 오른다
 //   seen     리그가 알아본 전성기 (16절 10번, 2026-12-10 사용자 결정): 선수가 리그에서 뛴 해만큼 구단들이 그의 실제 전성기(이 세계의 curve.peak)를
 //            알아본다. 경력 해(exp)마다 이만큼을 전성기를 알 때의 어림 쪽으로 섞는다. 신인은 모르고, 3년 차쯤이면 반쯤, 6년 차가 넘으면 거의 안다.
+//            재계약·FA의 가치(marketValue)도 같은 비중으로 섞는다.
 //            전성기 나이(peakAge) 전의 선수만 달라진다 (그 뒤는 전성기를 알아도 나이로 보는 변화를 따른다).
 //            이것이 없으면 실제 전성기를 아는 감독이 곧 클 선수를 싸게 사고 기대만 높은 선수를 비싸게 팔아 약체로 해마다 57승을 거둔다 (PROGRESS.md 4단계)
 export const OUTLOOK = {

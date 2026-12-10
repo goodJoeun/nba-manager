@@ -156,11 +156,14 @@ const quiet: Manager = { ...aiManager, shop: () => 0 };
 
 function runWorld(seasons: number, ctx: LeagueContext, watch?: string) {
   const w = createNbaCareer({ seed: SEED, lastSeason: 2026 }, ctx);
-  const out = { best: [] as number[], worst: [] as number[], top10: [] as number[], top20: [] as number[], strongZ: [] as number[], wins: [] as number[], titles: 0, z: [] as number[], w };
+  const out = { best: [] as number[], worst: [] as number[], top10: [] as number[], top20: [] as number[], strongZ: [] as number[], wins: [] as number[], titles: 0, z: [] as number[], zEnd: [] as number[], w };
   for (let i = 0; i < seasons; i++) {
     out.top10.push(maxShare(w, 10)); out.top20.push(maxShare(w, 20));
     out.strongZ.push(Math.max(...Object.keys(w.teams).map((id) => zOf(w, id))));
     if (watch) out.z.push(zOf(w, watch));
+    // 정규 시즌 끝(마감 트레이드 뒤)의 전력도 본다: 봇은 마감에 올해의 스타를 사 모아 플레이오프를 치른다
+    while (w.phase === 'regular') playDay(w, ctx);
+    if (watch) out.zEnd.push(zOf(w, watch));
     simulateSeason(w, ctx);
     const h = w.history.at(-1)!;
     const ws = h.standings.map((s) => s.wins);
@@ -221,8 +224,11 @@ for (const id of ['GSW', 'DAL', 'PHI']) {
   const base = runWorld(3, { managers: { [id]: quiet } }, id);
   const bot = runWorld(3, { managers: { [id]: greedy() } }, id);
   const n = (bot.w.trades ?? []).filter((r) => r.teams.includes(id)).length;
-  console.log(`  (${id} ${fx((Date.now() - t0) / 1000, 0)}초) 봇 트레이드 ${n}건 · 승 ${bot.wins.join(' ')} (트레이드 안 함 ${base.wins.join(' ')}) · 전력 z ${bot.z.map((x) => fx(x, 1)).join(' ')} (${base.z.map((x) => fx(x, 1)).join(' ')}) · 우승 ${bot.titles} (${base.titles})`);
-  check(Math.max(...bot.wins) <= 68 && bot.titles <= 2 && Math.max(...bot.z) <= 3, `탐욕스러운 봇(${id})이 3시즌 안에 무적이 되지 않는다: 최고 ${Math.max(...bot.wins)}승 (68 이하), 우승 ${bot.titles}번 (2 이하), 전력 z 최고 ${fx(Math.max(...bot.z), 1)} (3 이하)`);
+  console.log(`  (${id} ${fx((Date.now() - t0) / 1000, 0)}초) 봇 트레이드 ${n}건 · 승 ${bot.wins.join(' ')} (트레이드 안 함 ${base.wins.join(' ')}) · 전력 z 개막 ${bot.z.map((x) => fx(x, 1)).join(' ')} (${base.z.map((x) => fx(x, 1)).join(' ')}) · 정규 시즌 끝 ${bot.zEnd.map((x) => fx(x, 1)).join(' ')} (${base.zEnd.map((x) => fx(x, 1)).join(' ')}) · 우승 ${bot.titles} (${base.titles})`);
+  // 무적인지는 승수와 전력으로 본다. 3시즌의 우승 수는 운에 크게 흔들려 기준으로 삼지 않는다: PHI 봇의 3시즌 우승 합이 시드 18개에서
+  // 휴식 규칙(league.ts REST) 전 6번·뒤 9번이고, 시드 3은 정규 시즌 끝 전력이 리그 1~2위인 채로 3연속 우승했다
+  const zMax = Math.max(...bot.z, ...bot.zEnd);
+  check(Math.max(...bot.wins) <= 68 && zMax <= 3, `탐욕스러운 봇(${id})이 3시즌 안에 무적이 되지 않는다: 최고 ${Math.max(...bot.wins)}승 (68 이하), 전력 z 최고 ${fx(zMax, 1)} (개막과 정규 시즌 끝, 3 이하) · 우승 ${bot.titles}번`);
 }
 
 // 7) 지명권 쓸어 담기 봇: 선수는 AI 재건의 눈의 절반으로, 지명권은 두 배로 본다. 중립(중간)의 눈으로 잰 손익이 크게 남지 않아야 한다

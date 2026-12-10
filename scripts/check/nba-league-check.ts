@@ -3,8 +3,8 @@
 //   리그 수준이 1984-85 개막에서 바뀐 만큼이 실제 역사(scripts/nba/real-level.ts)가 바뀐 만큼의 ±1 안 — 구단마다 상위 8명 평균(구단의 전력)과
 //   로스터의 상위 184명(1984-85 구단 23개 × 8명) 평균(같은 사람 수로 잰 리그 수준) 둘 다. 최다승 팀이 55~68승, 최하위가 15~28승(10시즌 평균), 한 시즌이 5초 안
 // 그 밖에 한 바퀴가 규칙대로 도는지: 구단마다 82경기(홈 41±2), 개막 로스터가 한도 안, 우승·파이널 MVP·MVP·신인왕, 드래프트 신인 합류,
-// 확장 구단(1988 샬럿·마이애미, 1989 올랜도·미네소타)의 합류, 연봉 총액, 능력치에 숫자가 아닌 값이 없는지.
-import { createNbaCareer, leagueLevel, playDay, simulateSeason, teamStrength } from '../../src/game/nba/league.ts';
+// 확장 구단(1988 샬럿·마이애미, 1989 올랜도·미네소타)의 합류, 연봉 총액, 능력치에 숫자가 아닌 값이 없는지, 같은 시드가 같은 세계로 시작하는지.
+import { createNbaCareer, leagueLevel, playDay, REST, simulateSeason, teamStrength, topSeedLocked } from '../../src/game/nba/league.ts';
 import { payroll } from '../../src/game/nba/contracts.ts';
 import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
 import { seasonRules } from '../../src/game/nba/rules.ts';
@@ -19,11 +19,14 @@ const fx = (x: number, d = 1) => x.toFixed(d);
 const SEED = Number(process.argv[2] ?? 1);
 const LAST = 1993; // 1993-94 시즌까지 10시즌
 const c = createNbaCareer({ seed: SEED, lastSeason: LAST });
+const opening = JSON.stringify(c); // 같은 시드는 앞서 만든 세계와 상관없이 같은 세계로 시작해야 한다 (끝에서 다시 만들어 견준다)
 const league0 = leagueLevel(c);
 const teams0 = mean(Object.values(c.teams).map((t) => teamStrength(t)));
 const teamAvg: number[] = [], seasons: number[] = [];
 const leagues: number[] = [], bests: number[] = [], worsts: number[] = [], secs: number[] = [];
 let games = true, homes = true, rosters = true, numbers = true, money = true, awards = true, rookies = true;
+// 시드 확정 뒤의 휴식: 확정한 구단의 주축 셋이 확정 뒤 남은 경기 가운데 뛴 경기, 확정한 구단이 실제로 1번 시드가 되었는지
+let restLeft = 0, restPlayed = 0, restTeams = 0, lockedRight = true;
 
 while (!c.finished) {
   const season = c.season;
@@ -39,7 +42,24 @@ while (!c.finished) {
   check(teams.length === ids.size && teams.every((t) => ids.has(t.id)), `${season}-${String((season + 1) % 100).padStart(2, '0')}: 구단 ${ids.size}개`);
   const t0 = Date.now();
   // 정규 시즌이 끝날 때까지 하루씩 (일정과 순위를 보려고), 그다음은 끝까지
-  while (c.phase === 'regular') playDay(c);
+  const locked = new Map<string, { left: number; gp: Map<string, number> }>();
+  while (c.phase === 'regular') {
+    for (const id of topSeedLocked(c)) if (!locked.has(id)) {
+      const top = [...c.teams[id].players].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, REST.top);
+      locked.set(id, { left: c.schedule.filter((f) => !f.score && (f.home === id || f.away === id)).length, gp: new Map(top.map((p) => [p.id, p.stats.gp])) });
+    }
+    playDay(c);
+  }
+  for (const [id, x] of locked) {
+    lockedRight &&= c.playoffs?.seeds[id] === 1;
+    if (x.left < 5) continue; // 마지막 며칠에 확정하면 쉬는 경기가 적어 비율이 흔들린다
+    restTeams++;
+    for (const [pid, gp] of x.gp) {
+      const p = c.teams[id].players.find((q) => q.id === pid);
+      if (!p) continue;
+      restLeft += x.left; restPlayed += p.stats.gp - gp;
+    }
+  }
   for (const id of ids) {
     const r = c.standings[id];
     games &&= r.w + r.l === 82;
@@ -56,6 +76,9 @@ while (!c.finished) {
 
 const fmt = (xs: number[]) => xs.map((x) => fx(x, 0)).join(' ');
 check(c.history.length === 10, `10시즌이 끊김 없이 돈다 (${c.history.length})`);
+check(lockedRight, '콘퍼런스 1번 시드를 확정했다고 본 구단은 실제로 1번 시드가 된다');
+// 쉬지 않으면 94~100%를 뛴다. 43시즌 세계 넷에서 44~51%, 로스터가 12명이라 쉴 여유가 적은 1984~93년 10시즌은 구단 8곳이 62%
+check(restTeams >= 5 && restPlayed / restLeft >= 0.35 && restPlayed / restLeft <= 0.7, `시드를 확정한 구단(${restTeams}곳, 확정 뒤 5경기 이상)의 주축 ${REST.top}명은 남은 경기의 ${fx((100 * restPlayed) / Math.max(1, restLeft), 0)}%를 뛴다 (35~70%: 반쯤 쉰다)`);
 check(games && homes, '구단마다 82경기, 홈 경기 41±2');
 check(rosters, '개막 로스터가 한도 안 (1984~2004 11~12명)');
 check(numbers, '능력치와 종합에 숫자가 아닌 값이 없다');
@@ -74,5 +97,7 @@ check(mean(bests) >= 55 && mean(bests) <= 68, `최다승 팀 평균 ${fx(mean(be
 check(mean(worsts) >= 15 && mean(worsts) <= 28, `최하위 팀 평균 ${fx(mean(worsts))}승 (15~28): ${fmt(worsts)}`);
 check(Math.max(...bests) <= 74 && Math.min(...worsts) >= 6, `한 시즌도 74승을 넘거나 6승 아래가 없다`);
 check(mean(secs) < 5, `한 시즌 평균 ${fx(mean(secs))}초 (5초 안)`);
+// 종합은 엔진의 전역 설정을 읽는다. 10시즌을 돌아 설정이 바뀐 뒤에 같은 시드로 새로 만들어도 처음과 같아야 한다 (연봉·능력치·일정·드래프트 평판)
+check(JSON.stringify(createNbaCareer({ seed: SEED, lastSeason: LAST })) === opening, '같은 시드는 앞서 만든 세계와 상관없이 같은 세계로 시작한다');
 console.log(`우승: ${c.history.map((x) => x.champion).join(' ')}`);
 process.exit(failed ? 1 : 0);

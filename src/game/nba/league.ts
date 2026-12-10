@@ -41,6 +41,7 @@ export interface Manager {
   shop(c: NbaCareer, team: NbaTeam, window: TradeWindow, rng: Rng): number; // 이번 창에 트레이드를 찾아볼 상대 구단 수 (0이면 나서지 않는다)
   accept?(c: NbaCareer, team: NbaTeam, deal: Deal, j: Judgement): boolean; // 들어온 제안을 받을지 (없으면 받는 가치 ≥ 주는 가치 × 1.05)
   taxLimit?(c: NbaCareer, team: NbaTeam): number | null; // 트레이드로 연봉을 더 받을 때 넘기지 않는 연봉 총액 (없으면 제한 없음)
+  rest?(c: NbaCareer, team: NbaTeam, rng: Rng): Set<string>; // 오늘 정규 시즌 경기에 쉬게 할 선수 id (없으면 아무도 쉬지 않는다)
 }
 export interface LeagueContext { managers?: Record<string, Manager>; log?: (line: string) => void }
 const managerOf = (ctx: LeagueContext, id: string) => ctx.managers?.[id] ?? aiManager;
@@ -64,6 +65,13 @@ export const AI = {
 export const aiManager: Manager = {
   draft: (_c, team, pool) => aiChoice(team, pool),
   rotation: (_c, _team, p) => ovrOf(p),
+  rest(c, team, rng) {
+    const out = new Set<string>();
+    if (!topSeedLocked(c).has(team.id)) return out;
+    const healthy = team.players.filter((p) => !p.injuredDays);
+    for (const p of [...healthy].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, REST.top)) if (healthy.length - out.size > REST.keep && rng.chance(REST.chance)) out.add(p.id);
+    return out;
+  },
   keep(c, team, p, ask) {
     const rank = depthRank(team, p, marketValue);
     const mode = team.mode ?? 'middle';
@@ -124,6 +132,9 @@ export function createNbaCareer({ seed = 1, userTeamId = null, lastSeason = 2026
     era: { pace: 1, three: 1, make: 0, two: 0 },
   };
   const rng = rngOf(c);
+  // 종합(ovrOf)은 엔진의 전역 설정(TUNING.reboundSkill)을 읽는다. 연봉을 매기기 전에 NBA 규칙을 먼저 입힌다.
+  // 이것이 없으면 프로세스에서 처음 만든 세계만 고교 판 설정으로 잰 종합으로 연봉을 받아, 같은 시드라도 앞서 만든 세계가 있느냐에 따라 세계가 달라진다
+  applyNbaRules(c.season, c.era);
   for (const f of franchisesIn(1984)) c.teams[f.id] = newTeam(f.id, TRADITION[f.id] ?? 50);
   for (const spec of ROSTERS_1984) {
     const years = spec.age <= 25 ? rng.int(2, 5) : spec.age <= 30 ? rng.int(1, 4) : rng.int(1, 2);
@@ -184,11 +195,38 @@ function pickTactics(team: NbaTeam, rules: SeasonRules) {
 
 // ---------- 하루 ----------
 
-// 출전 순서: 다섯 자리의 합이 가장 좋은 주전 조합 + 나머지는 점수 순. 다친 선수는 뺀다 (모자라면 다친 선수도 뛴다)
-export function rotationOf(c: NbaCareer, team: NbaTeam, ctx: LeagueContext): NbaPlayer[] {
+// 정규 시즌의 휴식: 콘퍼런스 1번 시드를 확정한 구단은 남은 경기에 주축을 쉬게 한다 (실제 리그의 흔한 관행).
+// 실제 기록에서 득실 +11~13인 팀(2023-24 보스턴 64승, 2024-25 오클라호마시티 68승)도 73승에 못 미쳤다.
+// 일찍 확정할수록(압도적인 팀일수록) 쉬는 경기가 많아, 75승이 넘는 시즌이 나오지 않게 한다. 사용자 구단은 감독(화면)이 정한다
+export const REST = {
+  top: 3, // 종합 상위 몇 명이 쉬는가
+  chance: 0.5, // 한 경기에 한 명이 쉴 확률
+  keep: 8, // 다치지 않고 뛸 선수가 이보다 적어지면 더 쉬게 하지 않는다
+};
+// 콘퍼런스 1번 시드를 확정한 구단: 같은 콘퍼런스의 어느 구단이 남은 경기를 다 이겨도 따라잡지 못한다 (동률은 확정으로 보지 않는다)
+const lockedCache = new WeakMap<NbaCareer, { key: string; ids: Set<string> }>();
+export function topSeedLocked(c: NbaCareer): Set<string> {
+  const key = `${c.season}-${c.dayIndex}`;
+  const hit = lockedCache.get(c);
+  if (hit?.key === key) return hit.ids;
+  const left: Record<string, number> = {};
+  for (const f of c.schedule) if (!f.score && !f.playIn) for (const id of [f.home, f.away]) left[id] = (left[id] ?? 0) + 1;
+  const ids = new Set<string>();
+  const clubs = clubsOf(c.season);
+  for (const conf of new Set(clubs.map((x) => x.conference))) {
+    const cs = clubs.filter((x) => x.conference === conf).map((x) => x.id);
+    const lead = cs.reduce((a, b) => (c.standings[b].w > c.standings[a].w ? b : a));
+    if (cs.every((o) => o === lead || c.standings[lead].w > c.standings[o].w + (left[o] ?? 0))) ids.add(lead);
+  }
+  lockedCache.set(c, { key, ids });
+  return ids;
+}
+
+// 출전 순서: 다섯 자리의 합이 가장 좋은 주전 조합 + 나머지는 점수 순. 다친 선수와 쉬는 선수는 뺀다 (모자라면 쉬는 선수, 그다음 다친 선수도 뛴다)
+export function rotationOf(c: NbaCareer, team: NbaTeam, ctx: LeagueContext, rest: Set<string> = new Set()): NbaPlayer[] {
   const m = managerOf(ctx, team.id);
-  const healthy = team.players.filter((p) => !p.injuredDays);
-  const pool = healthy.length >= 5 ? healthy : [...healthy, ...team.players.filter((p) => p.injuredDays).sort((a, b) => a.injuredDays - b.injuredDays)].slice(0, Math.max(5, healthy.length));
+  const healthy = team.players.filter((p) => !p.injuredDays && !rest.has(p.id));
+  const pool = healthy.length >= 5 ? healthy : [...healthy, ...team.players.filter((p) => !healthy.includes(p)).sort((a, b) => a.injuredDays - b.injuredDays)].slice(0, Math.max(5, healthy.length));
   const score = new Map(pool.map((p) => [p, m.rotation(c, team, p)]));
   const fit = (p: NbaPlayer, pos: number) => score.get(p)! * (1 - 0.08 * Math.abs(p.pos - pos));
   const candidates = [1, 2, 3, 4, 5].map((pos) => [...pool].sort((a, b) => fit(b, pos) - fit(a, pos)).slice(0, 4));
@@ -207,8 +245,8 @@ export function rotationOf(c: NbaCareer, team: NbaTeam, ctx: LeagueContext): Nba
   return [...best, ...bench];
 }
 
-const engineTeam = (c: NbaCareer, team: NbaTeam, ctx: LeagueContext): EngineTeam => {
-  const players = rotationOf(c, team, ctx).map((p) => (p.injuredDays ? { ...p, injuredDays: 0 } : p));
+const engineTeam = (c: NbaCareer, team: NbaTeam, ctx: LeagueContext, rest?: Set<string>): EngineTeam => {
+  const players = rotationOf(c, team, ctx, rest).map((p) => (p.injuredDays ? { ...p, injuredDays: 0 } : p));
   return { id: team.id, name: team.id, players, tactics: team.tactics };
 };
 
@@ -254,7 +292,9 @@ const finalsStats = new WeakMap<NbaCareer, Map<string, StatTotals>>();
 
 function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away: string, kind: 'regular' | 'playoff' | 'final') {
   const ht = c.teams[home], at = c.teams[away];
-  const g = simulateGame(engineTeam(c, ht, ctx), engineTeam(c, at, ctx), { seed: rng.int(0, 2 ** 31 - 1) });
+  const rest = (t: NbaTeam) => (kind === 'regular' ? managerOf(ctx, t.id).rest?.(c, t, rng) : undefined);
+  const hr = rest(ht), ar = rest(at);
+  const g = simulateGame(engineTeam(c, ht, ctx, hr), engineTeam(c, at, ctx, ar), { seed: rng.int(0, 2 ** 31 - 1) });
   const byId = new Map([...ht.players, ...at.players].map((p) => [p.id, p]));
   g.box.forEach((box, side) => {
     const team = side === 0 ? ht : at;

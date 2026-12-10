@@ -23,6 +23,7 @@ const NAV: { key: ScreenKey; label: string; icon: IconName }[] = [
   { key: 'schedule', label: '일정', icon: 'calendar' },
   { key: 'standings', label: '순위·플레이오프', icon: 'trophy' },
   { key: 'draft', label: '드래프트', icon: 'training' },
+  { key: 'offseason', label: '오프시즌', icon: 'swap' },
   { key: 'teams', label: '구단', icon: 'school' },
   { key: 'leaders', label: '리그 리더', icon: 'chart' },
   { key: 'records', label: '기록실', icon: 'records' },
@@ -34,6 +35,7 @@ const TABS = NAV.filter((n) => TAB_KEYS.includes(n.key));
 const MORE: { key: ScreenKey; note: string }[] = [
   { key: 'tactics', note: '공격·수비 전술과 훈련 강도' },
   { key: 'draft', note: '드래프트 대상자와 지명' },
+  { key: 'offseason', note: '은퇴·재계약·이적·방출' },
   { key: 'teams', note: '리그의 구단과 로스터' },
   { key: 'leaders', note: '선수별 기록 순위' },
   { key: 'records', note: '역대 우승·수상·드래프트' },

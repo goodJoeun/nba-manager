@@ -20,7 +20,7 @@ npm run crests   # public/crests/의 구단 문장 그림 목록 만들기 (그�
 - `src/app/` — Next.js(App Router) 진입점과 전역 스타일
 - `src/components/` — React 화면
   - `Game.tsx`, `GameLoader.tsx` — 게임 진입점 (화면 고르기, 브라우저에서만 그리기)
-  - `screens/` — 화면별 컴포넌트 (`HomeView`, `SquadView`, `StandingsView`, `DraftView` …, 직접 지휘는 `MatchView`·`MatchBoards`·`ResultView`)
+  - `screens/` — 화면별 컴포넌트 (`HomeView`, `SquadView`, `StandingsView`, `DraftView`, `OffseasonView` …, 직접 지휘는 `MatchView`·`MatchBoards`·`ResultView`)
   - `layout/` — 화면 틀 (`Shell`: 머리띠·메뉴, `Tutorial`: 화면 안내, `TouchTips`: 터치 설명)
   - `court/` — 코트 그림 (`FullCourt`·`choreo`: 직접 지휘의 풀코트 연출, `Court`: 하프 코트)
   - `shared/` — 여러 화면이 함께 쓰는 부품 (`ui.tsx`, `nba.ts`, `crest.tsx`: 구단 문장, `Portrait.tsx`: 선수 얼굴 자리. 사진은 아직 비워 둔다)
@@ -50,4 +50,5 @@ node scripts/check/replay-check.ts      # 직접 지휘하는 경기를 중간�
 node scripts/check/nba-live-check.ts    # 우리 경기를 모두 직접 지휘해 한 시즌: 경기 꾸리기·이어 하기·결과 넣기, 한 경기에 걸리는 시간
 node scripts/check/nba-draft-check.ts   # 드래프트 순서·지명 규칙
 node scripts/check/nba-league-check.ts  # 시즌·플레이오프·오프시즌
+node scripts/check/nba-offseason-check.ts  # 오프시즌 기록(은퇴·재계약·이적·방출)이 로스터 변화와 빠짐없이 맞는지
 ```

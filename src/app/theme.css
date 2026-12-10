@@ -1149,3 +1149,25 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 @media (max-width: 860px) {
   .dock-act .command-btn { display: none; }
 }
+
+/* 오프시즌: 트레이드 한 건은 두 구단을 나란히 (휴대폰에서는 위아래로) */
+.trade-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.trade-list li { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.trade-list li.me { border-color: var(--club); }
+.trade-list li > div { display: grid; gap: 4px; min-width: 0; }
+.trade-list .muted { font-size: 13px; line-height: 1.45; }
+@media (max-width: 860px) {
+  .trade-list li { grid-template-columns: 1fr; }
+}
+/* 오프시즌의 선수 이동 표: 휴대폰에서는 내용을 이름 아래 줄로 내리고 줄바꿈을 허용한다 */
+.data.moves td.name .sub { font-size: 12px; margin-top: 2px; }
+.data.moves td.name .sub .row { flex-wrap: wrap; }
+@media (max-width: 860px) {
+  .data.moves td.name { white-space: normal; min-width: 0; line-height: 1.35; }
+  .data.moves td:first-child, .data.moves th:first-child { padding-left: 8px; padding-right: 4px; }
+}
+.expansion-list li { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 12px; align-items: start; }
+.expansion-list li .row { white-space: nowrap; }
+@media (max-width: 860px) {
+  .expansion-list li { grid-template-columns: 1fr; gap: 4px; }
+}

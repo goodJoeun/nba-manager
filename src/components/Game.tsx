@@ -17,6 +17,7 @@ import DraftView from './screens/DraftView';
 import TeamsView, { TeamView } from './screens/TeamsView';
 import LeadersView from './screens/LeadersView';
 import RecordsView from './screens/RecordsView';
+import OffseasonView from './screens/OffseasonView';
 import PlayerView from './screens/PlayerView';
 import MatchView from './screens/MatchView';
 import TouchTips from './layout/TouchTips';
@@ -29,6 +30,7 @@ const SCREENS: Record<ScreenKey, ComponentType<ViewProps>> = {
   schedule: ScheduleView,
   standings: StandingsView,
   draft: DraftView,
+  offseason: OffseasonView,
   teams: TeamsView,
   leaders: LeadersView,
   records: RecordsView,

@@ -19,7 +19,7 @@ import { GAMES, makeSchedule } from './schedule.ts';
 import { aiTradeView, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type Market, type TradeView } from './trade.ts';
 import type { BoxTeam, Composites, Defense, EngineTeam, Focus, GameResult } from '../types.ts';
 import type {
-  Conference, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
+  Conference, Move, MoveKind, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
 } from './types.ts';
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -512,7 +512,8 @@ function runTrades(c: NbaCareer, ctx: LeagueContext, rng: Rng, window: TradeWind
     const stars = Object.values(c.teams).filter((t) => !ctx.managers?.[t.id]).flatMap((t) => t.players).sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, MOVEMENT.stars);
     for (const p of stars) if (unitHash(`${p.id}:${c.season}`) < keepStar) held.add(p.id);
   }
-  const made = tradeWindow(c, rng, (id) => managerOf(ctx, id), window, { blocked: held, waive: (team, p) => waive(c, team, p), log: ctx.log });
+  const cut = (team: NbaTeam, p: NbaPlayer) => { waive(c, team, p); if (window === 'offseason') moved(c, 'cut', p, { from: team.id }); };
+  const made = tradeWindow(c, rng, (id) => managerOf(ctx, id), window, { blocked: held, waive: cut, log: ctx.log });
   if (c.phase === 'regular') {
     const rules = seasonRules(c.season);
     for (const id of new Set(made.flatMap((r) => r.teams))) {
@@ -690,6 +691,13 @@ const inBracket = (c: NbaCareer, id: string) => c.playoffs!.series.some((s) => s
 
 // ---------- 오프시즌 ----------
 
+// 오프시즌 기록(c.offseason)에 한 줄. 난수를 쓰지 않으므로 리그의 흐름은 그대로다
+function moved(c: NbaCareer, kind: MoveKind, p: NbaPlayer, more: Partial<Move> = {}) {
+  c.offseason?.moves.push({ kind, id: p.id, name: p.name, ...(p.en ? { en: p.en } : {}), pos: p.pos, age: p.age, ovr: ovrOf(p), exp: p.exp, ...more });
+}
+// 이 선수가 마지막으로 뛴 구단 (자유계약 선수가 어디서 왔는지)
+const lastTeamOf = (p: NbaPlayer) => p.career.at(-1)?.teamId;
+
 function retire(c: NbaCareer, p: NbaPlayer) {
   const teams = [...new Set(p.career.flatMap((x) => x.teams ?? [x.teamId]))];
   const tot = p.career.reduce((s, x) => ({ gp: s.gp + x.gp, pts: s.pts + x.pts, reb: s.reb + x.orb + x.drb, ast: s.ast + x.ast }), { gp: 0, pts: 0, reb: 0, ast: 0 });
@@ -702,6 +710,7 @@ function retire(c: NbaCareer, p: NbaPlayer) {
     draft: p.draft, real: p.real,
   };
   c.retired.push(r);
+  return r;
 }
 
 function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSummary) {
@@ -709,18 +718,19 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
   signedNow.clear();
   const next = c.season + 1;
   const rulesNext = seasonRules(next);
+  c.offseason = { season: next, moves: [] };
   for (const team of Object.values(c.teams)) team.mode = managerOf(ctx, team.id).mode(c, team); // 재계약은 운영 상태에 따라
   // 1) 은퇴
   for (const team of Object.values(c.teams)) {
     team.players = team.players.filter((p) => {
       if (!rng.chance(retireChance(p, false))) return true;
-      retire(c, p); return false;
+      moved(c, 'retire', p, { from: team.id, age: retire(c, p).age }); return false;
     });
   }
   c.freeAgents = c.freeAgents.filter((p) => {
     if (p.arrives != null && p.arrives > next) return true;
     if (!rng.chance(retireChance(p, true))) return true;
-    if (p.career.length) retire(c, p);
+    if (p.career.length) moved(c, 'retire', p, { age: retire(c, p).age });
     return false;
   });
   // 2) 계약: 한 해씩 줄이고, 끝난 선수는 재계약하거나 시장으로
@@ -734,8 +744,13 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
       const restricted = !!p.contract.rookie || next <= FREE_AGENCY.restrictedUntil;
       const wants = m.keep(c, team, p, ask);
       const stays = restricted || !rng.chance((1 - clamp(appeal(team, rec ? winPct(rec) : 0.5, p) + 0.15, 0.15, 0.95)) * movement(next));
-      if (wants && stays) p.contract = { salary: ask, years: yearsFor(p, rng) };
-      else { team.players.splice(team.players.indexOf(p), 1); p.contract = { salary: ask, years: 0 }; c.freeAgents.push(p); }
+      if (wants && stays) {
+        p.contract = { salary: ask, years: yearsFor(p, rng) };
+        moved(c, 'resign', p, { to: team.id, contract: { ...p.contract }, ...(restricted ? { restricted } : {}) });
+      } else {
+        team.players.splice(team.players.indexOf(p), 1); p.contract = { salary: ask, years: 0 }; c.freeAgents.push(p);
+        moved(c, 'leave', p, { from: team.id, reason: wants ? 'player' : 'team' });
+      }
     }
   }
   // 3) 확장: 다음 시즌에 들어오는 구단
@@ -754,11 +769,12 @@ function afterDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng) {
   const summary = c.history.at(-1)!;
   const next = summary.season + 1;
   const rulesNext = seasonRules(next);
+  c.offseason ??= { season: next, moves: [] }; // 이 기록이 생기기 전에 저장한 게임을 드래프트 중에 다시 열었으면 여기부터 적는다
   // 5) 해외에서 오는 선수
   for (const team of Object.values(c.teams)) {
     const arriving = team.stash.filter((p) => (p.arrives ?? 0) <= next);
     team.stash = team.stash.filter((p) => !arriving.includes(p));
-    for (const p of arriving) { p.since = next; team.players.push(p); }
+    for (const p of arriving) { p.since = next; team.players.push(p); moved(c, 'arrive', p, { to: team.id }); }
   }
   // 6) FA 시장
   c.season = next; // 아래부터는 다음 시즌 기준 (로스터 한도·계약 연봉)
@@ -773,8 +789,14 @@ function afterDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng) {
       team.players.splice(team.players.indexOf(cut), 1);
       cut.contract = { salary: askOf(cut), years: 0 };
       c.freeAgents.push(cut);
+      moved(c, 'cut', cut, { from: team.id });
     }
-    while (team.players.length < rulesNext.rosterMin) if (!signBest(c, team, ctx, PAY.min)) team.players.push(filler(c, rng, team.id));
+    while (team.players.length < rulesNext.rosterMin) {
+      let p = signBest(c, team, ctx, PAY.min);
+      if (!p) { p = filler(c, rng, team.id); team.players.push(p); }
+      const from = lastTeamOf(p);
+      moved(c, 'sign', p, { ...(from ? { from } : {}), to: team.id, contract: { ...p.contract } });
+    }
     // 최저 연봉 총액: 모자라면 그만큼을 선수들 연봉에 비례해 더한다 (창단 구단은 확장 드래프트로 로스터가 차서 FA로 채우지 못해 캡의 0.25배 안팎으로 시작한다)
     const sum = payroll(team);
     if (sum < PAY.floor) for (const p of team.players) p.contract.salary += (PAY.floor - sum) * (sum > 0 ? p.contract.salary / sum : 1 / team.players.length);
@@ -821,8 +843,12 @@ function expansionDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, ids: string[
       if (!best) break;
       const fromTeam = c.teams[best.from];
       fromTeam.players.splice(fromTeam.players.indexOf(best.p), 1);
+      // 노출 명단에서도 지운다. 남겨 두면 다음 바퀴에 같은 선수를 또 뽑아 창단 구단에 두 번 들어가고, splice(-1)이 원래 구단의 마지막 선수를 지워 그 선수가 리그에서 사라졌다
+      const list = exposed.get(best.from)!;
+      list.splice(list.indexOf(best.p), 1);
       best.p.since = c.season + 1;
       c.teams[id].players.push(best.p);
+      moved(c, 'expansion', best.p, { from: best.from, to: id });
       lost.add(best.from);
       if (lost.size >= exposed.size) lost.clear();
     }
@@ -949,8 +975,10 @@ function freeAgency(c: NbaCareer, ctx: LeagueContext, rng: Rng) {
       }
       if (!best) continue;
       if (best.amount > PAY.min * 1.5 && 1 - payroll(best.team) < best.amount) usedMle.add(best.team.id);
+      const from = lastTeamOf(p);
       sign(c, best.team, p, { salary: best.amount, years: late ? 1 : yearsFor(p, rng) });
       signedNow.add(p.id);
+      moved(c, 'sign', p, { ...(from ? { from } : {}), to: best.team.id, contract: { ...p.contract } });
     }
   }
 }
@@ -963,14 +991,14 @@ function sign(c: NbaCareer, team: NbaTeam, p: NbaPlayer, contract: NbaPlayer['co
   team.players.push(p);
 }
 
-// 가장 나은 자유계약 선수 한 명을 연봉 salary로 데려온다 (시즌 중 부상 대체, 로스터 채우기)
+// 가장 나은 자유계약 선수 한 명을 연봉 salary로 데려온다 (시즌 중 부상 대체, 로스터 채우기). 데려온 선수, 없으면 null
 function signBest(c: NbaCareer, team: NbaTeam, ctx: LeagueContext, salary: number) {
   const m = managerOf(ctx, team.id);
   const ready = c.freeAgents.filter((p) => (p.arrives == null || p.arrives <= c.season) && !p.injuredDays);
-  if (!ready.length) return false;
+  if (!ready.length) return null;
   const p = ready.reduce((b, x) => (m.value(c, team, x) > m.value(c, team, b) ? x : b));
   sign(c, team, p, { salary, years: 1 });
-  return true;
+  return p;
 }
 
 // 자유계약 시장이 바닥나면 이름 없는 선수로 채운다 (드물다)

@@ -185,6 +185,22 @@ export interface TradeRecord {
   names: Record<string, string>; // 선수 id -> 그때의 이름
 }
 
+// 오프시즌에 선수가 움직인 일 한 줄 (오프시즌 화면). 이름·나이·종합은 그때의 것이다. 트레이드는 trades, 드래프트 1라운드는 history의 draft에 따로 있다
+//   retire 은퇴 · resign 재계약 · leave 계약이 끝나 시장으로(reason: 구단이 붙잡지 않았다 / 선수가 떠났다) · expansion 확장 드래프트로 창단 구단에
+//   arrive 지명해 둔 선수가 해외에서 합류 · sign 자유계약으로 입단 · cut 로스터 한도로 방출
+export type MoveKind = 'retire' | 'resign' | 'leave' | 'expansion' | 'arrive' | 'sign' | 'cut';
+export interface Move {
+  kind: MoveKind;
+  id: string; name: string; en?: string; pos: number; age: number; ovr: number; exp: number;
+  from?: string; // 떠난 구단 (자유계약 시장에서 왔으면 없다)
+  to?: string; // 들어간 구단
+  contract?: Contract; // 재계약·입단의 새 계약
+  reason?: 'team' | 'player'; // leave: 구단이 붙잡지 않았다 / 선수가 다른 곳을 찾았다
+  restricted?: boolean; // resign: 신인 계약이 끝났거나 우선 협상권 시대라 구단이 붙잡으면 남는다
+}
+// 오프시즌 한 번의 기록. season: 그 오프시즌 뒤에 열리는 시즌 (1985 = 1985-86 시즌을 앞둔 1985년 여름)
+export interface OffseasonLog { season: number; moves: Move[] }
+
 // ---------- 시즌 ----------
 
 export type SeasonPhase = 'preseason' | 'regular' | 'playoffs' | 'draft' | 'offseason';
@@ -246,6 +262,7 @@ export interface NbaCareer {
   draft?: DraftState;
   pickOwners?: Record<string, string>; // `${year}-${round}-${originalTeamId}` -> 지금 가진 구단. 트레이드로 넘어간 지명권만 적고, 그해 드래프트가 끝나면 지운다
   trades?: TradeRecord[]; // 이루어진 트레이드 (trade.ts)
+  offseason?: OffseasonLog; // 가장 최근 오프시즌에 선수가 움직인 일 (league.ts offseason·afterDraft가 적는다. 다음 오프시즌이 열리면 바꾼다)
   board?: { year: number; offsets: Record<string, number> }; // 다음 드래프트 풀의 평판 (draft.ts draftBoard). 시즌이 시작할 때 정한다
   history: SeasonSummary[];
   retired: RetiredPlayer[];

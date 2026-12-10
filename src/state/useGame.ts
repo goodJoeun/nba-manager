@@ -39,7 +39,7 @@ const INBOX_LIMIT = 200;
 export const SLOTS = [1, 2, 3];
 
 export interface SlotInfo { slot: number; teamId: string; season: number; team: string; when: string; done: boolean }
-export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft';
+export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft' | 'offseason';
 export type NameStyle = 'kr' | 'en';
 // 여러 날을 한꺼번에 보낼 때 어디서 멈추는가. 플레이오프가 열릴 때, 드래프트에서 내 차례일 때, 새 시즌이 열릴 때는 언제나 멈춘다.
 // gameDay: 우리 경기가 있는 날의 아침 (그날을 보내지 않고 멈춘다. 직접 지휘하러 갈 때)
@@ -414,7 +414,7 @@ const actions = {
     const P = playing(S);
     // 이번 드래프트에 남은 우리 지명을 모두 스카우트가 한다 (한 번에 한 순번씩, 드래프트가 끝나면 멈춘다)
     for (let i = 0; i < 20 && P.career.phase === 'draft' && myPick(P.career); i++) runDay(P);
-    if (P.career.phase !== 'draft') S.screen = 'home';
+    if (P.career.phase !== 'draft') S.screen = 'offseason'; // 드래프트가 끝나면 오프시즌의 나머지(FA·트레이드·방출)가 지나가 새 시즌이 열린다
     save(S);
   },
   draftPick({ S }: Ctx, prospectId: string | null) {
@@ -424,7 +424,7 @@ const actions = {
     const notes: GameNote[] = [];
     draftChoose(c, leagueOf(c, notes), prospectId);
     deliver(S, newsAfter(c, before, notes));
-    if (c.phase !== 'draft') S.screen = 'home';
+    if (c.phase !== 'draft') S.screen = 'offseason';
     save(S);
   },
 

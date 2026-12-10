@@ -166,10 +166,18 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
   if (before.season !== c.season || (before.phase === 'draft' && c.phase !== 'draft')) {
     const now = new Set(team.players.map((p) => p.id));
     const left = [...before.roster].filter(([id]) => !now.has(id));
+    // 드래프트에서 멈췄으면 그 전에 지나간 은퇴·계약 만료·확장 드래프트는 멈춘 때의 모습(before)에 없으므로 오프시즌 기록에서 더한다
+    if (c.offseason?.season === c.season) {
+      for (const m of c.offseason.moves) {
+        if (m.from !== c.userTeamId || !['retire', 'leave', 'expansion'].includes(m.kind) || now.has(m.id) || left.some(([id]) => id === m.id)) continue;
+        left.push([m.id, { name: m.name, injured: 0, pos: m.pos, age: m.age, ovr: m.ovr }]);
+      }
+    }
     const retiredIds = new Set(c.retired.map((r) => r.id));
     const gone = left.filter(([id]) => retiredIds.has(id));
     const moved = left.filter(([id]) => !retiredIds.has(id));
-    const arrived = team.players.filter((p) => !before.roster.has(p.id));
+    // 스카우트에게 맡긴 드래프트는 한 순번씩 하루로 보내므로, 앞 순번에 뽑은 신인은 마지막 날의 before에 이미 있다
+    const arrived = team.players.filter((p) => !before.roster.has(p.id) || (p.draft?.year === c.season && p.draft.teamId === c.userTeamId && p.exp === 0));
     if (left.length || arrived.length) out.push({
       when: '오프시즌', kind: 'offseason', title: `${seasonLabel(c.season)} 로스터 변화`,
       summary: `은퇴 ${gone.length}명 · 떠남 ${moved.length}명 · 합류 ${arrived.length}명`,

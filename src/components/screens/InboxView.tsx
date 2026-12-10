@@ -42,6 +42,7 @@ function MessageBody({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
       {m.kind === 'draft' && c.phase === 'draft' && (
         <p className="msg-go"><button className="btn small primary" onClick={() => act('screen', 'draft')}>드래프트로 가기</button></p>
       )}
+      {m.kind === 'offseason' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'offseason')}><Icon name="swap" />오프시즌 보기</button></p>}
       {m.kind === 'season' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'records')}>기록실 보기</button></p>}
       {m.kind === 'injury' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'squad')}><Icon name="squad" />선수단 보기</button></p>}
     </>

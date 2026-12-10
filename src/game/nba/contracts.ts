@@ -37,13 +37,12 @@ const lerp = (curve: [number, number][], x: number) => {
 // 앞으로 클 몫은 나이로 본 리그 평균(GROW_AHEAD)에, 선수가 리그에서 뛴 해만큼 알아본 실제 전성기까지 남은 몫(전성기 - 1.5 - 종합)을 섞는다.
 // 섞는 비중은 트레이드의 어림과 같다 (OUTLOOK.seen, 16절 10번). 이것이 없으면 트레이드에서는 비싸게 보는 곧 클 선수를 재계약 때 놓아준다
 const GROW_AHEAD: Record<number, number> = { 19: 9, 20: 8, 21: 6.5, 22: 5, 23: 3.5, 24: 2.2, 25: 1.2, 26: 0.5 };
-export function marketValue(p: NbaPlayer) {
-  const ovr = ovrOf(p);
-  let ahead = GROW_AHEAD[p.age] ?? 0;
+export function upside(p: NbaPlayer) {
+  const ahead = GROW_AHEAD[p.age] ?? 0;
   const w = p.age < OUTLOOK.peakAge ? seenWeight(p.exp) : 0;
-  if (w > 0) ahead = (1 - w) * ahead + w * (p.curve.peak - 1.5 - ovr);
-  return ovr + ahead * 0.6 - Math.max(0, p.age - 30) * 0.8;
+  return w > 0 ? (1 - w) * ahead + w * (p.curve.peak - 1.5 - ovrOf(p)) : ahead;
 }
+export const marketValue = (p: NbaPlayer) => ovrOf(p) + upside(p) * 0.6 - Math.max(0, p.age - 30) * 0.8;
 // 이 수준·나이의 선수가 부르는 연봉 (캡 대비)
 export const fairPay = (value: number, age: number) => clamp(lerp(PAY.curve, value) * (1 - PAY.oldCut * Math.max(0, age - PAY.oldFrom + 1)), PAY.min, PAY.max);
 export const askOf = (p: NbaPlayer) => fairPay(marketValue(p), p.age);

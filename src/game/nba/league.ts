@@ -6,7 +6,7 @@ import { makeRng, type Rng } from '../rng.ts';
 import { composites } from '../match/engine.ts';
 import { develop, retireChance } from './aging.ts';
 import { HONOR, seasonAwards } from './awards.ts';
-import { askOf, appeal, marketValue, PAY, payroll, rookieContract, yearsFor } from './contracts.ts';
+import { askOf, appeal, marketValue, PAY, payroll, rookieContract, upside, yearsFor } from './contracts.ts';
 import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
 import { alignmentOf, FRANCHISE, franchiseName, franchisesIn } from './data/franchises.ts';
@@ -48,6 +48,12 @@ const managerOf = (ctx: LeagueContext, id: string) => ctx.managers?.[id] ?? aiMa
 
 // 로스터에서 이 선수의 자리: 가치가 나보다 높은 선수 수
 const depthRank = (team: NbaTeam, p: NbaPlayer, value: (x: NbaPlayer) => number) => team.players.filter((x) => x !== p && value(x) > value(p)).length;
+// AI 구단이 로스터 자리를 매기는 가치 (붙잡기·FA 제안·내보내기·채우기): 지금 종합 + 클 몫의 ahead배 - 서른 넘은 해마다 운영 상태의 old.
+// 연봉과 FA 시장의 순서는 시장 가치(marketValue: 클 몫 0.6배, 서른 넘어 해마다 0.8)를 쓴다. 로스터 자리까지 시장 가치로 매기면 보통 노장이
+// 젊은 하위 지명자에게 밀려 일찍 떠났다: 33~35세 종합 64~69인 선수가 다음 시즌에도 뛴 비율이 0.20 (실제 0.81), 30~32세 0.59 (0.89).
+// 실제 구단은 끝자리에 검증된 노장을 쓰고, 재건하는 구단만 젊은 선수에게 자리를 준다
+export const ROSTER = { ahead: 0.4, old: { contend: 0, middle: 0.2, rebuild: 0.8 } as Record<TeamMode, number> };
+export const rosterValue = (team: NbaTeam, p: NbaPlayer) => ovrOf(p) + ROSTER.ahead * upside(p) - ROSTER.old[team.mode ?? 'middle'] * Math.max(0, p.age - 30);
 
 export const AI = {
   keepDepth: 9, // 가치가 팀 안에서 이 순위 안이면 붙잡는다
@@ -76,7 +82,7 @@ export const aiManager: Manager = {
     return out;
   },
   keep(c, team, p, ask) {
-    const rank = depthRank(team, p, marketValue);
+    const rank = depthRank(team, p, (x) => rosterValue(team, x));
     const mode = team.mode ?? 'middle';
     let wanted = rank < AI.keepDepth || (p.age <= AI.keepYoung.age && ovrOf(p) >= AI.keepYoung.ovr);
     if (mode === 'rebuild' && p.age >= AI.rebuildLetGo && rank >= 3) wanted = false;
@@ -85,10 +91,11 @@ export const aiManager: Manager = {
   },
   offer(c, team, p, ask) {
     const rules = seasonRules(c.season);
-    if (team.players.length >= rules.rosterMax) return null;
+    // 로스터의 가장 약한 선수보다 FA.edge 넘게 나으면 데려온다 (로스터가 찼으면 이것만 본다. 넘친 만큼은 오프시즌 끝에 내보낸다)
+    const upgrade = aiManager.value(c, team, p) > Math.min(...team.players.map((x) => aiManager.value(c, team, x))) + FA.edge;
     const short = team.players.length < rules.rosterMin;
-    const fits = depthRank(team, p, marketValue) < AI.faDepth;
-    if (!short && !fits) return null;
+    const fits = depthRank(team, p, (x) => rosterValue(team, x)) < AI.faDepth;
+    if (team.players.length >= rules.rosterMax ? !upgrade : !short && !fits && !upgrade) return null;
     const space = 1 - payroll(team);
     if (space >= ask) return ask;
     if (ask <= PAY.min * 1.5) return PAY.min;
@@ -96,7 +103,7 @@ export const aiManager: Manager = {
     if (!usedMle.has(team.id) && payroll(team) + Math.min(ask, AI.mle) <= PAY.taxLine) return Math.min(ask, AI.mle);
     return short ? PAY.min : null;
   },
-  value: (_c, _team, p) => marketValue(p) + (p.contract.rookie && p.draft?.round === 1 && p.exp === 0 ? 30 : 0),
+  value: (_c, team, p) => rosterValue(team, p) + (p.contract.rookie && p.draft?.round === 1 && p.exp === 0 ? 30 : 0),
   training(_c, _team, rng) {
     let x = rng.next();
     for (const [k, w] of AI.intensity) { if (x < w) return k; x -= w; }
@@ -431,7 +438,15 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
 
 // 트레이드 창 하나를 돌리고, 시즌 중이면 거래한 구단의 로스터를 채우고 전술을 다시 짠다
 function runTrades(c: NbaCareer, ctx: LeagueContext, rng: Rng, window: TradeWindow, blocked?: Set<string>): TradeRecord[] {
-  const made = tradeWindow(c, rng, (id) => managerOf(ctx, id), window, { blocked, waive: (team, p) => waive(c, team, p), log: ctx.log });
+  // 시대가 이를수록 AI 구단은 리그의 스타(종합 상위 MOVEMENT.stars명)를 트레이드 시장에 내놓지 않는다: 1 - movement의 확률로 그 시즌 내내 묶는다.
+  // 창마다 따로 뽑으면 세 창(오프시즌·시즌 중·마감) 가운데 한 번은 풀려 묶는 확률이 0.85여도 한 시즌에 0.61밖에 되지 않는다
+  const held = new Set(blocked ?? []);
+  const keepStar = 1 - movement(c.season);
+  if (keepStar > 0) {
+    const stars = Object.values(c.teams).filter((t) => !ctx.managers?.[t.id]).flatMap((t) => t.players).sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, MOVEMENT.stars);
+    for (const p of stars) if (unitHash(`${p.id}:${c.season}`) < keepStar) held.add(p.id);
+  }
+  const made = tradeWindow(c, rng, (id) => managerOf(ctx, id), window, { blocked: held, waive: (team, p) => waive(c, team, p), log: ctx.log });
   if (c.phase === 'regular') {
     const rules = seasonRules(c.season);
     for (const id of new Set(made.flatMap((r) => r.teams))) {
@@ -652,7 +667,7 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
       const ask = askOf(p);
       const restricted = !!p.contract.rookie || next <= FREE_AGENCY.restrictedUntil;
       const wants = m.keep(c, team, p, ask);
-      const stays = restricted || rng.chance(clamp(appeal(team, rec ? winPct(rec) : 0.5, p) + 0.15, 0.15, 0.95));
+      const stays = restricted || !rng.chance((1 - clamp(appeal(team, rec ? winPct(rec) : 0.5, p) + 0.15, 0.15, 0.95)) * movement(next));
       if (wants && stays) p.contract = { salary: ask, years: yearsFor(p, rng) };
       else { team.players.splice(team.players.indexOf(p), 1); p.contract = { salary: ask, years: 0 }; c.freeAgents.push(p); }
     }
@@ -778,28 +793,43 @@ function runDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, year: number, stan
 // FA 제도: 1987년 여름(1987-88 시즌을 앞둔 오프시즌)까지는 계약이 끝난 선수도 원 소속 구단이 같은 조건을 내면 붙잡았다 (우선 협상권).
 // 제약 없는 FA는 1988년 단체 협약부터다 (그해 여름 톰 체임버스가 처음으로 옮겼다)
 export const FREE_AGENCY = { restrictedUntil: 1987 };
+// 문자열에서 정한 0~1의 값 (난수 흐름을 쓰지 않고 시즌 안에서 같은 답을 내야 할 때)
+const unitHash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 2 ** 32; };
+// 선수가 움직이는 정도 (시대): 제약 없는 FA가 생긴 뒤에도 1990년대 중반까지는 스타가 거의 옮기지 않았다. 실제로 종합 상위 10명 가운데 이듬해 구단이 바뀐 선수는
+// 시즌당 1984~93 0.11명, 1994~2003 0.30명, 2004~13 1.0명, 2014~24 1.5명이다 (docs/PROGRESS.md '리그 전체 검수'). 구단은 버드 예외로 자기 선수를 캡을 넘겨 붙잡았다.
+// 계약이 끝난 선수가 떠날 확률과 AI 구단이 리그의 스타를 트레이드 시장에 내놓을 확률에 곱한다: from년까지 early, to년에 1
+export const MOVEMENT = { early: 0.1, from: 1998, to: 2006, stars: 10 };
+export const movement = (season: number) => MOVEMENT.early + (1 - MOVEMENT.early) * clamp((season - MOVEMENT.from) / (MOVEMENT.to - MOVEMENT.from), 0, 1);
 
-// FA 시장: 가치가 높은 선수부터. 구단마다 감독이 제안하고, 선수는 연봉 × (0.7 + 0.6 × 매력)이 가장 큰 곳을 고른다
-export const FA = { scan: 160, minShare: 0.6 };
+// FA 시장: 가치가 높은 선수부터. 구단마다 감독이 제안하고, 선수는 연봉 × (0.7 + 0.6 × 매력)이 가장 큰 곳을 고른다.
+// 드래프트(3라운드)가 먼저라 로스터가 찬 구단이 많다. 찬 구단도 로스터 한도 + over까지는 더 나은 선수(가장 약한 선수보다 edge 넘게)를 데려오고,
+// 넘친 만큼은 오프시즌 끝에 가치가 낮은 선수부터 내보낸다. 찬 구단이 FA에 나서지 못하면 재계약하지 못한 보통 노장이 갈 곳이 없었다
+// (33~35세 종합 64~69인 선수의 37%가 개막 때 FA로 남았고 다음 시즌에 뛴 비율이 0.36, 실제 0.81). 실제 구단은 캠프에서 하위 지명자를 내보내고 검증된 노장을 쓴다
+export const FA = { scan: 160, minShare: 0.6, over: 2, edge: 1 };
 function freeAgency(c: NbaCareer, ctx: LeagueContext, rng: Rng) {
   const rules = seasonRules(c.season);
   const lastRecord = (id: string) => c.history.at(-1)?.standings.find((s) => s.teamId === id);
   const pct = (id: string) => { const r = lastRecord(id); return r ? r.wins / Math.max(1, r.wins + r.losses) : 0.4; };
   const market = c.freeAgents.filter((p) => p.arrives == null || p.arrives <= c.season).sort((a, b) => marketValue(b) - marketValue(a)).slice(0, FA.scan);
-  for (const p of market) {
-    const ask = askOf(p);
-    let best: { team: NbaTeam; amount: number; score: number } | null = null;
-    for (const team of Object.values(c.teams)) {
-      if (team.players.length >= rules.rosterMax) continue;
-      const amount = managerOf(ctx, team.id).offer(c, team, p, ask);
-      if (amount == null || amount < ask * FA.minShare) continue;
-      const score = amount * (0.7 + 0.6 * appeal(team, pct(team.id), p)) * (0.9 + 0.2 * rng.next());
-      if (!best || score > best.score) best = { team, amount, score };
+  // 두 번: 처음에는 요구 연봉으로, 남은 선수는 최저 연봉으로 (시장이 끝날 무렵 갈 곳이 없는 선수는 최저 연봉을 받아들인다).
+  // 요구 연봉만으로는 캡 여유도 중간 규모 예외도 없는 대부분의 구단이 보통 노장에게 제안하지 못해, 30~32세 종합 64~69인 선수의 25%가 개막 때 FA로 남았다
+  for (const late of [false, true]) {
+    for (const p of market) {
+      if (!c.freeAgents.includes(p)) continue;
+      const ask = late ? PAY.min : askOf(p);
+      let best: { team: NbaTeam; amount: number; score: number } | null = null;
+      for (const team of Object.values(c.teams)) {
+        if (team.players.length >= rules.rosterMax + FA.over) continue;
+        const amount = managerOf(ctx, team.id).offer(c, team, p, ask);
+        if (amount == null || amount < ask * FA.minShare) continue;
+        const score = amount * (0.7 + 0.6 * appeal(team, pct(team.id), p)) * (0.9 + 0.2 * rng.next());
+        if (!best || score > best.score) best = { team, amount, score };
+      }
+      if (!best) continue;
+      if (best.amount > PAY.min * 1.5 && 1 - payroll(best.team) < best.amount) usedMle.add(best.team.id);
+      sign(c, best.team, p, { salary: best.amount, years: late ? 1 : yearsFor(p, rng) });
+      signedNow.add(p.id);
     }
-    if (!best) continue;
-    if (best.amount > PAY.min * 1.5 && 1 - payroll(best.team) < best.amount) usedMle.add(best.team.id);
-    sign(c, best.team, p, { salary: best.amount, years: yearsFor(p, rng) });
-    signedNow.add(p.id);
   }
 }
 

@@ -90,7 +90,7 @@
 | 5. 역사 | 2027년 결산 화면, 기록실 화면 (나머지는 2단계와 함께 끝냈다) | NBA_PLAN.md 15절 |
 | 6. 밸런스와 다듬기 | 훈련 효과·전술 궁합·코치 영향·난이도를 다시 재기, 구단별 난이도 표시, 진행 속도, 접근성과 휴대폰 화면 | NBA_PLAN.md 15절 |
 
-0.5단계에서 미룬 것: 고교 판 그림(`public/cover.webp`, `public/crests`, `public/portraits`)은 3단계에서 화면을 바꿀 때 지운다.
+0.5단계에서 미룬 것: 고교 판 그림(`public/cover.webp`, `public/crests`, `public/portraits`)은 3단계에서 지웠다 (2026-12-11).
 
 ## 4. 정해야 할 것 (NBA_PLAN.md 16절)
 

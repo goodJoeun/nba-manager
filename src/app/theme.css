@@ -1112,7 +1112,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .lines.series .win { font-weight: 700; }
 .lines.series .row b { margin-left: 4px; }
 .profile-nav { margin-bottom: 8px; }
-/* 표지: 고교 판 그림 대신 그림 없는 배경과 글자 제목 */
+/* 표지: 그림 없는 배경과 글자 제목 */
 .cover-art {
   background:
     radial-gradient(ellipse at 72% 28%, rgb(200 16 46 / 0.32), transparent 60%),

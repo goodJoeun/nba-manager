@@ -1,21 +1,23 @@
-// 학교 문장(SVG)을 코드에 싣기:  npm run crests
-// public/crests/ 의 SVG를 읽어 src/game/data/crest-svgs.json 에 { 학교 이름(파일 이름): SVG 문자열 } 로 적는다.
-// 게임은 이 목록의 문장을 그림 파일로 요청하지 않고 코드에 실린 것을 쓴다: 문장은 하나가 0.5KB쯤인데 73개라,
-// 파일로 두면 대진표나 학교 목록을 열 때마다 요청이 수십 번 나간다 (Vercel 무료 요금제는 요청 횟수에 한도가 있다).
-// 문장을 고치거나 더하면 이 스크립트를 다시 돌린다. webp 문장(공식 마크)은 그대로 파일로 둔다.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+// 구단 문장 그림의 목록 만들기:  npm run crests
+// public/crests/ 에 구단 약칭 이름의 그림(BOS.svg, OKC.webp …)을 넣고 이 스크립트를 돌리면
+// src/game/nba/data/crest-files.json 에 파일 이름 목록을 적는다. 화면(src/components/shared/crest.tsx)은 목록에 있는 약칭만 그림 파일로 요청하고,
+// 없는 구단은 구단 색과 약칭으로 문장을 그린다 (계획서 16절 9번의 기본안). 그림이 없는 구단마다 요청이 실패하지 않게 목록을 따로 둔다.
+// 약칭은 시즌마다 바뀐다 (src/game/nba/data/colors.ts: NJN → BKN, SEA → OKC …). 바뀐 약칭마다 그림을 따로 넣을 수 있다.
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOOKS } from '../../src/game/nba/data/colors.ts';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..', '..');
 const dir = join(root, 'public', 'crests');
-const out = join(root, 'src', 'game', 'data', 'crest-svgs.json');
-const svgs: Record<string, string> = {};
-let bytes = 0;
-for (const f of readdirSync(dir).filter((x) => x.endsWith('.svg')).sort()) {
-  const svg = readFileSync(join(dir, f), 'utf8').replace(/\r?\n\s*/g, '').trim();
-  svgs[basename(f, '.svg')] = svg;
-  bytes += svg.length;
-}
-writeFileSync(out, `${JSON.stringify(svgs, null, 1)}\n`);
-console.log(`문장 ${Object.keys(svgs).length}개 · ${(bytes / 1024).toFixed(1)}KB -> src/game/data/crest-svgs.json`);
+const out = join(root, 'src', 'game', 'nba', 'data', 'crest-files.json');
+const KINDS = new Set(['.svg', '.webp', '.png', '.jpg', '.jpeg']);
+
+const known = new Set(Object.values(LOOKS).flatMap((x) => [x.abbr, ...(x.changes ?? []).flatMap((ch) => (ch.abbr ? [ch.abbr] : []))]));
+const files = existsSync(dir) ? readdirSync(dir).filter((f) => KINDS.has(extname(f).toLowerCase())).sort() : [];
+const used = files.filter((f) => known.has(f.slice(0, -extname(f).length)));
+const unknown = files.filter((f) => !used.includes(f));
+
+writeFileSync(out, `${JSON.stringify(used, null, 1)}\n`);
+console.log(`문장 그림 ${used.length}개 -> src/game/nba/data/crest-files.json (약칭 ${known.size}개 가운데)`);
+if (unknown.length) console.log(`약칭이 아니라 쓰지 않는 파일: ${unknown.join(', ')}`);

@@ -731,13 +731,6 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
 /* ---------- 표지 ---------- */
 .cover { position: relative; min-height: 100vh; overflow: hidden; display: grid; background: #0b0b0e; color: #fff; isolation: isolate; }
 .cover-art { position: absolute; inset: 0; z-index: -1; }
-/* 배경 그림 한 장. 왼쪽 아래(메뉴 자리)만 어둡게 덮는다. */
-.cover-art {
-  background:
-    linear-gradient(90deg, rgb(0 0 0 / 0.62), transparent 46%),
-    linear-gradient(0deg, rgb(0 0 0 / 0.7), transparent 42%),
-    url(/cover.webp) 10% 50% / cover no-repeat #0b0b0e;
-}
 .cover-inner { display: grid; grid-template-rows: 1fr auto; gap: 28px; width: 100%; max-width: 1180px; margin: 0 auto; padding: clamp(24px, 6vh, 64px) clamp(18px, 5vw, 56px) 20px; }
 .cover-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cover-menu { display: grid; gap: 8px; align-content: end; width: min(100%, 470px); }
@@ -967,18 +960,6 @@ button, select, summary, label, [role="tab"], tr.click, li.click, .bench-row, .m
 
 /* 표지: 세로 화면. 그림을 감독 쪽으로 잘라 위를 채우고, 제목과 버튼은 엄지가 닿는 아래쪽에 모은다 */
 @media (max-aspect-ratio: 1/1) {
-  .cover-art {
-    /* 그림(1672×941)에서 감독이 있는 가로 70% 지점을 화면 가운데에 둔다 */
-    --art-h: min(171vw, 100dvh);
-    --art-w: calc(var(--art-h) * 1.777);
-    background:
-      linear-gradient(180deg, rgb(0 0 0 / 0.24), transparent 14%),
-      linear-gradient(180deg,
-        transparent min(calc(100% - 430px), calc(var(--art-h) * 0.6)),
-        rgb(11 11 14 / 0.9) min(calc(100% - 270px), calc(var(--art-h) * 0.86)),
-        #0b0b0e min(calc(100% - 170px), var(--art-h))),
-      url(/cover.webp) calc(50vw - var(--art-w) * 0.703) 0 / var(--art-w) var(--art-h) no-repeat #0b0b0e;
-  }
   .cover-inner {
     display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: 100dvh;
     padding: 24px 16px calc(12px + env(safe-area-inset-bottom, 0px));

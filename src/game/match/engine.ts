@@ -89,6 +89,8 @@ export const TUNING = {
   fatigue: 0.25, // 체력이 바닥났을 때 능력이 떨어지는 비율
   // 골밑 기술(insidePivot이 기준) 1.0 차이당 골밑슛·포스트업 성공률 변화. 포스트업은 비효율적인 슛이라, 시도만 늘어서는 팀에 도움이 되지 않는다
   insideTouch: 0.18, insidePivot: 0.6,
+  // 키(sizePivot이 기준) 1.0 차이당 골밑슛·포스트업 성공률 변화: 큰 선수의 골밑 슛은 덩크·앨리웁·풋백이 많다. 고교 판은 0 (NBA 판은 rules.ts)
+  sizeMake: { rim: 0, post: 0 }, sizePivot: 0.7,
   passMake: 0.10, // 팀 패스 능력(passPivot이 기준) 1.0 차이당 슛 성공률 변화: 패스가 좋은 팀은 더 좋은 슛 기회를 만든다
   // 능력치 눈금에 묶인 기준점: 이 값보다 높으면 득, 낮으면 손해다. 고교 판은 0.5 (능력치 50). 눈금이 다른 리그(NBA 판)는 그 리그의 보통 선수에 맞춘다
   endurancePivot: 0.5, // 지구력 (체력 소모·회복)
@@ -735,6 +737,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       let pMake = S.make + T.makeSkill * T.shotSkill[type] * (eff(shooter, type) - defense);
       pMake += T.passMake * (avg(off, 'passing') - T.passPivot); // 팀 패스 시너지
       if (inside) pMake += T.insideTouch * (shooter.raw.ins / 100 - T.insidePivot); // 골밑 기술: 몸싸움 속에서도 마무리한다
+      if ((type === 'rim' || type === 'post') && T.sizeMake[type]) pMake += T.sizeMake[type] * (shooter.raw.hgt / 100 - T.sizePivot); // 키
       if (type === 'three' && T.threeShooter) pMake += T.threeShooter * (eff(shooter, 'three') - T.shooterPivot); // 슈터의 실력 (NBA 판)
       if (zone) pMake += inside ? T.zone.insideMake : T.zone.outsideMake + T.zone.shooterBurn * (avg(off, 'three') - T.shooterPivot); // 슈터가 좋으면 존이 뚫린다
       // 공격 중심이 상대 수비의 약한 쪽을 노리면 더 잘 들어간다 (반대로 강한 쪽을 노리면 손해)

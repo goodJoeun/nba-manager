@@ -103,14 +103,14 @@ export function playSeason(r: Replay, reps: number, seed0: number, record?: Map<
 }
 // 시대의 양상을 이 세계처럼 배운다 (league.ts가 시즌마다 하는 일을 몇 번 되풀이한다)
 // lock: 배우지 않고 기본값(1)에 묶어 둘 것 (calibrate-tendencies.ts는 3점 비중을 시대 보정 없이 선수의 3점 성향으로 맞춘다)
-export function learnSeason(r: Replay, lock: ('three' | 'pace')[] = []) {
+export function learnSeason(r: Replay, lock: ('three' | 'pace' | 'ft')[] = []) {
   for (let i = 0; i < REPLAY.learn; i++) {
     r.adjust = learnEra(r.adjust, r.season, leagueShape([...playSeason(r, 1, 100 * i + 1).values()] as unknown as StatTotals[]));
     for (const k of lock) r.adjust[k] = 1;
   }
 }
 export const realShape = (r: Replay) =>
-  leagueShape([...r.rows.values()].map((x) => ({ sec: (x.mp ?? 0) * 60, pts: x.pts ?? 0, fgm: (x.fg2m ?? 0) + (x.fg3m ?? 0), fga: (x.fg2a ?? 0) + (x.fg3a ?? 0), tpm: x.fg3m ?? 0, tpa: x.fg3a ?? 0, fta: x.fta ?? 0, orb: x.orb ?? 0, drb: x.drb ?? 0, tov: x.tov ?? 0, stl: x.stl ?? 0, ast: x.ast ?? 0 })) as unknown as StatTotals[]);
+  leagueShape([...r.rows.values()].map((x) => ({ sec: (x.mp ?? 0) * 60, pts: x.pts ?? 0, fgm: (x.fg2m ?? 0) + (x.fg3m ?? 0), fga: (x.fg2a ?? 0) + (x.fg3a ?? 0), tpm: x.fg3m ?? 0, tpa: x.fg3a ?? 0, fta: x.fta ?? 0, orb: x.orb ?? 0, drb: x.drb ?? 0, tov: x.tov ?? 0, stl: x.stl ?? 0, ast: x.ast ?? 0, blk: x.blk ?? 0 })) as unknown as StatTotals[]);
 
 // ---------- 견주기 ----------
 export interface Cmp { id: string; name: string; team: string; age: number; ovr: number; mp: number; w: number; real: Record<string, number>; sim: Record<string, number> }

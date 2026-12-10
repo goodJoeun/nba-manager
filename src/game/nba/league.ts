@@ -585,15 +585,16 @@ function top30(lines: StatTotals[]) {
   const q = lines.filter((x) => games > 0 && (x.gp ?? 0) >= 0.7 * games).map((x) => x.sec / 60 / x.gp).sort((a, b) => b - a);
   return q.length >= 30 ? q.slice(0, 30).reduce((s, x) => s + x, 0) / 30 : undefined;
 }
-// 시대 양상을 재는 리그 기록 (rules.ts learnEra). 가로채기·어시스트가 없는 기록(실제 시즌의 일부 열)은 그 둘을 재지 않는다
+// 시대 양상을 재는 리그 기록 (rules.ts learnEra). 가로채기·어시스트·블록이 없는 기록(실제 시즌의 일부 열)은 그것들을 재지 않는다
 export function leagueShape(lines: StatTotals[]) {
-  const t = lines.reduce((s, x) => ({ fga: s.fga + x.fga, fgm: s.fgm + x.fgm, fta: s.fta + x.fta, orb: s.orb + x.orb, drb: s.drb + x.drb, tov: s.tov + x.tov, tpa: s.tpa + x.tpa, tpm: s.tpm + x.tpm, pts: s.pts + x.pts, sec: s.sec + x.sec, stl: s.stl + (x.stl ?? 0), ast: s.ast + (x.ast ?? 0) }), { fga: 0, fgm: 0, fta: 0, orb: 0, drb: 0, tov: 0, tpa: 0, tpm: 0, pts: 0, sec: 0, stl: 0, ast: 0 });
+  const t = lines.reduce((s, x) => ({ fga: s.fga + x.fga, fgm: s.fgm + x.fgm, fta: s.fta + x.fta, orb: s.orb + x.orb, drb: s.drb + x.drb, tov: s.tov + x.tov, tpa: s.tpa + x.tpa, tpm: s.tpm + x.tpm, pts: s.pts + x.pts, sec: s.sec + x.sec, stl: s.stl + (x.stl ?? 0), ast: s.ast + (x.ast ?? 0), blk: s.blk + (x.blk ?? 0) }), { fga: 0, fgm: 0, fta: 0, orb: 0, drb: 0, tov: 0, tpa: 0, tpm: 0, pts: 0, sec: 0, stl: 0, ast: 0, blk: 0 });
   const teamGames = Math.max(1, t.sec / (5 * 2880));
   const pace = (t.fga + 0.4 * t.fta - 1.07 * (t.orb / Math.max(1, t.orb + t.drb)) * (t.fga - t.fgm) + t.tov) / teamGames;
   return {
     pace, threeRate: t.tpa / Math.max(1, t.fga), threePct: t.tpm / Math.max(1, t.tpa), twoPct: (t.fgm - t.tpm) / Math.max(1, t.fga - t.tpa), pts: t.pts / teamGames,
     tovRate: t.tov / Math.max(1, pace * teamGames), stlShare: t.tov ? t.stl / t.tov : undefined, astShare: t.ast ? t.ast / Math.max(1, t.fgm) : undefined,
     top30: top30(lines),
+    ftRate: t.fta / Math.max(1, t.fga), orbShare: t.orb / Math.max(1, t.orb + t.drb), blkRate: t.blk ? t.blk / Math.max(1, t.fga - t.tpa) : undefined,
   };
 }
 

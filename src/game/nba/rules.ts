@@ -20,12 +20,16 @@ export const NBA_1984 = {
   tiredEnergy: 0.6, restedEnergy: 0.85,
   // 슛 성공률·슈팅 파울·어시스트: 1984-85 리그 야투 49%, 팀당 자유투 29개, 어시스트 26.3개
   shot: Object.fromEntries(Object.entries(TUNING.shot).map(([k, v]) => [k, { ...v, make: v.make + (k === 'three' ? -0.05 : 0.024), foul: v.foul * 1.25, assist: v.assist * 1.07 }])) as typeof TUNING.shot,
+  nonShootingFoul: TUNING.nonShootingFoul, // 슛과 무관한 파울 (엔진 기본값과 같다). 시대의 자유투 비율에 맞춰 eraTuning이 옮긴다
   makeSkill: 0.105, // 고교보다 전력이 고른 리그: 능력치 차이가 점수 차로 덜 번진다 (실제 승수 분포 63~22승)
   // 3점은 슈터의 실력이 크게 갈린다 (실제 3점을 많이 쏜 선수들의 실력 차는 표준편차 2.5%p, 커리 +6.5%p). makeSkill만으로는 3점 능력치 10이 1%p라
   // 스타들의 3점 성공률이 모두 36~38%로 뭉친다. 3점 능력치(build-data.ts TP)는 실력 1%p당 4라, (0.105 + 이 값) × 0.85 × 0.04 ≈ 0.01이 되게 둔다
   threeShooter: 0.19,
   midVolumeCap: 0.7,
   insidePivot: 0.74,
+  // 키: 실제 3피트 안 야투 성공률은 키를 따라 오른다 (Basketball-Reference 거리별 슛, 1997-98~2024-25 PG 0.56~0.62, C 0.63~0.70. 3~10피트도 C가 4~5%p 높다).
+  // 엔진은 맡은 선수의 골밑 수비가 키를 지워, 이것이 없으면 센터의 골밑슛이 가드보다 덜 들어갔다 (2000-01 실제 로스터 재현 C 0.51, PG 0.53)
+  sizeMake: { rim: 0.27, post: 0.13 }, sizePivot: 0.7,
   endurancePivot: 0.8,
   passPivot: 0.65,
   // 교체: 48분에 110점씩 나는 리그라 17점 차는 아직 승부가 난 것이 아니다. 주전을 일찍 빼지 않는다 (래리 버드 39.5분)
@@ -109,6 +113,24 @@ export const BOX: [number, number, number, number][] = [
   [2019, 0.1367, 0.550, 0.596], [2020, 0.1315, 0.573, 0.603], [2021, 0.1304, 0.583, 0.607], [2022, 0.1338, 0.542, 0.603], [2023, 0.1289, 0.579, 0.632],
   [2024, 0.1346, 0.605, 0.637], [2025, 0.1350, 0.606, 0.636]
 ];
+// 자유투·공격 리바운드·블록: 시즌, 야투 시도당 자유투 시도, 리바운드 가운데 공격 리바운드의 몫, 2점 시도당 블록. data-src seasons.csv 선수 기록의 합으로 셈했다.
+// 자유투는 0.33에서 0.25 안팎으로, 공격 리바운드의 몫은 0.33에서 0.22~0.25로 줄었고(속공을 막으려 돌아간다), 블록은 2점이 골밑에 몰리며 0.061에서 0.09 남짓으로 늘었다
+export const RATES: [number, number, number, number][] = [
+  [1984, 0.330, 0.329, 0.0614], [1985, 0.342, 0.324, 0.0612], [1986, 0.344, 0.334, 0.0652], [1987, 0.332, 0.328, 0.0643], [1988, 0.326, 0.331, 0.0644],
+  [1989, 0.328, 0.321, 0.0619], [1990, 0.321, 0.323, 0.0653], [1991, 0.306, 0.329, 0.0692], [1992, 0.322, 0.319, 0.0675], [1993, 0.315, 0.322, 0.0697],
+  [1994, 0.332, 0.314, 0.0782], [1995, 0.329, 0.305, 0.0788], [1996, 0.319, 0.308, 0.0782], [1997, 0.330, 0.314, 0.0757], [1998, 0.330, 0.302, 0.0763],
+  [1999, 0.307, 0.289, 0.0756], [2000, 0.309, 0.282, 0.0786], [2001, 0.293, 0.288, 0.0786], [2002, 0.303, 0.284, 0.0760], [2003, 0.303, 0.286, 0.0779],
+  [2004, 0.325, 0.287, 0.0754], [2005, 0.333, 0.272, 0.0744], [2006, 0.328, 0.271, 0.0736], [2007, 0.306, 0.266, 0.0747], [2008, 0.306, 0.267, 0.0764],
+  [2009, 0.300, 0.262, 0.0763], [2010, 0.300, 0.263, 0.0771], [2011, 0.275, 0.269, 0.0807], [2012, 0.270, 0.265, 0.0825], [2013, 0.285, 0.255, 0.0767],
+  [2014, 0.273, 0.251, 0.0785], [2015, 0.276, 0.238, 0.0819], [2016, 0.271, 0.232, 0.0810], [2017, 0.253, 0.223, 0.0845], [2018, 0.259, 0.229, 0.0868],
+  [2019, 0.261, 0.224, 0.0892], [2020, 0.247, 0.221, 0.0900], [2021, 0.249, 0.231, 0.0889], [2022, 0.267, 0.239, 0.0859], [2023, 0.245, 0.241, 0.0948],
+  [2024, 0.243, 0.251, 0.0941], [2025, 0.265, 0.258, 0.0921], [2026, 0.274, 0.271, 0.0964],
+];
+export const ratesOf = (season: number) => {
+  const row = RATES.find((r) => r[0] === season) ?? (season < RATES[0][0] ? RATES[0] : RATES.at(-1)!);
+  return { ftr: row[1], orb: row[2], blk: row[3] };
+};
+const odds = (p: number) => p / (1 - p);
 // 주전을 얼마나 오래 쓰는가: 시즌, 경기의 70% 넘게 뛴 선수 가운데 출전 시간 상위 30명의 평균(분). data-src seasons.csv로 셈했다.
 // 2009-10까지 37~40분이던 것이 2014-15부터 35분 안팎으로 줄었다 (36분 넘게 뛴 선수도 시즌당 30~45명에서 3~12명으로)
 export const MINUTES: [number, number][] = [
@@ -135,20 +157,27 @@ export const eraOf = (season: number) => {
 // 같은 3점 비중이라도 선수들의 3점 능력이 시대마다 달라(1980년대 선수는 3점을 덜 연습했다, build-data.ts TP_ERA) 실제 기록이 어긋난다.
 // 그래서 세계마다 지난 시즌의 실제 기록(이 세계)과 그 시즌의 실제 역사를 견줘 다음 시즌의 보정을 고친다 (adjust, league.ts에서 시즌마다)
 export const ERA_FIT = { paceExp: 1.15, threeExp: 1.05, threeMake: 0.8, twoMake: 1 };
-// 공격 시간 배율, 3점 비중 배율, 3점 성공률 더하기, 2점 성공률 더하기, 실책·가로채기 몫·어시스트 배율, 주전이 버티는 정도(작을수록 일찍 쉰다)
-export interface EraAdjust { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number; minutes?: number }
+// 공격 시간 배율, 3점 비중 배율, 3점 성공률 더하기, 2점 성공률 더하기, 실책·가로채기 몫·어시스트 배율, 주전이 버티는 정도(작을수록 일찍 쉰다),
+// 파울(자유투)·공격 리바운드(오즈)·블록 배율
+export interface EraAdjust { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number; minutes?: number; ft?: number; orb?: number; blk?: number }
 export function eraTuning(season: number, adjust: EraAdjust = { pace: 1, three: 1, make: 0 }) {
   const base = eraOf(1984), e = eraOf(season);
   const box0 = boxOf(1984), box = boxOf(season);
-  const tov = adjust.tov ?? 1, stl = adjust.stl ?? 1, ast = adjust.ast ?? 1, minutes = adjust.minutes ?? 1;
-  if (e.season === base.season && adjust.pace === 1 && adjust.three === 1 && !adjust.make && !adjust.two && tov === 1 && stl === 1 && ast === 1 && minutes === 1) return {};
+  const tov = adjust.tov ?? 1, stl = adjust.stl ?? 1, ast = adjust.ast ?? 1, minutes = adjust.minutes ?? 1, ft = adjust.ft ?? 1, orb = adjust.orb ?? 1, blk = adjust.blk ?? 1;
+  if (e.season === base.season && adjust.pace === 1 && adjust.three === 1 && !adjust.make && !adjust.two && tov === 1 && stl === 1 && ast === 1 && minutes === 1 && ft === 1 && orb === 1 && blk === 1) return {};
   const shot = NBA_1984.shot;
+  const r0 = ratesOf(1984), r = ratesOf(season);
   const astRate = (box.ast / box0.ast) * ast;
-  const two = (k: 'rim' | 'post' | 'mid') => ({ ...shot[k], make: shot[k].make + ERA_FIT.twoMake * (e.twoPct - base.twoPct) + (adjust.two ?? 0), assist: shot[k].assist * astRate });
+  // 파울은 자유투 비율의 비만큼, 블록은 2점 시도당 블록의 비만큼, 공격 리바운드는 몫의 오즈의 비만큼 (엔진에서 공격 리바운드의 몫 = 공격 무게 / (공격 무게 + 수비 무게))
+  const ftRate = (r.ftr / r0.ftr) * ft, blkRate = (r.blk / r0.blk) * blk;
+  const adj = (k: keyof typeof shot) => ({ foul: shot[k].foul * ftRate, block: shot[k].block * blkRate });
+  const two = (k: 'rim' | 'post' | 'mid') => ({ ...shot[k], ...adj(k), make: shot[k].make + ERA_FIT.twoMake * (e.twoPct - base.twoPct) + (adjust.two ?? 0), assist: shot[k].assist * astRate });
   return {
     possessionMean: NBA_1984.possessionMean * (base.pace / e.pace) ** ERA_FIT.paceExp * adjust.pace,
     eraThree: (e.threeRate / base.threeRate) ** ERA_FIT.threeExp * adjust.three,
-    shot: { ...shot, rim: two('rim'), post: two('post'), mid: two('mid'), three: { ...shot.three, make: shot.three.make + ERA_FIT.threeMake * (e.threePct - base.threePct) + adjust.make, assist: shot.three.assist * astRate } },
+    shot: { ...shot, rim: two('rim'), post: two('post'), mid: two('mid'), three: { ...shot.three, ...adj('three'), make: shot.three.make + ERA_FIT.threeMake * (e.threePct - base.threePct) + adjust.make, assist: shot.three.assist * astRate } },
+    nonShootingFoul: NBA_1984.nonShootingFoul * ftRate,
+    offReboundWeight: NBA_1984.offReboundWeight * (odds(r.orb) / odds(r0.orb)) * orb,
     turnoverBase: NBA_1984.turnoverBase * (box.tov / box0.tov) * tov,
     stealShare: Math.min(0.95, NBA_1984.stealShare * (box.stl / box0.stl) * stl),
     // 지친 선수를 빼는 기준과 다시 넣는 기준: 1에서 떨어진 몫을 minutes배로 (작으면 덜 지쳐도 뺀다)
@@ -161,8 +190,8 @@ export const ERA_LEARN = 0.8;
 // 실책(포제션당)·가로채기(실책 가운데 몫)·어시스트(야투 성공 가운데 몫)도 같은 식으로 그 시즌의 리그(BOX)에 맞춘다. 주전의 출전 시간은 MINUTES에
 // 주전의 출전 시간(minutes)은 버티는 정도의 몇 제곱으로 움직이므로 MINUTES_LEARN만큼 더 크게 고친다
 export const MINUTES_LEARN = 2;
-export function learnEra(adjust: EraAdjust, season: number, measured: { pace: number; threeRate: number; threePct: number; twoPct: number; tovRate?: number; stlShare?: number; astShare?: number; top30?: number }): EraAdjust {
-  const e = eraOf(season), b = boxOf(season);
+export function learnEra(adjust: EraAdjust, season: number, measured: { pace: number; threeRate: number; threePct: number; twoPct: number; tovRate?: number; stlShare?: number; astShare?: number; top30?: number; ftRate?: number; orbShare?: number; blkRate?: number }): EraAdjust {
+  const e = eraOf(season), b = boxOf(season), rt = ratesOf(season);
   const ratio = (cur: number | undefined, real: number, got: number | undefined) => (cur ?? 1) * (got ? (real / got) ** ERA_LEARN : 1);
   return {
     pace: adjust.pace * (measured.pace / e.pace) ** ERA_LEARN,
@@ -173,6 +202,9 @@ export function learnEra(adjust: EraAdjust, season: number, measured: { pace: nu
     stl: ratio(adjust.stl, b.stl, measured.stlShare),
     ast: ratio(adjust.ast, b.ast, measured.astShare),
     minutes: clamp((adjust.minutes ?? 1) * (measured.top30 ? (minutesOf(season) / measured.top30) ** (ERA_LEARN * MINUTES_LEARN) : 1), 0.5, 1.5),
+    ft: ratio(adjust.ft, rt.ftr, measured.ftRate),
+    orb: (adjust.orb ?? 1) * (measured.orbShare ? (odds(rt.orb) / odds(measured.orbShare)) ** ERA_LEARN : 1),
+    blk: ratio(adjust.blk, rt.blk, measured.blkRate),
   };
 }
 

@@ -30,7 +30,7 @@ interface Fit { fga: number; tpa: number; fta: number } // 36분당 평균 절�
 function calibrate(season: number): SeasonResult {
   const t0 = Date.now();
   const r = setupSeason(season);
-  learnSeason(r, ['three']);
+  learnSeason(r, ['three', 'ft']); // 파울 얻어 내기는 선수의 성향으로 맞추므로 시대의 파울 보정(learnEra의 ft)도 1에 묶는다
   const players = [...r.lineups.values()].flat();
   const per36 = (l: Line) => ({ min: l.sec / 60, fga: (36 * l.fga) / Math.max(1, l.sec / 60), tpa: (36 * l.tpa) / Math.max(1, l.sec / 60), fta: (36 * l.fta) / Math.max(1, l.sec / 60) });
   const real36 = (s: SeasonLine) => {

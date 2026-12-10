@@ -250,5 +250,5 @@ export interface NbaCareer {
   titles: Record<string, number>; // 구단별 우승 횟수 (이 세계)
   lastSeason: number; // 마지막 시즌 (2026 = 2026-27). 이 시즌의 파이널이 끝나면 게임이 끝난다
   finished?: boolean;
-  era: { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
+  era: { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number; minutes?: number; ft?: number; orb?: number; blk?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
 }

@@ -23,6 +23,8 @@ export interface FranchiseSpec {
 }
 
 export type TrainingIntensity = 'light' | 'normal' | 'hard';
+// 구단의 운영 상태 (trade.ts teamMode): 우승을 노리는가, 중간인가, 재건하는가. 트레이드에서 올해와 앞날의 가치를 다르게 본다
+export type TeamMode = 'contend' | 'middle' | 'rebuild';
 
 export interface NbaTeam {
   id: string;
@@ -34,6 +36,7 @@ export interface NbaTeam {
   training: TrainingIntensity; // 훈련 강도: 강할수록 선수가 빨리 크고(aging.ts) 더 자주 다친다
   staff: number; // 코치진의 선수 육성 배율 (1이 보통). AI 구단은 구단 수준에서 정한다 (league.ts)
   stash: NbaPlayer[]; // 지명했지만 아직 오지 않은 선수 (해외에서 뛰는 선수 등. arrives 시즌에 합류한다)
+  mode?: TeamMode; // 운영 상태 (시즌이 시작할 때와 트레이드 창마다 감독이 정한다)
 }
 
 // ---------- 선수 ----------
@@ -61,6 +64,7 @@ export interface NbaPlayer extends Omit<Player, 'year' | 'joined'> {
   arrives?: number; // 이 시즌에 리그에 들어온다 (지명되고도 해외에 남은 선수)
   scouted?: number; // 지명한 구단이 드래프트 때 본 전성기 예상 (화면에서 '드래프트 때 평가'로 보여 준다)
   devShift?: number; // 육성(출전 시간·훈련·코치)으로 옮겨진 전성기 (aging.ts AGING.potential, ±3 안)
+  movedFrom?: string[]; // 이번 시즌 트레이드되기 전에 뛴 구단 (시즌이 끝나면 커리어 기록 한 줄의 teams로 넘긴다)
 }
 
 // 연봉은 그 시즌 샐러리캡에 대한 비율이다 (rules.ts capOf를 곱하면 백만 달러). years: 남은 시즌 수 (이번 시즌 포함)
@@ -70,7 +74,8 @@ export interface StatTotals {
   gp: number; gs: number; sec: number; pts: number; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number;
   orb: number; drb: number; ast: number; stl: number; blk: number; tov: number; pf: number;
 }
-export interface CareerLine extends StatTotals { season: number; teamId: string; age: number; ovr: number; playoffs?: StatTotals }
+// teamId: 시즌이 끝날 때의 구단. 시즌 중에 트레이드되었으면 teams에 거친 구단을 차례로 적는다 (기록은 시즌 합계 한 줄)
+export interface CareerLine extends StatTotals { season: number; teamId: string; teams?: string[]; age: number; ovr: number; playoffs?: StatTotals }
 
 // ---------- 드래프트 ----------
 
@@ -148,6 +153,21 @@ export interface StandingLine {
   playoff: boolean;
 }
 
+// ---------- 트레이드 ----------
+
+// 트레이드 창: 오프시즌(FA 뒤), 시즌 중(정규 시즌의 35%), 트레이드 마감(60%)
+export type TradeWindow = 'offseason' | 'midseason' | 'deadline';
+
+// 이루어진 트레이드 한 건 (받은 소식·기록실용). 지명권은 `${year}-${round}-${originalTeamId}`
+export interface TradeRecord {
+  season: number;
+  window: TradeWindow;
+  teams: [string, string];
+  players: [string[], string[]]; // players[i]: 구단 i가 보낸 선수 id
+  picks: [string[], string[]]; // picks[i]: 구단 i가 보낸 지명권
+  names: Record<string, string>; // 선수 id -> 그때의 이름
+}
+
 // ---------- 시즌 ----------
 
 export type SeasonPhase = 'preseason' | 'regular' | 'playoffs' | 'draft' | 'offseason';
@@ -179,7 +199,7 @@ export interface SeasonSummary {
   finals: [number, number]; // 우승 팀의 승, 준우승 팀의 승
   awards: SeasonAwards;
   names: Record<string, string>; // 위 기록에 나오는 선수 id -> 이름
-  draft?: { pick: number; teamId: string; id: string; name: string; realPick?: number }[]; // 그해 드래프트 1라운드
+  draft?: { pick: number; teamId: string; from?: string; id: string; name: string; realPick?: number }[]; // 그해 드래프트 1라운드 (from: 트레이드로 받은 지명권이면 원래 구단)
 }
 
 export interface RetiredPlayer {
@@ -207,7 +227,8 @@ export interface NbaCareer {
   standings: Record<string, Record82>;
   playoffs?: { series: Series[]; round: number; champion?: string; seeds: Record<string, number>; playIn?: Fixture[] };
   draft?: DraftState;
-  pickOwners?: Record<string, string>; // `${year}-${round}-${originalTeamId}` -> 지금 가진 구단 (트레이드 단계부터)
+  pickOwners?: Record<string, string>; // `${year}-${round}-${originalTeamId}` -> 지금 가진 구단. 트레이드로 넘어간 지명권만 적고, 그해 드래프트가 끝나면 지운다
+  trades?: TradeRecord[]; // 이루어진 트레이드 (trade.ts)
   board?: { year: number; offsets: Record<string, number> }; // 다음 드래프트 풀의 평판 (draft.ts draftBoard). 시즌이 시작할 때 정한다
   history: SeasonSummary[];
   retired: RetiredPlayer[];

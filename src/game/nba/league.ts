@@ -1,5 +1,5 @@
-// 리그 한 바퀴 (docs/NBA_PLAN.md 4·7·10절, 15절 2단계): 정규 시즌 → 플레이오프 → 시즌 결산 → 성장·은퇴 → 계약 → 확장 → 드래프트 → FA → 다음 시즌.
-// 화면 없이도 돌도록 하루 단위(playDay)로 진행한다. 구단 운영의 판단(드래프트, 출전 순서, 재계약, FA, 훈련 강도)은 Manager가 내린다:
+// 리그 한 바퀴 (docs/NBA_PLAN.md 4·7·10절, 15절 2·4단계): 정규 시즌(시즌 중·마감 트레이드) → 플레이오프 → 시즌 결산 → 성장·은퇴 → 계약 → 확장 → 드래프트 → FA → 트레이드 → 다음 시즌.
+// 화면 없이도 돌도록 하루 단위(playDay)로 진행한다. 구단 운영의 판단(드래프트, 출전 순서, 재계약, FA, 트레이드, 훈련 강도)은 Manager가 내린다:
 // AI 구단은 aiManager, 사용자의 구단은 화면(3단계)이나 무인 검사용 감독(scripts/balance/nba-rebuild.ts)이 맡는다.
 import { simulateGame } from '../match/engine.ts';
 import { makeRng, type Rng } from '../rng.ts';
@@ -7,7 +7,7 @@ import { composites } from '../match/engine.ts';
 import { develop, retireChance } from './aging.ts';
 import { HONOR, seasonAwards } from './awards.ts';
 import { askOf, appeal, marketValue, PAY, payroll, rookieContract, yearsFor } from './contracts.ts';
-import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, userSelect } from './draft.ts';
+import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
 import { alignmentOf, FRANCHISE, franchiseName, franchisesIn } from './data/franchises.ts';
 import { ROSTERS_1984 } from './data/rosters-1984.ts';
@@ -15,9 +15,10 @@ import { closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_KEYS } 
 import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOver, seriesWinner, shuffleTie, winPct, type Club } from './playoffs.ts';
 import { applyNbaRules, learnEra, seasonRules, type LeagueAverages, type SeasonRules } from './rules.ts';
 import { makeSchedule } from './schedule.ts';
+import { aiTradeView, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type Market, type TradeView } from './trade.ts';
 import type { BoxTeam, Composites, Defense, EngineTeam, Focus } from '../types.ts';
 import type {
-  Conference, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TrainingIntensity,
+  Conference, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
 } from './types.ts';
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -34,6 +35,12 @@ export interface Manager {
   value(c: NbaCareer, team: NbaTeam, p: NbaPlayer): number; // 로스터에 둘 가치 (낮은 선수부터 내보낸다)
   training(c: NbaCareer, team: NbaTeam, rng: Rng): TrainingIntensity;
   staff(c: NbaCareer, team: NbaTeam): number;
+  // 트레이드 (trade.ts)
+  mode(c: NbaCareer, team: NbaTeam): TeamMode; // 운영 상태: 우승권·중간·재건
+  tradeView(c: NbaCareer, team: NbaTeam, market: Market): TradeView; // 자산을 보는 눈 (AI는 운영 상태로 시장의 값을 읽는다)
+  shop(c: NbaCareer, team: NbaTeam, window: TradeWindow, rng: Rng): number; // 이번 창에 트레이드를 찾아볼 상대 구단 수 (0이면 나서지 않는다)
+  accept?(c: NbaCareer, team: NbaTeam, deal: Deal, j: Judgement): boolean; // 들어온 제안을 받을지 (없으면 받는 가치 ≥ 주는 가치 × 1.05)
+  taxLimit?(c: NbaCareer, team: NbaTeam): number | null; // 트레이드로 연봉을 더 받을 때 넘기지 않는 연봉 총액 (없으면 제한 없음)
 }
 export interface LeagueContext { managers?: Record<string, Manager>; log?: (line: string) => void }
 const managerOf = (ctx: LeagueContext, id: string) => ctx.managers?.[id] ?? aiManager;
@@ -50,6 +57,8 @@ export const AI = {
   mle: 0.085, // 캡을 넘긴 구단이 한 오프시즌에 한 번 줄 수 있는 연봉 (중간 규모 예외)
   // 약팀(지난 시즌 승률 이만큼 아래, 창단 구단 포함)은 캡 여유 안에서 부른 값보다 더 준다: 성적·구단 수준에서 밀리는 만큼 돈으로 데려온다
   overpay: { below: 0.4, rate: 1.2 },
+  // 운영 상태에 따른 재계약: 우승권은 상위 다섯 명을 트레이드 연봉 한도(TRADE.tax.contend)까지 붙잡고, 재건하는 구단은 서른 넘은 선수를 (팀의 상위 셋이 아니면) 보낸다
+  contendKeepTop: 5, rebuildLetGo: 30,
 };
 
 export const aiManager: Manager = {
@@ -57,8 +66,11 @@ export const aiManager: Manager = {
   rotation: (_c, _team, p) => ovrOf(p),
   keep(c, team, p, ask) {
     const rank = depthRank(team, p, marketValue);
-    const wanted = rank < AI.keepDepth || (p.age <= AI.keepYoung.age && ovrOf(p) >= AI.keepYoung.ovr);
-    return wanted && payroll(team) - p.contract.salary + ask <= PAY.taxLine;
+    const mode = team.mode ?? 'middle';
+    let wanted = rank < AI.keepDepth || (p.age <= AI.keepYoung.age && ovrOf(p) >= AI.keepYoung.ovr);
+    if (mode === 'rebuild' && p.age >= AI.rebuildLetGo && rank >= 3) wanted = false;
+    const limit = mode === 'contend' && rank < AI.contendKeepTop ? TRADE.tax.contend : PAY.taxLine;
+    return wanted && payroll(team) - p.contract.salary + ask <= limit;
   },
   offer(c, team, p, ask) {
     const rules = seasonRules(c.season);
@@ -84,8 +96,13 @@ export const aiManager: Manager = {
     return 'normal';
   },
   staff: (_c, team) => AI.staff.base + AI.staff.perPrestige * team.prestige,
+  mode: (c, team) => teamMode(c, team),
+  tradeView: (c, team, market) => aiTradeView(market, team.mode ?? teamMode(c, team)),
+  shop: (c, team, window, rng) => (rng.chance(TRADE.shop[window][team.mode ?? 'middle'] * TRADE.activity(c.season)) ? TRADE.partners(c.season) : 0),
+  taxLimit: (_c, team) => TRADE.tax[team.mode ?? 'middle'],
 };
 const usedMle = new Set<string>(); // 이번 오프시즌에 중간 규모 예외를 쓴 구단 (오프시즌마다 비운다)
+const signedNow = new Set<string>(); // 이번 오프시즌에 FA로 데려온 선수 (그 오프시즌에는 트레이드할 수 없다)
 
 // ---------- 처음 ----------
 
@@ -148,6 +165,7 @@ function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
     team.staff = m.staff(c, team);
     for (const p of team.players) { p.condition = 100; p.stats = emptyStats(); }
     team.tactics = pickTactics(team, seasonRules(c.season));
+    team.mode = m.mode(c, team);
   }
 }
 
@@ -303,6 +321,11 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
     if (!c.schedule.some((f) => !f.score)) startPlayoffs(c, rng);
     overnight(c, played);
     if (c.dayIndex % 20 === 0) for (const team of Object.values(c.teams)) team.tactics = pickTactics(team, seasonRules(c.season));
+    // 트레이드 창: 정규 시즌의 35%(시즌 중)와 60%(마감)가 지난 날 밤
+    if (c.phase === 'regular') {
+      const last = c.schedule.reduce((m, f) => Math.max(m, f.day), 0);
+      for (const w of ['midseason', 'deadline'] as const) if (c.dayIndex === Math.round(last * TRADE.windowAt[w])) runTrades(c, ctx, rng, w);
+    }
     fillInjured(c, ctx);
     return today.length;
   }
@@ -340,6 +363,30 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
     return games || 1;
   }
   return 0;
+}
+
+// ---------- 트레이드 ----------
+
+// 트레이드 창 하나를 돌리고, 시즌 중이면 거래한 구단의 로스터를 채우고 전술을 다시 짠다
+function runTrades(c: NbaCareer, ctx: LeagueContext, rng: Rng, window: TradeWindow, blocked?: Set<string>): TradeRecord[] {
+  const made = tradeWindow(c, rng, (id) => managerOf(ctx, id), window, { blocked, waive: (team, p) => waive(c, team, p), log: ctx.log });
+  if (c.phase === 'regular') {
+    const rules = seasonRules(c.season);
+    for (const id of new Set(made.flatMap((r) => r.teams))) {
+      const team = c.teams[id];
+      while (team.players.length < rules.rosterMin) if (!signBest(c, team, ctx, PAY.min)) team.players.push(filler(c, rng, team.id));
+      team.tactics = pickTactics(team, rules);
+    }
+  }
+  return made;
+}
+
+// 로스터에서 내보낸다 (FA 시장으로). 시즌 중이면 그때까지의 기록을 커리어 한 줄로 넘긴다
+function waive(c: NbaCareer, team: NbaTeam, p: NbaPlayer) {
+  team.players.splice(team.players.indexOf(p), 1);
+  if (c.phase === 'regular' && p.stats.gp) closeSeason(p, c.season, team.id);
+  p.contract = { salary: askOf(p), years: 0 };
+  c.freeAgents.push(p);
 }
 
 // 부상자가 많아 뛸 선수가 모자라면 자유계약 선수를 최저 연봉으로 데려온다
@@ -489,7 +536,7 @@ const inBracket = (c: NbaCareer, id: string) => c.playoffs!.series.some((s) => s
 // ---------- 오프시즌 ----------
 
 function retire(c: NbaCareer, p: NbaPlayer) {
-  const teams = [...new Set(p.career.map((x) => x.teamId))];
+  const teams = [...new Set(p.career.flatMap((x) => x.teams ?? [x.teamId]))];
   const tot = p.career.reduce((s, x) => ({ gp: s.gp + x.gp, pts: s.pts + x.pts, reb: s.reb + x.orb + x.drb, ast: s.ast + x.ast }), { gp: 0, pts: 0, reb: 0, ast: 0 });
   const r: RetiredPlayer = {
     id: p.id, name: p.name, en: p.en, realId: p.realId,
@@ -504,8 +551,10 @@ function retire(c: NbaCareer, p: NbaPlayer) {
 
 function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSummary) {
   usedMle.clear();
+  signedNow.clear();
   const next = c.season + 1;
   const rulesNext = seasonRules(next);
+  for (const team of Object.values(c.teams)) team.mode = managerOf(ctx, team.id).mode(c, team); // 재계약은 운영 상태에 따라
   // 1) 은퇴
   for (const team of Object.values(c.teams)) {
     team.players = team.players.filter((p) => {
@@ -550,7 +599,9 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
   // 6) FA 시장
   c.season = next; // 아래부터는 다음 시즌 기준 (로스터 한도·계약 연봉)
   freeAgency(c, ctx, rng);
-  // 7) 로스터 한도: 넘치면 가치가 낮은 선수부터 내보내고, 모자라면 채운다
+  // 7) 트레이드 (FA로 데려온 선수는 이번 오프시즌에 보낼 수 없다)
+  runTrades(c, ctx, rng, 'offseason', signedNow);
+  // 8) 로스터 한도: 넘치면 가치가 낮은 선수부터 내보내고, 모자라면 채운다
   for (const team of Object.values(c.teams)) {
     const m = managerOf(ctx, team.id);
     while (team.players.length > rulesNext.rosterMax) {
@@ -560,8 +611,11 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
       c.freeAgents.push(cut);
     }
     while (team.players.length < rulesNext.rosterMin) if (!signBest(c, team, ctx, PAY.min)) team.players.push(filler(c, rng, team.id));
+    // 최저 연봉 총액: 모자라면 그만큼을 선수들 연봉에 비례해 더한다 (창단 구단은 확장 드래프트로 로스터가 차서 FA로 채우지 못해 캡의 0.25배 안팎으로 시작한다)
+    const sum = payroll(team);
+    if (sum < PAY.floor) for (const p of team.players) p.contract.salary += (PAY.floor - sum) * (sum > 0 ? p.contract.salary / sum : 1 / team.players.length);
   }
-  // 8) 구단 수준
+  // 9) 구단 수준
   for (const team of Object.values(c.teams)) updatePrestige(c, team, summary);
   startSeason(c, rng, ctx);
 }
@@ -616,6 +670,8 @@ function runDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, year: number, stan
   const cls = DRAFT_CLASSES[year];
   if (!cls) return;
   const order = draftOrder(rng, year, standings, gameRounds(year), c.pickOwners ?? {});
+  // 쓴 지명권(그해와 그 전)은 주인 표에서 지운다
+  for (const k of Object.keys(c.pickOwners ?? {})) if (parsePick(k).year <= year) delete c.pickOwners![k];
   const user = c.userTeamId && ctx.managers?.[c.userTeamId] ? c.userTeamId : null;
   const scoutDays = user ? managerOf(ctx, user).scout?.(c, c.teams[user], cls.prospects) ?? {} : {};
   const board = c.board?.year === year ? c.board.offsets : draftBoard(rng, cls);
@@ -641,7 +697,7 @@ function runDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, year: number, stan
   }
   summary.draft = state.picks.filter((x) => x.slot.round === 1).map((x) => {
     const spec = cls.prospects.find((s) => s.id === x.prospectId)!;
-    return { pick: x.slot.overall, teamId: x.slot.teamId, id: spec.id, name: spec.name.kr || spec.name.en, realPick: spec.real?.pick };
+    return { pick: x.slot.overall, teamId: x.slot.teamId, ...(x.slot.originalTeamId !== x.slot.teamId ? { from: x.slot.originalTeamId } : {}), id: spec.id, name: spec.name.kr || spec.name.en, realPick: spec.real?.pick };
   });
 }
 
@@ -665,6 +721,7 @@ function freeAgency(c: NbaCareer, ctx: LeagueContext, rng: Rng) {
     if (!best) continue;
     if (best.amount > PAY.min * 1.5 && 1 - payroll(best.team) < best.amount) usedMle.add(best.team.id);
     sign(c, best.team, p, { salary: best.amount, years: yearsFor(p, rng) });
+    signedNow.add(p.id);
   }
 }
 

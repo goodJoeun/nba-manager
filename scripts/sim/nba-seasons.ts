@@ -1,11 +1,12 @@
 // 사용법: node scripts/sim/nba-seasons.ts [마지막 시즌, 기본 2026] [시드, 기본 1] [--quiet]
 // 1984-85 시즌부터 무인으로 돌려 시즌마다 한 줄씩 보여 준다 (docs/NBA_PLAN.md 15절 2·5단계).
 //   우승(파이널 결과), 최다승·최소승, MVP·신인왕, 리그 종합(상위 8명 평균의 구단 평균 / 리그 상위 184명 평균),
-//   시대 양상(포제션·3점 시도 비율·3점 성공률: 이 세계 / 실제), 한 시즌에 걸린 시간
-// 끝에는 우승 횟수, 실존 선수의 전성기 도달, 연령별 평균 종합, 명예로운 은퇴 선수를 요약한다.
+//   시대 양상(포제션·3점 시도 비율·3점 성공률: 이 세계 / 실제), 트레이드 수(그 시즌 개막 전 오프시즌 + 시즌 중 + 마감), 한 시즌에 걸린 시간
+// 끝에는 우승 횟수, 실존 선수의 전성기 도달, 연령별 평균 종합, 명예로운 은퇴 선수, 트레이드(시대별 수, 시즌 중에 팀을 옮긴 선수 수와 실제)를 요약한다.
 import { createNbaCareer, leagueLevel, leagueShape, simulateSeason, teamName, teamStrength } from '../../src/game/nba/league.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
 import { eraOf } from '../../src/game/nba/rules.ts';
+import { REAL_MOVERS } from '../nba/real-movers.ts';
 import { FRANCHISE, franchiseNick } from '../../src/game/nba/data/franchises.ts';
 import type { NbaCareer, NbaPlayer } from '../../src/game/nba/types.ts';
 
@@ -24,7 +25,7 @@ const everyone = (w: NbaCareer) => [...Object.values(w.teams).flatMap((t) => t.p
 // 시즌 기록에서 시대 양상 (league.ts leagueShape: B-R pace 식, 3점 시도 비율, 3점 성공률)
 const eraLine = (w: NbaCareer, season: number) => leagueShape([...everyone(w), ...w.freeAgents].flatMap((p) => p.career.filter((x) => x.season === season)));
 
-const rows: { season: number; avg8: number; avgAll: number; pace: number; pace0: number; tr: number; tr0: number }[] = [];
+const rows: { season: number; avg8: number; avgAll: number; pace: number; pace0: number; tr: number; tr0: number; trades: number; inSeason: number; movers: number }[] = [];
 const t0 = Date.now();
 let worst = Infinity, best = 0;
 const delta = new Map<number, number[]>(); // 나이별 한 해 동안의 종합 변화 (시즌 전 로스터의 선수가 다음 시즌 전에)
@@ -44,12 +45,15 @@ while (!c.finished) {
   const st = [...h.standings].sort((a, b) => b.wins - a.wins);
   best = Math.max(best, st[0].wins); worst = Math.min(worst, st.at(-1)!.wins);
   const e = eraLine(c, season), real = eraOf(season);
-  rows.push({ season, avg8, avgAll, pace: e.pace, pace0: real.pace, tr: e.threeRate, tr0: real.threeRate });
+  const trades = (c.trades ?? []).filter((r) => r.season === season);
+  const inSeason = trades.filter((r) => r.window !== 'offseason');
+  const movers = inSeason.reduce((s, r) => s + r.players[0].length + r.players[1].length, 0);
+  rows.push({ season, avg8, avgAll, pace: e.pace, pace0: real.pace, tr: e.threeRate, tr0: real.threeRate, trades: trades.length, inSeason: inSeason.length, movers });
   if (!QUIET) {
     console.log(`${season}-${String((season + 1) % 100).padStart(2, '0')} 우승 ${nick(h.champion, season)} ${h.finals.join('-')} ${nick(h.runnerUp, season)}`
       + ` · 최다 ${nick(st[0].teamId, season)} ${st[0].wins}승 · 최소 ${nick(st.at(-1)!.teamId, season)} ${st.at(-1)!.wins}승`
       + ` · MVP ${h.names[h.awards.mvp ?? ''] ?? '-'} · 신인왕 ${h.names[h.awards.roy ?? ''] ?? '-'} · 득점왕 ${h.names[h.awards.leaders.pts.id] ?? '-'} ${h.awards.leaders.pts.value}`
-      + ` · 승수 SD ${fx(sdOf(h.standings.map((x) => x.wins)))} | 종합 ${fx(avg8)}/${fx(avgAll)} · 포제션 ${fx(e.pace)}(${real.pace}) · 3점 비율 ${fx(e.threeRate * 100)}%(${fx(real.threeRate * 100)}) ${fx(e.threePct * 100)}%(${fx(real.threePct * 100)}) · 2점 ${fx(e.twoPct * 100)}%(${fx(real.twoPct * 100)}) · 득점 ${fx(e.pts)} · ${((Date.now() - ts) / 1000).toFixed(1)}초`);
+      + ` · 승수 SD ${fx(sdOf(h.standings.map((x) => x.wins)))} · 트레이드 ${trades.length}(시즌 중 ${inSeason.length}, 옮긴 선수 ${movers}/실제 ${REAL_MOVERS[season] ?? '-'}) | 종합 ${fx(avg8)}/${fx(avgAll)} · 포제션 ${fx(e.pace)}(${real.pace}) · 3점 비율 ${fx(e.threeRate * 100)}%(${fx(real.threeRate * 100)}) ${fx(e.threePct * 100)}%(${fx(real.threePct * 100)}) · 2점 ${fx(e.twoPct * 100)}%(${fx(real.twoPct * 100)}) · 득점 ${fx(e.pts)} · ${((Date.now() - ts) / 1000).toFixed(1)}초`);
   }
 }
 const secs = (Date.now() - t0) / 1000;
@@ -77,5 +81,12 @@ console.log(`연령별 평균 종합 (20경기 이상): ${[...byAge].sort((a, b)
 const peakAge = [...byAge].filter(([a]) => a >= 20 && a <= 37).sort((a, b) => mean(b[1]) - mean(a[1]))[0]?.[0];
 console.log(`  평균 종합이 가장 높은 나이: ${peakAge}세`);
 console.log(`나이별 한 해 종합 변화: ${[...delta].sort((a, b) => a[0] - b[0]).filter(([a]) => a >= 19 && a <= 38).map(([a, v]) => `${a}세 ${v[0] >= 0 && mean(v) >= 0 ? '+' : ''}${fx(mean(v))}`).join(' · ')}`);
+// 트레이드: 시대별 시즌 평균. 실제 비교값은 '한 시즌에 두 구단 이상에서 뛴 선수 수'(트레이드 + 방출 뒤 재계약, scripts/nba/real-movers.ts)
+for (const [from, to] of [[1984, 1993], [1994, 2003], [2004, 2013], [2014, 2026]]) {
+  const rs = rows.filter((r) => r.season >= from && r.season <= to);
+  if (!rs.length) continue;
+  const real = rs.map((r) => REAL_MOVERS[r.season]).filter((x): x is number => x != null);
+  console.log(`트레이드 ${from}~${to}: 시즌당 ${fx(mean(rs.map((r) => r.trades)))}건 (시즌 중 ${fx(mean(rs.map((r) => r.inSeason)))}건), 시즌 중에 옮긴 선수 ${fx(mean(rs.map((r) => r.movers)))}명 · 실제 두 구단 이상에서 뛴 선수 ${fx(mean(real))}명`);
+}
 const honored = [...c.retired].sort((a, b) => b.honors.length - a.honors.length).slice(0, 10);
 console.log(`상을 많이 받은 은퇴 선수: ${honored.map((r) => `${r.name}(${r.honors.length}, 우승 ${r.titles})`).join(', ')}`);

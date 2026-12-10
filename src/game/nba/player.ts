@@ -84,8 +84,10 @@ export function playerFromSpec(spec: ProspectSpec | RosterSpec, o: MakeOptions):
 export function closeSeason(p: NbaPlayer, season: number, teamId: string, playoffs?: StatTotals) {
   if (p.stats.gp || playoffs?.gp) {
     const line: CareerLine = { season, teamId, age: p.age, ovr: ovrOf(p), ...p.stats };
+    if (p.movedFrom?.length) line.teams = [...p.movedFrom, teamId];
     if (playoffs?.gp) line.playoffs = playoffs;
     p.career.push(line);
   }
   p.stats = emptyStats();
+  delete p.movedFrom;
 }

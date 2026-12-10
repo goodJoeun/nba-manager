@@ -40,8 +40,15 @@ function worstFirst(rng: Rng, lines: StandingLine[]) {
     .map((x) => x.s);
 }
 
+// 지명권의 이름: `${year}-${round}-${originalTeamId}` (NbaCareer.pickOwners의 열쇠). 트레이드(trade.ts)가 주인을 바꾼다
+export const pickKey = (year: number, round: number, from: string) => `${year}-${round}-${from}`;
+export function parsePick(key: string) {
+  const [year, round, from] = key.split('-');
+  return { year: Number(year), round: Number(round), from };
+}
+
 // year: 드래프트가 열리는 해. standings: 직전 시즌(year-1 시즌)의 성적.
-// owners: 지명권 트레이드 (`${year}-${round}-${originalTeamId}` -> 지금 가진 구단). 없으면 모두 자기 지명권을 쓴다.
+// owners: 지명권의 지금 주인 (NbaCareer.pickOwners: 트레이드로 넘어간 지명권만 적는다). 없으면 모두 자기 지명권을 쓴다.
 export function draftOrder(rng: Rng, year: number, standings: StandingLine[], rounds: number, owners: Record<string, string> = {}): DraftSlot[] {
   const rule = lotteryRule(year);
   const lottery = worstFirst(rng, standings.filter((s) => !s.playoff));
@@ -61,7 +68,7 @@ export function draftOrder(rng: Rng, year: number, standings: StandingLine[], ro
     (round === 1 ? first : inverse).forEach((s, i) => {
       order.push({
         round, pick: i + 1, overall: order.length + 1,
-        originalTeamId: s.teamId, teamId: owners[`${year}-${round}-${s.teamId}`] ?? s.teamId,
+        originalTeamId: s.teamId, teamId: owners[pickKey(year, round, s.teamId)] ?? s.teamId,
       });
     });
   }

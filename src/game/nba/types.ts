@@ -51,6 +51,7 @@ export interface NbaPlayer extends Omit<Player, 'year' | 'joined'> {
   curve: { peak: number; peakAge: number; declineAge: number };
   base: Ratings; // 들어올 때의 능력치
   grow: number; // 들어온 뒤의 성장 (능력치 단위, 성장 비중을 곱해 더한다)
+  growW?: number[]; // 이 선수의 성장 비중 (player.ts GROW_KEYS 순서). 명세의 grow에서 온다. 없으면 GROW_W
   decay: number; // 나이에 따른 하락 (능력치 단위, 하락 비중을 곱해 뺀다)
   fragile?: number; // 부상 위험 배율 (1이 보통). 부상으로 기대에 못 미친 실존 선수는 높다
   draft?: { year: number; round: number; pick: number; teamId: string }; // 이 세계에서 실제로 뽑힌 자리 (미지명이면 없다)
@@ -63,9 +64,15 @@ export interface NbaPlayer extends Omit<Player, 'year' | 'joined'> {
   honors?: string[]; // 받은 상 ('1986 MVP' …)
   arrives?: number; // 이 시즌에 리그에 들어온다 (지명되고도 해외에 남은 선수)
   scouted?: number; // 지명한 구단이 드래프트 때 본 전성기 예상 (화면에서 '드래프트 때 평가'로 보여 준다)
+  byAge?: AgeTendency; // 나이에 따라 바뀌는 숨은 성향 (명세에서 온다. 나이가 오를 때마다 hidden을 고친다)
+  ball?: [number, number]; // [볼 점유 필요도, 오프볼 가치] (명세에서 온다. ball.ts)
   devShift?: number; // 육성(출전 시간·훈련·코치)으로 옮겨진 전성기 (aging.ts AGING.potential, ±3 안)
   movedFrom?: string[]; // 이번 시즌 트레이드되기 전에 뛴 구단 (시즌이 끝나면 커리어 기록 한 줄의 teams로 넘긴다)
 }
+
+// 나이에 따른 숨은 성향: 성향마다 [나이, 값, 나이, 값 …]. 그 사이는 곧게(로그 눈금) 잇고 양끝 밖은 끝값을 쓴다.
+// 실제 시즌을 재현하며 시즌마다 맞춘 값(scripts/nba/calibrate-tendencies.ts)을 build-data.ts가 몇 점으로 줄인다
+export type AgeTendency = Partial<Record<'shots' | 'threes' | 'fouls', number[]>>;
 
 // 연봉은 그 시즌 샐러리캡에 대한 비율이다 (rules.ts capOf를 곱하면 백만 달러). years: 남은 시즌 수 (이번 시즌 포함)
 export interface Contract { salary: number; years: number; rookie?: boolean }
@@ -98,6 +105,9 @@ export interface ProspectSpec {
   consistency: number;
   shots?: number; // 슛 욕심 (숨은 능력치, 없으면 1). 실제 사용률에서 정한다 (src/game/types.ts Hidden)
   steals?: number; // 가로채기 성향 (숨은 능력치, 없으면 1). 실제 스틸 비율에서 정한다 (src/game/types.ts Hidden)
+  threes?: number; // 3점 성향 (숨은 능력치, 없으면 1). 실제 3점 시도 비율에서 정한다 (scripts/nba/build-data.ts THREES)
+  fouls?: number; // 파울 얻어 내기 (숨은 능력치, 없으면 1). 실제 자유투 시도 비율에서 정한다 (scripts/nba/build-data.ts FOULS)
+  byAge?: AgeTendency; // 나이에 따라 바뀌는 숨은 성향. 있으면 위의 값 대신 쓴다 (player.ts ageTendencies)
   blk?: number; // 블록 능력치 (실제 블록 비율에서 환산한 값 그대로. 수준·개성과 따로 둔다. src/game/types.ts Ratings)
   tweaks: Partial<Ratings>; // 포지션 원형에서 벗어나는 개성 (고교 판 PlayerSpec.tweaks와 같은 뜻)
   real?: { pick: number; teamId: string }; // 실제 지명 (그 해의 드래프트 풀에서는 참고·AI 평가용. 없으면 미지명으로 리그에 들어온 선수)
@@ -106,6 +116,11 @@ export interface ProspectSpec {
   trait?: TraitKey; // 성격 (data-src/overrides.json). 없으면 처음 읽을 때 정한다 (people.ts)
   estimated?: true; // NBA 기록이 없어 지명 순위로 추정한 선수 (지명되고도 NBA에서 뛰지 못한 선수 등)
   retire?: number; // 실제로 은퇴한 시즌의 나이 (은퇴한 선수만). 이 세계의 은퇴를 실제 쪽으로 조금 끌어당긴다 (aging.ts)
+  // 성장 비중 (player.ts GROW_KEYS 순서): 들어올 때의 능력치에서 실제 전성기 시즌들의 능력치 모양 쪽으로 자라게 한다 (build-data.ts).
+  // 없으면(기록이 없는 선수) 모두 같은 비중(player.ts GROW_W)
+  grow?: number[];
+  // [볼 점유 필요도, 오프볼 가치] (0~1). 전성기 기록에서 셈한다 (scripts/nba/calibrate-ball.ts). 엔진은 쓰지 않고 화면이 선수 유형을 보이는 데 쓴다 (ball.ts)
+  ball?: [number, number];
 }
 
 // 1984-85 개막 로스터의 선수 한 명 (data/rosters-1984.ts). level·tweaks는 1984-85 시즌의 실력이고, age는 그 시즌의 나이다
@@ -235,5 +250,5 @@ export interface NbaCareer {
   titles: Record<string, number>; // 구단별 우승 횟수 (이 세계)
   lastSeason: number; // 마지막 시즌 (2026 = 2026-27). 이 시즌의 파이널이 끝나면 게임이 끝난다
   finished?: boolean;
-  era: { pace: number; three: number; make: number; two?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
+  era: { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
 }

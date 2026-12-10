@@ -66,7 +66,7 @@ export interface Player extends BasePlayer {
 // NBA 판은 실제 사용률에서 정한다 (scripts/nba/build-data.ts): 패스를 먼저 보는 스타(매직 존슨)는 1보다 작다
 // steals = 가로채기 성향: 스틸이 나왔을 때 그 공을 누가 가로챘는가의 배율 (1이 보통). 팀의 스틸 수는 바꾸지 않는다. 고교 판에는 없다(1).
 // NBA 판은 실제 스틸 비율에서 정한다: 수비가 좋은 스타라고 스틸을 쓸어 담지 않고, 손질이 좋은 가드(마이클 레이 리처드슨)가 가져간다
-export interface Hidden { consistency: number; shots?: number; steals?: number }
+export interface Hidden { consistency: number; shots?: number; steals?: number; threes?: number; fouls?: number }
 
 export type TraitKey = 'steady' | 'worker' | 'genius' | 'clutch' | 'moody' | 'leader' | 'lazy' | 'ironman';
 export type EventKey = 'benchTalk' | 'nightPractice' | 'quarrel' | 'exam' | 'alumni' | 'slump' | 'rookie' | 'friendly' | 'ache' | 'late';
@@ -168,6 +168,7 @@ export interface GameOptions {
   manual?: [boolean, boolean]; // 직접 지휘하는 쪽 [홈, 원정]
   prep?: [number, number]; // 경기 전 상대 분석으로 얻은 보너스 [홈, 원정]. 이 경기에서만 능력치(키 제외)에 더한다
   neutral?: boolean; // 중립 구장: 홈 이점(TUNING.homeMake)을 주지 않는다
+  tuning?: Record<string, unknown>; // 이 경기에서만 덧입히는 조정 계수 (engine.ts TUNING의 일부. 예: 플레이오프의 교체 기준)
 }
 
 export interface PlayerView {

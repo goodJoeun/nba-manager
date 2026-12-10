@@ -7,7 +7,8 @@
 // 부상·피로 누적·훈련 없이 매 경기 온전한 몸으로 뛴다. 더 자세한 분포는 scripts/nba/sim-detail.ts.
 import { join } from 'node:path';
 import { makeRng } from '../../src/game/rng.ts';
-import { overall, simulateGame } from '../../src/game/match/engine.ts';
+import { simulateGame } from '../../src/game/match/engine.ts';
+import { nbaOverall as overall } from '../../src/game/nba/player.ts';
 import { readCsv } from '../nba/csv.ts';
 import { applyNbaRules, buildTeam, FRANCHISES_1984, NAME_OF, simpleSchedule } from '../nba/sim-1984.ts';
 

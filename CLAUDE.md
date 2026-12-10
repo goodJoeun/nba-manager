@@ -6,7 +6,8 @@
 - 단계를 끝내면 15절의 체크박스를 채우고, 그 단계의 '끝났다고 보는 기준'을 확인 스크립트로 보인다.
 - 3단계 전까지 `src/components/`, `src/state/`, `src/game/career/`, `src/game/data/`는 고교 판 그대로 돌아가야 한다. 고교 판 전용 코드와 그림은 3단계에서 지운다.
 - 엔진(`src/game/match/`)을 고칠 때는 `scripts/check/engine-check.ts`와 `replay-check.ts`가 그대로 통과해야 한다.
-- 원격 `upstream`은 고교 판 저장소다. 거기로 푸시하지 않는다.
+- 이 프로젝트의 저장소는 원격 `origin`(goodJoeun/nba-manager, 비공개)이다. `main`은 `origin/main`을 따라간다.
+- 원격 `upstream`은 고교 판 저장소다. 고교 판에서 고친 것을 가져올 때만 쓰고, 거기로 푸시하지 않는다(푸시 주소를 `NO_PUSH`로 막아 두었다).
 
 ## 명령
 

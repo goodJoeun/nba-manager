@@ -21,6 +21,7 @@ export const RAW_FILES = [
   'End of Season Teams.csv', // 올 NBA·올 디펜시브·올 루키 팀
   'Player Award Shares.csv', // MVP·올해의 수비 선수 등 투표 점유율
   'All-Star Selections.csv', // 올스타 선정
+  'Player Shooting.csv', // 거리별 슛과 어시스트 받은 야투 비율 (1996-97부터. calibrate-ball.ts가 쓴다)
 ];
 
 async function main() {

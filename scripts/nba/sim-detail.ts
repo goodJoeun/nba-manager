@@ -11,7 +11,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeRng } from '../../src/game/rng.ts';
-import { overall, simulateGame } from '../../src/game/match/engine.ts';
+import { simulateGame } from '../../src/game/match/engine.ts';
+import { nbaOverall as overall } from '../../src/game/nba/player.ts';
 import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
 import { readCsv, type Row } from './csv.ts';
 import { applyNbaRules, buildTeam, FRANCHISES_1984, NAME_OF, simpleSchedule } from './sim-1984.ts';

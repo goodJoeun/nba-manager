@@ -51,7 +51,8 @@ export const TRADE = {
   partners: (season: number) => Math.round(6 + 6 * era(season)),
   perTeam: (_season: number) => 1, // 한 구단이 한 창에서 할 수 있는 트레이드 수 (2로 늘려도 두 번째 거래는 드물었다)
   // 실제로도 시대가 갈수록 트레이드가 잦다 (한 시즌에 두 구단 이상에서 뛴 선수: 1980년대 30명 안팎 → 2020년대 80명 안팎, scripts/nba/real-movers.ts)
-  activity: (season: number) => 0.8 + 0.6 * era(season),
+  // 우승권은 보강하고 재건하는 구단은 판다: 트레이드가 구단 전력의 차이를 벌린다 (트레이드를 끈 세계는 승수 표준편차가 1~2 작다)
+  activity: (season: number) => 1.2 + 0.9 * era(season),
   windowAt: { midseason: 0.35, deadline: 0.6 }, // 정규 시즌의 이만큼이 지났을 때
 };
 

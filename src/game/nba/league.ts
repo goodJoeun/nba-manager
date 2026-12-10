@@ -1,7 +1,7 @@
 // 리그 한 바퀴 (docs/NBA_PLAN.md 4·7·10절, 15절 2·4단계): 정규 시즌(시즌 중·마감 트레이드) → 플레이오프 → 시즌 결산 → 성장·은퇴 → 계약 → 확장 → 드래프트 → FA → 트레이드 → 다음 시즌.
 // 화면 없이도 돌도록 하루 단위(playDay)로 진행한다. 구단 운영의 판단(드래프트, 출전 순서, 재계약, FA, 트레이드, 훈련 강도)은 Manager가 내린다:
 // AI 구단은 aiManager, 사용자의 구단은 화면(3단계)이나 무인 검사용 감독(scripts/balance/nba-rebuild.ts)이 맡는다.
-import { simulateGame } from '../match/engine.ts';
+import { simulateGame, TUNING } from '../match/engine.ts';
 import { makeRng, type Rng } from '../rng.ts';
 import { composites } from '../match/engine.ts';
 import { develop, retireChance } from './aging.ts';
@@ -11,10 +11,10 @@ import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, op
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
 import { alignmentOf, FRANCHISE, franchiseName, franchisesIn } from './data/franchises.ts';
 import { ROSTERS_1984 } from './data/rosters-1984.ts';
-import { closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_KEYS } from './player.ts';
+import { ageUp, closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_KEYS } from './player.ts';
 import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOver, seriesWinner, shuffleTie, winPct, type Club } from './playoffs.ts';
 import { applyNbaRules, learnEra, seasonRules, type LeagueAverages, type SeasonRules } from './rules.ts';
-import { makeSchedule } from './schedule.ts';
+import { GAMES, makeSchedule } from './schedule.ts';
 import { aiTradeView, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type Market, type TradeView } from './trade.ts';
 import type { BoxTeam, Composites, Defense, EngineTeam, Focus } from '../types.ts';
 import type {
@@ -56,8 +56,6 @@ export const AI = {
   intensity: [['normal', 0.7], ['hard', 0.15], ['light', 0.15]] as [TrainingIntensity, number][],
   staff: { base: 0.94, perPrestige: 0.0012 },
   mle: 0.085, // 캡을 넘긴 구단이 한 오프시즌에 한 번 줄 수 있는 연봉 (중간 규모 예외)
-  // 약팀(지난 시즌 승률 이만큼 아래, 창단 구단 포함)은 캡 여유 안에서 부른 값보다 더 준다: 성적·구단 수준에서 밀리는 만큼 돈으로 데려온다
-  overpay: { below: 0.4, rate: 1.2 },
   // 운영 상태에 따른 재계약: 우승권은 상위 다섯 명을 트레이드 연봉 한도(TRADE.tax.contend)까지 붙잡고, 재건하는 구단은 서른 넘은 선수를 (팀의 상위 셋이 아니면) 보낸다
   contendKeepTop: 5, rebuildLetGo: 30,
 };
@@ -67,9 +65,14 @@ export const aiManager: Manager = {
   rotation: (_c, _team, p) => ovrOf(p),
   rest(c, team, rng) {
     const out = new Set<string>();
-    if (!topSeedLocked(c).has(team.id)) return out;
     const healthy = team.players.filter((p) => !p.injuredDays);
-    for (const p of [...healthy].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, REST.top)) if (healthy.length - out.size > REST.keep && rng.chance(REST.chance)) out.add(p.id);
+    const top = [...healthy].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, REST.top);
+    const locked = topSeedLocked(c).has(team.id);
+    const load = loadRest(c.season);
+    for (const p of top) {
+      const chance = locked ? REST.chance : load * (p.age >= LOAD.oldAge ? LOAD.old : 1);
+      if (chance > 0 && healthy.length - out.size > REST.keep && rng.chance(chance)) out.add(p.id);
+    }
     return out;
   },
   keep(c, team, p, ask) {
@@ -87,11 +90,7 @@ export const aiManager: Manager = {
     const fits = depthRank(team, p, marketValue) < AI.faDepth;
     if (!short && !fits) return null;
     const space = 1 - payroll(team);
-    if (space >= ask) {
-      const last = c.history.at(-1)?.standings.find((s) => s.teamId === team.id);
-      const weak = !last || last.wins / Math.max(1, last.wins + last.losses) < AI.overpay.below;
-      return weak ? Math.min(space, ask * AI.overpay.rate) : ask;
-    }
+    if (space >= ask) return ask;
     if (ask <= PAY.min * 1.5) return PAY.min;
     if (space >= ask * 0.7) return space;
     if (!usedMle.has(team.id) && payroll(team) + Math.min(ask, AI.mle) <= PAY.taxLine) return Math.min(ask, AI.mle);
@@ -181,15 +180,17 @@ function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
 }
 
 // AI 감독의 전술: 주전 구성에 맞게 (고교 판 school.ts pickTactics와 같은 생각). 지역방어는 허용된 시대에만
-function pickTactics(team: NbaTeam, rules: SeasonRules) {
+// AI 구단의 전술: 주전 다섯의 골밑·외곽 쏠림이 lean보다 크면 그쪽을 공격 중심으로, 골밑 수비가 외곽 수비보다 zoneGap만큼 나으면 지역방어
+export const AI_TACTICS = { lean: 0.03, zoneGap: 0.04 };
+export function pickTactics(team: NbaTeam, rules: SeasonRules) {
   const top = [...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, 5);
   if (top.length < 5) return {};
   const cs = top.map(composites);
   const avg = (f: (c: Composites) => number) => mean(cs.map(f));
   const lean = avg((x) => Math.max(x.rim, x.post)) - avg((x) => Math.max(x.mid, x.three));
-  const focus: Focus = lean > 0.03 ? 'inside' : lean < -0.03 ? 'outside' : 'balanced';
+  const focus: Focus = lean > AI_TACTICS.lean ? 'inside' : lean < -AI_TACTICS.lean ? 'outside' : 'balanced';
   let defense: Defense = 'man';
-  if (rules.zone && avg((x) => x.defInterior) - avg((x) => x.defPerimeter) > 0.04) defense = 'zone';
+  if (rules.zone && avg((x) => x.defInterior) - avg((x) => x.defPerimeter) > AI_TACTICS.zoneGap) defense = 'zone';
   return { focus, defense, pace: 0 };
 }
 
@@ -203,6 +204,17 @@ export const REST = {
   chance: 0.5, // 한 경기에 한 명이 쉴 확률
   keep: 8, // 다치지 않고 뛸 선수가 이보다 적어지면 더 쉬게 하지 않는다
 };
+// 플레이오프: 로테이션을 bench명으로 줄이고, 주축은 정규 시즌보다 더 지쳐서야 쉬고 덜 쉬고 돌아온다 (교체 기준 tiredEnergy·restedEnergy를 이만큼 낮춘다).
+// 실제 플레이오프는 8~9명이 뛰고 스타는 정규 시즌보다 3~5분 더 뛴다
+// edge: 정규 시즌 득실이 1점 나은 구단의 슛 성공 확률을 이만큼 올리고 상대는 이만큼 내린다 (홈 이점 homeMake와 같은 방식, 차이는 edgeCap점까지).
+// 실제 1라운드에서 높은 시드는 정규 시즌 승률로 셈한 기대(log5와 홈 이점, 0.75)보다 더 이겼다(0.78). 이 세계는 플레이오프도 정규 시즌과
+// 똑같이 갈려 기대보다 덜 이겼다(0.70). 플레이오프에서 강팀이 제 실력을 더 내는 까닭(짧은 로테이션·스타의 출전·집중)을 엔진이 다 담지 못해 결과로 맞춘다
+// 0.002에서 1라운드 높은 시드의 승률 0.77(실제 0.78), 1번 시드의 1라운드 탈락 7%(9%), 4번 시드 아래의 우승 9%(3%). 0.001은 0.75·11%·13%, 0.003은 0.77·6%·5%
+export const PLAYOFF = { bench: 9, tired: 0.1, rested: 0.1, edge: 0.002, edgeCap: 10 };
+// 요즘 시대의 부하 관리: 2012-13 시즌부터 차츰 늘어 2016-17부터는 종합 상위 셋이 경기마다 chance의 확률로 쉰다 (oldAge가 넘으면 old배).
+// 실제로 종합 상위 20명이 뛴 경기는 2013-14까지 82경기에 75~78경기였고 2014-15부터 70경기 안팎이다
+export const LOAD = { from: 2012, full: 2016, chance: 0.07, oldAge: 31, old: 1.5 };
+export const loadRest = (season: number) => LOAD.chance * clamp((season - LOAD.from + 1) / (LOAD.full - LOAD.from + 1), 0, 1);
 // 콘퍼런스 1번 시드를 확정한 구단: 같은 콘퍼런스의 어느 구단이 남은 경기를 다 이겨도 따라잡지 못한다 (동률은 확정으로 보지 않는다)
 const lockedCache = new WeakMap<NbaCareer, { key: string; ids: Set<string> }>();
 export function topSeedLocked(c: NbaCareer): Set<string> {
@@ -294,7 +306,13 @@ function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away
   const ht = c.teams[home], at = c.teams[away];
   const rest = (t: NbaTeam) => (kind === 'regular' ? managerOf(ctx, t.id).rest?.(c, t, rng) : undefined);
   const hr = rest(ht), ar = rest(at);
-  const g = simulateGame(engineTeam(c, ht, ctx, hr), engineTeam(c, at, ctx, ar), { seed: rng.int(0, 2 ** 31 - 1) });
+  const po = kind !== 'regular';
+  // AI 구단만 로테이션을 줄인다 (사용자 구단은 감독이 정한 출전 순서 그대로)
+  const side = (t: NbaTeam, r?: Set<string>) => { const e = engineTeam(c, t, ctx, r); return po && !ctx.managers?.[t.id] ? { ...e, players: e.players.slice(0, PLAYOFF.bench) } : e; };
+  const mov = (id: string) => { const r = c.standings[id]; return r && r.w + r.l ? (r.pf - r.pa) / (r.w + r.l) : 0; };
+  const edge = PLAYOFF.edge * clamp(mov(home) - mov(away), -PLAYOFF.edgeCap, PLAYOFF.edgeCap);
+  const tuning = po ? { tiredEnergy: TUNING.tiredEnergy - PLAYOFF.tired, restedEnergy: TUNING.restedEnergy - PLAYOFF.rested, homeMake: TUNING.homeMake + edge } : undefined;
+  const g = simulateGame(side(ht, hr), side(at, ar), { seed: rng.int(0, 2 ** 31 - 1), tuning });
   const byId = new Map([...ht.players, ...at.players].map((p) => [p.id, p]));
   g.box.forEach((box, side) => {
     const team = side === 0 ? ht : at;
@@ -398,6 +416,10 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
         po.round++;
         po.series.push(...nextRound(round, po.round, (a, b) => winPct(c.standings[a]) > winPct(c.standings[b]) || (winPct(c.standings[a]) === winPct(c.standings[b]) && (po.seeds[a] ?? 9) <= (po.seeds[b] ?? 9))));
       }
+      // 플레이오프 시리즈는 경기 사이에 하루를 쉰다 (실제로도 대개 이틀에 한 경기다). 매일 치르면 오래 뛰는 주축의 컨디션이
+      // 시리즈 내내 떨어져(종합 상위 3명 98 → 87) 강팀의 우위가 줄고 이변이 잦았다
+      overnight(c, played);
+      played.clear();
     }
     overnight(c, played);
     return games || 1;
@@ -545,11 +567,11 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
       const minutes = p.stats.sec / 60;
       closeSeason(p, season, team.id, po2.get(p.id));
       develop(rng, p, { minutes, intensity: team.training, staff: team.staff });
-      p.age++; p.exp++;
+      ageUp(p); p.exp++;
     }
-    for (const p of team.stash) { develop(rng, p, { minutes: 1500, intensity: 'normal', staff: 1 }); p.age++; }
+    for (const p of team.stash) { develop(rng, p, { minutes: 1500, intensity: 'normal', staff: 1 }); ageUp(p); }
   }
-  for (const p of c.freeAgents) { develop(rng, p, { minutes: 0, intensity: 'normal', staff: 1 }); p.age++; }
+  for (const p of c.freeAgents) { develop(rng, p, { minutes: 0, intensity: 'normal', staff: 1 }); ageUp(p); }
   playoffStats.delete(c); finalsStats.delete(c);
 
   if (season >= c.lastSeason) { c.finished = true; c.phase = 'offseason'; return; }
@@ -557,11 +579,22 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
 }
 
 // 리그 합계에서 포제션(Basketball-Reference pace 식, 48분당), 3점 시도 비율, 3점 성공률
+// 경기의 70% 넘게 뛴 선수 가운데 출전 시간 상위 30명의 평균(분). 경기 수는 가장 많이 뛴 선수로 본다. 그런 선수가 30명이 안 되면(경기 수가 없는 기록) 재지 않는다
+function top30(lines: StatTotals[]) {
+  const games = Math.min(GAMES, Math.max(0, ...lines.map((x) => x.gp ?? 0)));
+  const q = lines.filter((x) => games > 0 && (x.gp ?? 0) >= 0.7 * games).map((x) => x.sec / 60 / x.gp).sort((a, b) => b - a);
+  return q.length >= 30 ? q.slice(0, 30).reduce((s, x) => s + x, 0) / 30 : undefined;
+}
+// 시대 양상을 재는 리그 기록 (rules.ts learnEra). 가로채기·어시스트가 없는 기록(실제 시즌의 일부 열)은 그 둘을 재지 않는다
 export function leagueShape(lines: StatTotals[]) {
-  const t = lines.reduce((s, x) => ({ fga: s.fga + x.fga, fgm: s.fgm + x.fgm, fta: s.fta + x.fta, orb: s.orb + x.orb, drb: s.drb + x.drb, tov: s.tov + x.tov, tpa: s.tpa + x.tpa, tpm: s.tpm + x.tpm, pts: s.pts + x.pts, sec: s.sec + x.sec }), { fga: 0, fgm: 0, fta: 0, orb: 0, drb: 0, tov: 0, tpa: 0, tpm: 0, pts: 0, sec: 0 });
+  const t = lines.reduce((s, x) => ({ fga: s.fga + x.fga, fgm: s.fgm + x.fgm, fta: s.fta + x.fta, orb: s.orb + x.orb, drb: s.drb + x.drb, tov: s.tov + x.tov, tpa: s.tpa + x.tpa, tpm: s.tpm + x.tpm, pts: s.pts + x.pts, sec: s.sec + x.sec, stl: s.stl + (x.stl ?? 0), ast: s.ast + (x.ast ?? 0) }), { fga: 0, fgm: 0, fta: 0, orb: 0, drb: 0, tov: 0, tpa: 0, tpm: 0, pts: 0, sec: 0, stl: 0, ast: 0 });
   const teamGames = Math.max(1, t.sec / (5 * 2880));
   const pace = (t.fga + 0.4 * t.fta - 1.07 * (t.orb / Math.max(1, t.orb + t.drb)) * (t.fga - t.fgm) + t.tov) / teamGames;
-  return { pace, threeRate: t.tpa / Math.max(1, t.fga), threePct: t.tpm / Math.max(1, t.tpa), twoPct: (t.fgm - t.tpm) / Math.max(1, t.fga - t.tpa), pts: t.pts / teamGames };
+  return {
+    pace, threeRate: t.tpa / Math.max(1, t.fga), threePct: t.tpm / Math.max(1, t.tpa), twoPct: (t.fgm - t.tpm) / Math.max(1, t.fga - t.tpa), pts: t.pts / teamGames,
+    tovRate: t.tov / Math.max(1, pace * teamGames), stlShare: t.tov ? t.stl / t.tov : undefined, astShare: t.ast ? t.ast / Math.max(1, t.fgm) : undefined,
+    top30: top30(lines),
+  };
 }
 
 // 플레이오프에서 오른 라운드 (1~4, 우승 5). 못 나갔으면 undefined
@@ -616,7 +649,7 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
       p.contract.years--;
       if (p.contract.years > 0) continue;
       const ask = askOf(p);
-      const restricted = !!p.contract.rookie;
+      const restricted = !!p.contract.rookie || next <= FREE_AGENCY.restrictedUntil;
       const wants = m.keep(c, team, p, ask);
       const stays = restricted || rng.chance(clamp(appeal(team, rec ? winPct(rec) : 0.5, p) + 0.15, 0.15, 0.95));
       if (wants && stays) p.contract = { salary: ask, years: yearsFor(p, rng) };
@@ -740,6 +773,10 @@ function runDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, year: number, stan
     return { pick: x.slot.overall, teamId: x.slot.teamId, ...(x.slot.originalTeamId !== x.slot.teamId ? { from: x.slot.originalTeamId } : {}), id: spec.id, name: spec.name.kr || spec.name.en, realPick: spec.real?.pick };
   });
 }
+
+// FA 제도: 1987년 여름(1987-88 시즌을 앞둔 오프시즌)까지는 계약이 끝난 선수도 원 소속 구단이 같은 조건을 내면 붙잡았다 (우선 협상권).
+// 제약 없는 FA는 1988년 단체 협약부터다 (그해 여름 톰 체임버스가 처음으로 옮겼다)
+export const FREE_AGENCY = { restrictedUntil: 1987 };
 
 // FA 시장: 가치가 높은 선수부터. 구단마다 감독이 제안하고, 선수는 연봉 × (0.7 + 0.6 × 매력)이 가장 큰 곳을 고른다
 export const FA = { scan: 160, minShare: 0.6 };

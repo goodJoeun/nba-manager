@@ -4,7 +4,7 @@
 //   3) advanceDraft / userSelect  AI 구단은 스스로 뽑고, 내 차례에서 멈춘다
 // 1984년 드래프트는 이미 끝난 채 게임이 시작한다: 그해 지명자는 1984-85 개막 로스터(data/rosters-1984.ts)에 들어 있다.
 import { ARCHETYPE, RATING_KEYS } from '../team/generate.ts';
-import { overall } from '../match/engine.ts';
+import { nbaOverall } from './player.ts';
 import type { Rng } from '../rng.ts';
 import type { BasePlayer, Ratings } from '../types.ts';
 import type { DraftClass, DraftSlot, DraftState, NbaTeam, Prospect, ProspectSpec, StandingLine } from './types.ts';
@@ -77,13 +77,18 @@ export function draftOrder(rng: Rng, year: number, standings: StandingLine[], ro
 
 // ---------- 풀 ----------
 
+// NBA 판 능력치의 상한 (고교 판과 같은 99, 2026-12-10 사용자가 정했다. docs/NBA_PLAN.md 13.4절).
+// 종합 95가 넘는 선수는 장기만으로 종합에 닿지 못해 다른 능력치도 99 가까이 오른다 (커리의 힘·점프).
+// 3점슛·자유투·키·수비처럼 기록에서 바로 정하는 능력치와 3점 성향(threes)은 그래도 선수마다 남는다
+export const RATING_MAX = 99;
+
 // 명세의 능력치: 수준 + 포지션 원형 + 개성(tweaks). 고교 판 dataset.ts의 선수 만들기와 같은 방식이다.
 // rng를 주면 능력치마다 조금씩 흔든다 (드래프트 풀: 같은 선수도 게임마다 조금 다르다). 없으면 데이터 그대로
 export function specRatings(spec: Pick<ProspectSpec, 'level' | 'pos' | 'tweaks' | 'blk'>, rng?: Rng): Ratings {
   const ratings = {} as Ratings;
   for (const k of RATING_KEYS) {
     const base = spec.level + (k === 'ft' ? 8 : 0) + (ARCHETYPE[spec.pos][k] ?? 0) + (spec.tweaks[k] ?? 0);
-    ratings[k] = Math.round(clamp(rng ? rng.gauss(base, 3) : base, 5, 99));
+    ratings[k] = Math.round(clamp(rng ? rng.gauss(base, 3) : base, 5, RATING_MAX));
   }
   if (spec.blk != null) ratings.blk = Math.round(clamp(rng ? rng.gauss(spec.blk, 3) : spec.blk, 5, 99));
   return ratings;
@@ -149,7 +154,7 @@ export function openDraft(rng: Rng, cls: DraftClass, order: DraftSlot[], userTea
       const shared = (board[spec.id] ?? 0) * (1 - Math.min(1, days / SCOUT.seeThroughDays));
       seen[id] = seenPeak(rng, spec, error, cls.prospects.length, shared);
     }
-    return { spec, player, ovr: overall(player), seenPeak: seen };
+    return { spec, player, ovr: nbaOverall(player), seenPeak: seen };
   });
   return { year: cls.year, order, index: 0, pool, picks: [] };
 }

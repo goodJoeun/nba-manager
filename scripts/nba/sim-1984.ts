@@ -3,6 +3,7 @@
 // 2단계에서 시즌 진행(league.ts)이 생기면 이 파일의 구단 만들기와 일정은 그쪽으로 옮긴다.
 import { setLineup } from '../../src/game/team/school.ts';
 import { specRatings } from '../../src/game/nba/draft.ts';
+import { hiddenOf } from '../../src/game/nba/player.ts';
 import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
 import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
 import type { Player, Team } from '../../src/game/types.ts';
@@ -15,7 +16,7 @@ export const NAME_OF = new Map(ROSTERS_1984.map((s) => [s.id, s.name.kr]));
 export function buildTeam(id: string): Team {
   const players: Player[] = ROSTERS_1984.filter((s) => s.teamId === id).map((s) => ({
     id: s.id, name: s.name.kr, pos: s.pos, ratings: specRatings(s), year: 0, potential: 50,
-    hidden: { consistency: s.consistency, shots: s.shots, steals: s.steals },
+    hidden: hiddenOf(s, s.age),
     condition: 100, injuredDays: 0, progress: {}, focus: null, trait: s.trait,
   }));
   const team: Team = { id, name: id, prestige: 50, players, tactics: {} };

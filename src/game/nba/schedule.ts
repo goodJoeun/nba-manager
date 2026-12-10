@@ -78,17 +78,23 @@ export function makeSchedule(rng: Rng, clubs: Club[]): Fixture[] {
   for (const g of games) homeCount.set(g.home, homeCount.get(g.home)! + 1);
   const extras = games.filter((g, i) => games.findIndex((x) => (x.home === g.home && x.away === g.away) || (x.home === g.away && x.away === g.home)) <= i
     && count[clubs.findIndex((c) => c.id === g.home)][clubs.findIndex((c) => c.id === g.away)] % 2 === 1);
-  for (let pass = 0; pass < 20; pass++) {
-    let flipped = false;
-    for (const g of extras) {
-      if (homeCount.get(g.home)! > GAMES / 2 && homeCount.get(g.away)! < GAMES / 2) {
-        homeCount.set(g.home, homeCount.get(g.home)! - 1); homeCount.set(g.away, homeCount.get(g.away)! + 1);
-        [g.home, g.away] = [g.away, g.home];
-        flipped = true;
+  const balance = (pool: { home: string; away: string }[]) => {
+    for (let pass = 0; pass < 20; pass++) {
+      let flipped = false;
+      for (const g of pool) {
+        if (homeCount.get(g.home)! > GAMES / 2 && homeCount.get(g.away)! < GAMES / 2) {
+          homeCount.set(g.home, homeCount.get(g.home)! - 1); homeCount.set(g.away, homeCount.get(g.away)! + 1);
+          [g.home, g.away] = [g.away, g.home];
+          flipped = true;
+        }
       }
+      if (!flipped) break;
     }
-    if (!flipped) break;
-  }
+  };
+  balance(extras);
+  // 홀수 짝만으로 못 맞추면(홈이 넘치는 구단과 모자란 구단이 홀수 짝으로 묶여 있지 않으면) 둘 사이의 다른 경기를 뒤집는다.
+  // 1993-94 시즌 필라델피아가 홈 38경기로 남은 일이 있었다. 이미 맞는 일정은 건드리지 않는다
+  if (clubs.some((c) => Math.abs(homeCount.get(c.id)! - GAMES / 2) > 1)) balance(games);
   // 섞은 뒤 날짜에 나눈다
   for (let i = games.length - 1; i > 0; i--) { const j = rng.int(0, i); [games[i], games[j]] = [games[j], games[i]]; }
   const left = new Map(clubs.map((c) => [c.id, 0]));

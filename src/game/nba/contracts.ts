@@ -56,10 +56,13 @@ export const rookieContract = (round: number, pick: number): Contract => round =
 export const payroll = (team: NbaTeam) => team.players.reduce((s, p) => s + p.contract.salary, 0);
 
 // 선수가 이 구단에 남거나 오고 싶은 정도 (0~1 남짓): 팀 성적, 구단 수준, 뛸 자리
+// 지난 시즌 승률 1.0 차이당 매력. 선수는 이기는 팀을 고른다: 이것이 작으면(0.6) 캡 여유가 있는 약팀으로 좋은 선수가 고루 흩어져 구단 전력이 실제보다 고르다
+// (개막 로스터의 구단 전력 퍼짐: 상위 8명 종합 평균의 표준편차가 실제보다 10~25% 작았다. docs/PROGRESS.md '리그 전체 검수')
+export const APPEAL = { win: 1.2 };
 export function appeal(team: NbaTeam, winPct: number, p: NbaPlayer) {
   const better = team.players.filter((x) => x !== p && ovrOf(x) > ovrOf(p) + 1).length;
   const role = better < 5 ? 0.25 : better < 8 ? 0.1 : -0.1;
-  return 0.5 + 0.6 * (winPct - 0.5) + 0.25 * ((team.prestige - 50) / 50) + role;
+  return 0.5 + APPEAL.win * (winPct - 0.5) + 0.25 * ((team.prestige - 50) / 50) + role;
 }
 
 // 트레이드의 연봉 맞추기 (실제 규칙의 간단한 판): 트레이드 뒤 연봉 총액이 캡 아래면 얼마든 받고, 넘으면 보낸 연봉의 match배 + extra까지만 받는다

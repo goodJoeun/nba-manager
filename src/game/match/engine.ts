@@ -38,6 +38,9 @@ export const TUNING = {
     three: { make: 0.335, block: 0.01, foul: 0.02, assist: 0.75, pts: 3, orb: 0.92 },
   },
   shotMixWeight: { rim: 1.05, post: 0.55, mid: 1.1, three: 0.85 },
+  // 시대의 3점 (NBA 판): 3점의 오즈를 eraThree배로 하고, 늘어난 3점의 threeFromMid만큼은 미드레인지에서 가져온다 (나머지는 2점 슛들이 같은 비율로 낸다).
+  // 3점이 늘어난 시대에 줄어든 것은 미드레인지였고 골밑 슛은 그대로였다. 고교 판은 1·0이다 (shotMixWeight만 쓴다)
+  eraThree: 1, threeFromMid: 0,
   shotComfort: 3, // 자기 주무기보다 못하는 슛은 잘 안 쏜다 (센터가 3점을 남발하지 않게). 클수록 주무기에 몰린다
   // 미들슛은 일정 수준을 넘으면 더 자주 쏘지 않고 더 잘 넣는다: 슛 선택에서는 미들슛 능력을 midVolumeCap까지만 쳐 준다
   // (넘는 부분은 midVolumeSoft 제곱으로 조금만 반영). 미들슛은 가장 비효율적인 슛이라, 실력만큼 시도가 늘면
@@ -46,6 +49,9 @@ export const TUNING = {
   midVolumeSoft: 0.3,
   // 슛 종류별 makeSkill 배율: 점프슛은 슈터의 실력이 성공률에 더 크게 드러난다
   shotSkill: { rim: 1, post: 1, mid: 1.8, three: 1 },
+  // 3점슛에서 슈터의 실력만 더 크게 드러나게 하는 몫: 3점 능력이 리그 평균(shooterPivot)보다 1.0 나을 때마다 성공률을 이만큼 더한다.
+  // shotSkill.three를 키우면 상대의 외곽 수비 차이도 함께 커진다 (실제로 수비가 바꾸는 3점 성공률은 작다). 고교 판은 0, NBA 판은 rules.ts
+  threeShooter: 0,
   putbackChance: 0.4, // 공격 리바운드를 잡은 선수가 곧바로 골밑슛을 올려놓을 확률
   putbackMake: -0.04, // 풋백은 수비 틈에서 쏘는 슛이라 조금 어렵다
   foulCare: 0.12, // 파울이 쌓인 선수는 조심한다: 파울 1개당 파울 가능성 감소
@@ -96,6 +102,7 @@ export const TUNING = {
   minRest: 45, // 벤치로 나온 선수는 최소 이만큼(초)은 쉰다 (나가자마자 다른 자리로 다시 들어오는 연쇄 교체를 막는다)
   posMismatchPenalty: 0.06, // 포지션 1칸 어긋날 때마다 가치 감소
   crunchSeconds: 180, // 4쿼터 막판 접전: 베스트 5 고정
+  lateFoul: { seconds: 35, min: 1, max: 8 }, // 파울 작전: 마지막 이만큼(초) 안에 min~max점 지는 수비 팀이 시계를 멈춘다
   crunchMargin: 8,
   garbageMargin: 17, // 4쿼터에 이 점수 차 이상이면 양 팀 모두 벤치 가동
   garbageMarginEarly: 21, // 2쿼터 후반·3쿼터부터 이만큼 벌어지면 일찍 주전을 뺀다
@@ -316,6 +323,8 @@ interface GamePlayer {
   clutch: boolean; // 승부사
   shots: number; // 슛 욕심 (숨은 능력치, 1이 보통)
   steals: number; // 가로채기 성향 (숨은 능력치, 1이 보통)
+  threes: number; // 3점 성향 (숨은 능력치, 1이 보통): 슛을 고를 때 3점의 비중에 곱한다
+  fouls: number; // 파울 얻어 내기 (숨은 능력치, 1이 보통): 슛할 때 슈팅 파울을 당할 확률에 곱한다
   energy: number; // 0~1
   fit: number; // 그날 컨디션에 따른 경기력 배율 (경기 중에는 변하지 않는다)
   injured: boolean;
@@ -363,6 +372,8 @@ function setupTeam(team: EngineTeam, rng: Rng, auto: boolean, prep = 0): GameTea
       clutch: p.trait === 'clutch',
       shots: p.hidden?.shots ?? 1,
       steals: p.hidden?.steals ?? 1,
+      threes: p.hidden?.threes ?? 1,
+      fouls: p.hidden?.fouls ?? 1,
       energy: startEnergy(p.condition), fit: conditionPlay(p.condition),
       injured: (p.injuredDays ?? 0) > 0,
       since: 0, stat: emptyLine(), starter: i < 5, home: i < 5 ? i : -1,
@@ -382,7 +393,7 @@ function setupTeam(team: EngineTeam, rng: Rng, auto: boolean, prep = 0): GameTea
 
 export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: GameOptions = {}) {
   const rng = makeRng(opts.seed ?? Date.now());
-  const T = TUNING;
+  const T = opts.tuning ? ({ ...TUNING, ...opts.tuning } as typeof TUNING) : TUNING;
   const manual = opts.manual ?? [false, false];
   const prep = opts.prep ?? [0, 0];
   const teams = [setupTeam(homeTeam, rng, !manual[0], prep[0]), setupTeam(awayTeam, rng, !manual[1], prep[1])];
@@ -600,12 +611,13 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
     if (role === 'three') w.three *= T.roles.specialtyMix;
     else if (role === 'drive') w.rim *= T.roles.specialtyMix;
     else if (role === 'post') w.post *= T.roles.specialtyMix;
-    w.three *= threeUrgency;
+    w.three *= threeUrgency * shooter.threes;
     const types: ShotType[] = ['rim', 'post', 'mid', 'three'];
     const cap = T.midVolumeCap;
     const c = { ...shooter.c, mid: shooter.c.mid <= cap ? shooter.c.mid : cap * (shooter.c.mid / cap) ** T.midVolumeSoft };
     const best = Math.max(...types.map((t) => c[t]));
-    return types[rng.weighted(types.map((t) => w[t] * c[t] ** 2.5 * (c[t] / best) ** T.shotComfort))];
+    const mix = types.map((t) => w[t] * c[t] ** 2.5 * (c[t] / best) ** T.shotComfort);
+    return types[rng.weighted(T.eraThree === 1 ? mix : eraMix(mix, T.eraThree, T.threeFromMid))];
   }
 
   // 한 번의 공격권. 공격 리바운드가 나오는 동안 계속된다.
@@ -629,7 +641,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       const bonus = () => def.teamFouls >= T.bonusTeamFouls;
 
       // 0) 파울 작전: 막판에 근소하게 지는 수비 팀이 시계를 멈춘다
-      if (isFinal() && clock <= 35 && diff >= 1 && diff <= 8) {
+      if (isFinal() && clock <= T.lateFoul.seconds && diff >= T.lateFoul.min && diff <= T.lateFoul.max) {
         elapse(Math.min(clock, rng.int(2, 5)));
         const fouler = pick(def.court, (p) => 1 / (1 + p.stat.pf));
         addFoul(def, fouler);
@@ -723,6 +735,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       let pMake = S.make + T.makeSkill * T.shotSkill[type] * (eff(shooter, type) - defense);
       pMake += T.passMake * (avg(off, 'passing') - T.passPivot); // 팀 패스 시너지
       if (inside) pMake += T.insideTouch * (shooter.raw.ins / 100 - T.insidePivot); // 골밑 기술: 몸싸움 속에서도 마무리한다
+      if (type === 'three' && T.threeShooter) pMake += T.threeShooter * (eff(shooter, 'three') - T.shooterPivot); // 슈터의 실력 (NBA 판)
       if (zone) pMake += inside ? T.zone.insideMake : T.zone.outsideMake + T.zone.shooterBurn * (avg(off, 'three') - T.shooterPivot); // 슈터가 좋으면 존이 뚫린다
       // 공격 중심이 상대 수비의 약한 쪽을 노리면 더 잘 들어간다 (반대로 강한 쪽을 노리면 손해)
       if (off.tactics.focus === 'inside' && inside) pMake += T.focusRead.inside;
@@ -758,7 +771,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       if (period >= 3 && diff >= T.coastMargin) pMake += T.coastMake; // 크게 앞서면 무리하지 않는다
       pMake = clamp(pMake, 0.05, 0.9);
 
-      const fouled = rng.chance(S.foul * (zone ? T.zone.shootingFoul : 1) * foulRisk(def, defender));
+      const fouled = rng.chance(S.foul * (zone ? T.zone.shootingFoul : 1) * foulRisk(def, defender) * shooter.fouls);
       if (fouled) addFoul(def, pick(def.court, (p) => (p === defender ? 3 : 1)));
 
       if (!fouled && rng.chance(S.block * (teamBlocking(def) / T.blockPivot) ** T.blockTeamExp)) {
@@ -898,6 +911,18 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
 }
 
 export type Game = ReturnType<typeof createGame>;
+
+// 시대의 3점: 슛 종류의 가중 [골밑, 포스트, 미드레인지, 3점]에서 3점의 오즈를 e배로 하고, 늘어난(줄어든) 3점의 fromMid만큼은 미드레인지가 내준다(돌려받는다).
+// 나머지는 2점 슛들이 같은 비율로 낸다. 3점의 확률은 3점 가중만 e배로 한 것과 같다. 돌려주는 것은 확률이다
+export function eraMix(weights: number[], e: number, fromMid: number) {
+  const total = weights.reduce((s, x) => s + x, 0);
+  const [rim, post, mid, three] = weights.map((x) => x / total);
+  const q = (three * e) / (three * e + 1 - three);
+  const d = q - three;
+  const take = d > 0 ? Math.min(fromMid * d, mid) : fromMid * d;
+  const two = 1 - three - take, scale = two > 0 ? (two - (d - take)) / two : 0;
+  return [rim * scale, post * scale, (mid - take) * scale, q];
+}
 
 export function simulateGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: GameOptions = {}) {
   return createGame(homeTeam, awayTeam, opts).playToEnd();

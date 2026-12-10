@@ -8,9 +8,10 @@
 //            재건기(전력이 리그 평균 + 0.5 아래)에는 젊은 유망주에게 출전 시간을 더 주고 훈련을 세게 한다
 //            재계약·FA는 AI 구단과 같이 하되, 우승을 노릴 때는 사치세 선을 조금 넘겨서라도 상위 다섯 명을 붙잡는다
 //            좋은 코치진을 쓴다 (육성 배율 +0.04: 그 구단 수준에서 올 수 있는 가장 좋은 코치들)
+//            콘퍼런스 1번 시드를 확정하면 AI 구단과 같이 주축을 쉬게 한다 (league.ts REST)
 //            트레이드: 창마다 모든 구단과 맞는 거래를 찾는다 (trade.ts findDeal). 우승을 노릴 때는 우승권, 아니면 재건의 눈으로 보고,
 //                      자기가 뽑은 선수는 드래프트 때 스카우팅한 전성기로 본다. 받는 쪽 AI는 늘 자기 눈으로 1.05배를 따진다
-//   역사통 위에 더해 실제 역사를 안다: 드래프트에서 실제 전성기로 뽑고, 자기 선수와 남의 선수의 실제 전성기를 안다 (트레이드에서도). 이 세계의 전성기는 실제와 ±2쯤 다르다
+//   역사를 아는 감독  유능에 더해 실제 역사를 안다: 드래프트에서 실제 전성기로 뽑고, 자기 선수와 남의 선수의 실제 전성기를 안다 (트레이드에서도). 이 세계의 전성기는 실제와 ±2쯤 다르다
 //   조용함 유능과 같되 트레이드를 하지 않는다 (트레이드가 성적을 얼마나 바꾸는지 견준다. AI 구단끼리는 트레이드한다)
 // 감독이 쓸 수 있는 수단은 드래프트, 출전 시간, 훈련, 코치, 재계약, FA, 트레이드다.
 // 결과: 시드 평균으로 평균 승수, 플레이오프 진출, 50승 시즌, 파이널, 우승, 처음 50승·우승한 시즌, 마지막 구단 수준.
@@ -53,14 +54,14 @@ function smartManager(history: boolean, trades = true): Manager {
     modeOf.set(team.id, { season: c.season, contend: v });
     return v;
   };
-  // 감독이 보는 전성기: 역사통은 실제 전성기, 유능한 감독은 드래프트 때 스카우팅한 값 또는 나이로 어림한 값
+  // 감독이 보는 전성기: 역사를 아는 감독은 실제 전성기, 유능한 감독은 드래프트 때 스카우팅한 값 또는 나이로 어림한 값
   const peakView = (p: NbaPlayer) => {
     const ovr = ovrOf(p);
     if (history && p.real) return Math.max(ovr, p.real.peak);
     return Math.max(ovr, p.scouted ?? ovr + (GROW_AHEAD[p.age] ?? 0));
   };
   const upside = (p: NbaPlayer) => (p.age <= 27 ? Math.max(0, peakView(p) - ovrOf(p)) : 0);
-  // 트레이드에서 보는 전성기: 역사통은 모든 실존 선수의 실제 전성기, 유능한 감독은 자기가 뽑은 선수의 스카우팅 값 (나머지는 AI와 같은 어림)
+  // 트레이드에서 보는 전성기: 역사를 아는 감독은 모든 실존 선수의 실제 전성기, 유능한 감독은 자기가 뽑은 선수의 스카우팅 값 (나머지는 AI와 같은 어림)
   const tradePeak = (team: NbaTeam, p: NbaPlayer) => {
     if (history && p.real) { const ceiling = Math.max(p.real.peak, p.real.ceiling ?? p.real.peak); return p.real.peak + (ceiling - p.real.peak) * 0.5; }
     return p.draft?.teamId === team.id && p.scouted != null ? p.scouted : undefined;
@@ -105,6 +106,7 @@ function smartManager(history: boolean, trades = true): Manager {
     shop: (c) => (trades ? Object.keys(c.teams).length - 1 : 0),
     accept: () => trades,
     taxLimit: (c, team) => (contend(c, team) ? SMART.taxContend : PAY.taxLine),
+    rest: aiManager.rest,
   };
 }
 
@@ -173,13 +175,13 @@ if (!isMainThread) {
   };
   const fx = (x: number, d = 1) => x.toFixed(d);
   const firstOf = (xs: (number | undefined)[]) => { const ys = xs.filter((x): x is number => x != null); return ys.length ? `${fx(mean(ys), 0)} (${ys.length}/${xs.length})` : '-'; };
-  const LABEL: Record<Policy, string> = { ai: 'AI', smart: '유능', fan: '역사통', quiet: '조용함' };
-  console.log('구단 감독   | 평균승 (첫10년→마지막10년) | PO 진출 | 50승 | 파이널 | 우승 | 10년 최다 우승 | 첫 50승 | 첫 우승 | 마지막 구단 수준 | 트레이드');
+  const LABEL: Record<Policy, string> = { ai: 'AI', smart: '유능', fan: '역사를 아는 감독', quiet: '조용함' };
+  console.log('구단 감독         | 평균승 (첫10년→마지막10년) | PO 진출 | 50승 | 파이널 | 우승 | 10년 최다 우승 | 첫 50승 | 첫 우승 | 마지막 구단 수준 | 트레이드');
   for (const teamId of TEAMS) {
     for (const policy of ['ai', ...POLICIES] as Policy[]) {
       const runs = results.filter((r) => r.job.policy === policy && (policy === 'ai' || r.job.teamId === teamId)).map((r) => stat(r.lines[teamId]));
       const avg = (k: keyof ReturnType<typeof stat>) => fx(mean(runs.map((x) => x[k] as number)));
-      console.log(`${teamId} ${LABEL[policy].padEnd(4)} | ${avg('wins')} (${avg('first10')}→${avg('last10')}) | ${avg('playoffs')} | ${avg('w50')} | ${avg('finals')} | ${avg('titles')} | ${avg('best10')} | ${firstOf(runs.map((x) => x.firstW50))} | ${firstOf(runs.map((x) => x.firstTitle))} | ${avg('prestige')} | ${avg('trades')}`);
+      console.log(`${teamId} ${LABEL[policy].padEnd(9)} | ${avg('wins')} (${avg('first10')}→${avg('last10')}) | ${avg('playoffs')} | ${avg('w50')} | ${avg('finals')} | ${avg('titles')} | ${avg('best10')} | ${firstOf(runs.map((x) => x.firstW50))} | ${firstOf(runs.map((x) => x.firstTitle))} | ${avg('prestige')} | ${avg('trades')}`);
     }
   }
   // 명문의 눈금: AI 세계에서 구단별 우승 수와 마지막 구단 수준

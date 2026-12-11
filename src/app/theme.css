@@ -1241,3 +1241,31 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .job-card { grid-template-columns: auto 1fr auto; }
   .job-card .btn { grid-column: 1 / -1; justify-content: center; }
 }
+
+/* 계약·FA (ContractView) */
+.pay-book td.pay-last { text-decoration: underline; text-decoration-color: var(--warn); text-underline-offset: 3px; }
+.pay-book tfoot td { border-top: 1px solid var(--line); }
+.hint-list { margin: 12px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
+.plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.plain-list li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.offer-list li .btn { margin-left: auto; }
+.resign-list { display: grid; gap: 8px; }
+.resign-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.resign-row.keep { border-left-color: var(--good); }
+.resign-row.go { border-left-color: var(--bad); }
+.resign-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.resign-who > div { flex: 1; min-width: 0; }
+.resign-facts { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.resign-act { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.data.fa-list.pickable tbody tr { cursor: pointer; }
+.data.fa-list tr.on td { background: color-mix(in srgb, var(--club) 18%, transparent); }
+.data.fa-list tr.sel td { background: color-mix(in srgb, var(--gold) 16%, transparent); }
+.offer-fields { display: grid; gap: 10px; margin-top: 10px; max-width: 520px; }
+.offer-fields label { display: grid; gap: 6px; }
+.offer-fields label.inline { display: flex; align-items: center; gap: 10px; }
+.offer-fields input[type=range] { width: 100%; }
+@media (max-width: 860px) {
+  .pay-book th, .pay-book td { padding-left: 6px; padding-right: 6px; }
+  .resign-row { grid-template-columns: 1fr; }
+  .resign-act { justify-content: flex-start; }
+}

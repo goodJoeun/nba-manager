@@ -198,7 +198,7 @@ export interface Move {
   from?: string; // 떠난 구단 (자유계약 시장에서 왔으면 없다)
   to?: string; // 들어간 구단
   contract?: Contract; // 재계약·입단의 새 계약
-  reason?: 'team' | 'player'; // leave: 구단이 붙잡지 않았다 / 선수가 다른 곳을 찾았다
+  reason?: 'team' | 'player' | 'budget'; // leave: 구단이 붙잡지 않았다 / 선수가 다른 곳을 찾았다 / 감독이 붙잡으려 했지만 구단주가 허락하는 연봉 총액을 넘었다
   restricted?: boolean; // resign: 신인 계약이 끝났거나 우선 협상권 시대라 구단이 붙잡으면 남는다
 }
 // 오프시즌 한 번의 기록. season: 그 오프시즌 뒤에 열리는 시즌 (1985 = 1985-86 시즌을 앞둔 1985년 여름)
@@ -206,7 +206,7 @@ export interface OffseasonLog { season: number; moves: Move[] }
 
 // ---------- 시즌 ----------
 
-export type SeasonPhase = 'preseason' | 'regular' | 'playoffs' | 'draft' | 'offseason';
+export type SeasonPhase = 'preseason' | 'regular' | 'playoffs' | 'draft' | 'market' | 'offseason'; // market: 화면의 감독이 FA 시장에 제안을 낼 때까지 멈춘 오프시즌 (league.ts openMarket)
 
 export interface Series {
   round: number; // 1 = 1라운드 … 4 = 파이널
@@ -250,6 +250,15 @@ export interface RetiredPlayer {
 // 감독이 결정을 내려야 하는 사건 (people.ts, 계획서 9절). a·b: 주인공 선수 id, day: 생긴 날 (그날 아침)
 export type EventKey = 'benchTalk' | 'extraWork' | 'quarrel' | 'media' | 'legend' | 'slump' | 'rookie' | 'ache' | 'late';
 export interface CareerEvent { key: EventKey; a: string; b?: string; day: number }
+
+// 감독이 정해 둔 재계약 (계약 화면, league.ts offseason). 이번 시즌이 끝나면 계약이 끝나는 우리 선수마다 붙잡거나(연수) 놓아준다.
+// 정하지 않은 선수는 구단 프런트가 정한다. season: 정한 시즌 (그 시즌이 끝날 때만 쓴다)
+export interface ResignPlan { season: number; plan: Record<string, { keep: boolean; years: number }> }
+// 감독이 FA 시장에 낸 제안 (league.ts marketOffer·openMarket). salary는 캡 대비
+export interface MarketOffer { id: string; salary: number; years: number }
+// season: 시장이 열린 오프시즌 뒤의 시즌. done: 시장이 끝났다 (delegate: 프런트에 맡겼다)
+// rng: 시장에서 멈춘 때의 난수 상태 (프런트에 맡기면 멈추지 않았을 때와 같은 시장이 된다)
+export interface MarketState { season: number; offers: MarketOffer[]; rng: number; done?: boolean; delegate?: boolean }
 
 // 구단주 (owner.ts, 계획서 11절). tier: 성적 등급 0~6 (30승 미만, 30승 이상, 플레이오프 진출, 2라운드, 콘퍼런스 결승, 파이널, 우승)
 // 목표: 개막 전 기대치(전력 0.7, 구단 수준 0.3)의 콘퍼런스 순위로 정한다. rank·of: 콘퍼런스에서의 기대 순위와 구단 수, e: 리그 안의 기대치 (표준 점수)
@@ -302,6 +311,8 @@ export interface NbaCareer {
   offers?: IncomingOffer[]; // 이번 시즌에 AI 구단이 감독에게 낸 트레이드 제안 (league.ts). 시즌이 끝나면 지운다
   lastEvent?: { season: number; day: number; key: EventKey }; // 마지막 사건 (같은 사건이 잇따르지 않게, 간격을 두게)
   goal?: OwnerGoal; // 구단주가 정한 올해 목표 (owner.ts). 시즌이 시작할 때 정한다
+  resign?: ResignPlan; // 감독이 정해 둔 재계약 (오프시즌의 계약 정리에 쓰고 지운다)
+  market?: MarketState; // 이번(또는 지난) 오프시즌의 FA 시장에 감독이 낸 제안과 결과. 다음 오프시즌이 열리면 지운다
   trust?: number; // 구단주의 신임 0~100 (없으면 50). 시즌이 끝날 때 목표와 견줘 오르내린다
   firing?: boolean; // 새 게임에서 '해임 있음'을 골랐다. 없으면 신임이 바닥나도 자리를 지킨다 (이 기능보다 먼저 시작한 저장도 그렇다)
   reviews?: OwnerReview[]; // 해마다의 평가 (맡은 구단이 바뀌어도 이어진다)

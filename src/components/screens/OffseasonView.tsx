@@ -1,5 +1,5 @@
 // 오프시즌: 은퇴, 재계약, 계약이 끝나 떠난 선수, 자유계약 이적, 방출, 해외에서 온 선수, 확장 드래프트, 트레이드 (docs/NBA_PLAN.md 14절).
-// 리그가 오프시즌마다 적는 기록(c.offseason, league.ts의 moved)을 보여 준다. 재계약과 FA는 아직 구단 프런트가 정한다 (감독이 정하는 것은 4단계).
+// 리그가 오프시즌마다 적는 기록(c.offseason, league.ts의 moved)을 보여 준다. 우리 구단의 재계약과 FA 제안은 계약 화면(ContractView)에서 감독이 정한다.
 // 시즌 중에는 지난 오프시즌을 보여 주고, 이번 시즌이 끝나면 계약이 끝나거나 은퇴를 생각할 우리 선수를 미리 보인다.
 import { useState, type ReactNode } from 'react';
 import { FREE_AGENCY, teamName } from '@/game/nba/league';
@@ -79,7 +79,7 @@ function ourRows(c: NbaCareer, log: OffseasonLog): Row[] {
     } else if (m.kind === 'leave') {
       const s = signed.get(m.id);
       const after = s ? (s.to === me ? `다시 우리 구단과 ${deal(season, s.contract)}` : `${wa(teamName(c, s.to!))} ${deal(season, s.contract)}`) : nowText(c, m.id);
-      text = `${m.reason === 'team' ? '구단이 붙잡지 않았다' : '다른 구단을 찾아 떠났다'}${after ? ` · ${after}` : ''}`;
+      text = `${m.reason === 'team' ? '구단이 붙잡지 않았다' : m.reason === 'budget' ? '구단주가 허락하는 연봉 총액을 넘었다' : '다른 구단을 찾아 떠났다'}${after ? ` · ${after}` : ''}`;
     } else if (m.kind === 'expansion') {
       text = m.to === me ? `${teamName(c, m.from!)}에서${gone(m.id)}` : ro(teamName(c, m.to!));
     } else if (m.kind === 'arrive') {
@@ -186,18 +186,24 @@ export default function OffseasonView({ S, act }: ViewProps) {
   const me = c.userTeamId!;
   const team = c.teams[me];
   const log = c.offseason;
-  const drafting = c.phase === 'draft';
+  const drafting = c.phase === 'draft' || c.phase === 'market'; // 오프시즌이 진행 중이다 (드래프트, FA 시장)
   const label = (r: Row) => (r.id ? nameOf({ name: r.name, en: log?.moves.find((m) => m.id === r.id)?.en ?? whereIs(c, r.id).p?.en ?? '' }, S.nameStyle) : r.name);
   const count = (kind: Move['kind']) => (log?.moves ?? []).filter((m) => m.kind === kind).length;
   const sub = log
-    ? `${log.season}년 여름 · ${seasonLabel(log.season)} 시즌을 앞두고${drafting ? ' · 드래프트 중' : ''} · 은퇴 ${count('retire')} · 재계약 ${count('resign')} · 자유계약 입단 ${count('sign')} · 방출 ${count('cut')}`
+    ? `${log.season}년 여름 · ${seasonLabel(log.season)} 시즌을 앞두고${c.phase === 'draft' ? ' · 드래프트 중' : c.phase === 'market' ? ' · FA 시장' : ''} · 은퇴 ${count('retire')} · 재계약 ${count('resign')} · 자유계약 입단 ${count('sign')} · 방출 ${count('cut')}`
     : c.history.length ? `오프시즌의 기록은 다음 오프시즌(${c.season + 1}년 여름)부터 남습니다` : '첫 오프시즌은 1985년 여름입니다';
   const pay = payroll(team);
   return (
     <div className="page">
       <PageTitle title="오프시즌" sub={sub} />
       <Seg label="오프시즌 보기" options={VIEWS} value={view} onChange={(v) => setView(v as keyof typeof VIEWS)} />
-      {drafting && (
+      {c.phase === 'market' && (
+        <div className="notice">
+          드래프트가 끝나 FA 시장이 열렸습니다. 계약 화면에서 제안을 내고 시장을 열면 자유계약 이적과 트레이드, 로스터 정리가 이어집니다.
+          <p className="msg-go"><button className="btn small primary" onClick={() => act('screen', 'contract')}>FA 시장으로 가기</button></p>
+        </div>
+      )}
+      {c.phase === 'draft' && (
         <div className="notice">
           드래프트가 열려 있습니다. 은퇴와 재계약은 끝났고, 드래프트가 끝나면 자유계약 시장과 트레이드, 로스터 정리가 이어집니다.
           <p className="msg-go"><button className="btn small primary" onClick={() => act('screen', 'draft')}>드래프트로 가기</button></p>
@@ -293,14 +299,14 @@ function MarketView({ c, log, act, label, phone }: { c: NbaCareer; log?: Offseas
     <>
       <Panel title={`자유계약 이적 (${moved.length}명)`} flush action={<span className="hint">종합 순{rookies ? ` · 미지명 신인 입단 ${rookies}명은 뺐다` : ''}{waiting ? ` · 계약이 끝나고 아직 갈 곳을 못 찾은 선수 ${waiting}명` : ''}</span>}>
         {signs.length ? <MoveTable rows={signs} act={act} kindCol={false} nameOf={label} />
-          : <p className="muted pad">{c.phase === 'draft' ? '자유계약 시장은 드래프트가 끝나면 열립니다.' : '다른 구단으로 옮긴 자유계약 선수가 없습니다.'}</p>}
+          : <p className="muted pad">{c.phase === 'draft' ? '자유계약 시장은 드래프트가 끝나면 열립니다.' : c.phase === 'market' ? '자유계약 시장이 감독의 제안을 기다리고 있습니다.' : '다른 구단으로 옮긴 자유계약 선수가 없습니다.'}</p>}
         {moved.length > limit && <p className="pad"><button className="btn small ghost" onClick={() => setAll(true)}>나머지 {moved.length - limit}명 더 보기</button></p>}
       </Panel>
       <Panel title="재계약 (종합 상위)" flush>
         {stayed.length ? <MoveTable rows={stayed} act={act} kindCol={false} nameOf={label} /> : <p className="muted pad">재계약한 선수가 없습니다.</p>}
       </Panel>
       <Panel title={`트레이드 (${trades.length}건)`}>
-        {trades.length ? <TradeList c={c} trades={trades} /> : <p className="muted">{c.phase === 'draft' ? '트레이드는 드래프트와 자유계약 시장 뒤에 열립니다.' : '이번 오프시즌에는 트레이드가 없었습니다.'}</p>}
+        {trades.length ? <TradeList c={c} trades={trades} /> : <p className="muted">{c.phase === 'draft' || c.phase === 'market' ? '트레이드는 드래프트와 자유계약 시장 뒤에 열립니다.' : '이번 오프시즌에는 트레이드가 없었습니다.'}</p>}
       </Panel>
       {newClubs.length > 0 && (
         <Panel title="확장 드래프트">

@@ -47,6 +47,8 @@ export const marketValue = (p: NbaPlayer) => ovrOf(p) + upside(p) * 0.6 - Math.m
 export const fairPay = (value: number, age: number) => clamp(lerp(PAY.curve, value) * (1 - PAY.oldCut * Math.max(0, age - PAY.oldFrom + 1)), PAY.min, PAY.max);
 export const askOf = (p: NbaPlayer) => fairPay(marketValue(p), p.age);
 export const yearsFor = (p: NbaPlayer, rng: Rng) => (p.age <= 26 ? rng.int(3, 5) : p.age <= 30 ? rng.int(2, 4) : p.age <= 33 ? rng.int(1, 2) : 1);
+// 화면의 감독이 정하는 계약 연수의 상한: AI 구단이 고르는 연수(yearsFor)의 위쪽 끝. 선수는 이보다 길게 묶이지 않으려 한다
+export const maxYears = (age: number) => (age <= 26 ? 5 : age <= 30 ? 4 : age <= 33 ? 2 : 1);
 
 export const rookieContract = (round: number, pick: number): Contract => round === 1
   ? { salary: PAY.rookieTop - ((PAY.rookieTop - PAY.rookieLast) * (pick - 1)) / 29, years: PAY.rookieYears, rookie: true }

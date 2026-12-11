@@ -4,14 +4,15 @@ import type { BoxTeam } from '@/game/types';
 import type { IncomingOffer, NbaCareer, NbaPlayer, OwnerReview, SeasonSummary, TeamMode, TradeRecord } from '@/game/nba/types';
 import { gamesPlayed, GOAL_LABEL, goalStatus, OWNER, RESULT, trustLabel, VERDICT } from '@/game/nba/owner';
 import { josa, money } from '@/components/shared/nba';
-import { teamName } from '@/game/nba/league';
+import { expiring, marketReady, marketRoom, teamName } from '@/game/nba/league';
+import { askOf, marketValue } from '@/game/nba/contracts';
 import { ovrOf } from '@/game/nba/player';
 import { dateLabel, ROUND_NAME, seasonLabel } from '@/game/nba/calendar';
 import { HONOR } from '@/game/nba/awards';
 import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
 import type { EventOutcome } from '@/game/nba/people';
 
-export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer' | 'owner';
+export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer' | 'owner' | 'contract';
 
 export interface NewsPlayer { id: string; name: string; pos: number; age: number; ovr: number; note?: string }
 
@@ -169,6 +170,8 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
       title: seed ? `플레이오프 진출: ${seed}번 시드` : '플레이오프 탈락',
       summary: `${rec.w}승 ${rec.l}패로 정규 시즌을 마쳤습니다.${seed ? '' : ' 남은 시즌은 다른 구단의 플레이오프를 지켜봅니다.'}`,
     } as NewsDraft);
+    const r = resignNews(c);
+    if (r) out.push(r);
   }
   // 플레이오프 라운드가 끝났다
   if (before.phase === 'playoffs' && c.playoffs && c.playoffs.round > before.round) {
@@ -201,23 +204,27 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
       ],
     } as NewsDraft);
   }
-  // 드래프트가 끝났다 (새 시즌이 열렸다): 1라운드와 우리 지명
-  if (before.season !== c.season && c.history.at(-1)?.draft) {
+  // 드래프트가 끝났다 (FA 시장이 열렸거나 새 시즌이 열렸다): 1라운드와 우리 지명. 시장을 마칠 때는 다시 보내지 않는다
+  if (c.history.at(-1)?.draft && before.phase !== 'market' && c.phase !== 'draft' && (before.season !== c.season || c.phase === 'market')) {
     const first = c.history.at(-1)!.draft!;
+    const year = c.history.at(-1)!.season + 1;
     // 우리가 지명한 선수: 로스터에 못 들어 방출됐거나 트레이드로 떠난 선수도 찾는다
     const mine = new Set([...team.players, ...team.stash].map((p) => p.id));
     const everyone = [...Object.values(c.teams).flatMap((t) => [...t.players, ...t.stash]), ...c.freeAgents];
-    const ours = everyone.filter((p) => p.draft?.year === c.season && p.draft.teamId === c.userTeamId).sort((a, b) => a.draft!.pick - b.draft!.pick);
+    const ours = everyone.filter((p) => p.draft?.year === year && p.draft.teamId === c.userTeamId).sort((a, b) => a.draft!.pick - b.draft!.pick);
     out.push({
-      when: `${c.season} 드래프트`, kind: 'draft', title: `${c.season} 드래프트 결과`,
+      when: `${year} 드래프트`, kind: 'draft', title: `${year} 드래프트 결과`,
       summary: ours.length ? `우리 지명: ${ours.map((p) => `${p.draft!.pick}순위 ${p.name}`).join(', ')}` : '우리 구단은 이번 드래프트에서 지명하지 않았습니다.',
       lines: first.map((x) => `${x.pick}. ${teamName(c, x.teamId)} — ${x.name}${x.realPick ? ` (실제 ${x.realPick}순위)` : ''}`),
       players: ours.map((p) => note(p, `${p.draft!.pick}순위${!mine.has(p.id) ? (c.freeAgents.includes(p) ? ' · 로스터에 못 들어 방출' : ' · 다른 구단으로') : p.arrives ? ` · ${p.arrives}년 합류` : ''}`)),
     } as NewsDraft);
   }
 
-  // 오프시즌의 로스터 변화 (시즌이 바뀌었거나 드래프트가 끝났을 때)
-  if (before.season !== c.season || (before.phase === 'draft' && c.phase !== 'draft')) {
+  // FA 시장이 열렸다 (드래프트가 끝났다) / 시장을 마쳤다
+  if (before.phase !== 'market' && c.phase === 'market') out.push(marketNews(c));
+  if (before.phase === 'market' && c.phase !== 'market') { const r = marketResultNews(c); if (r) out.push(r); }
+  // 오프시즌의 로스터 변화 (시즌이 바뀌었거나 드래프트가 끝나 새 시즌이 열렸을 때. FA 시장에서 멈추면 시장을 마칠 때)
+  if (before.season !== c.season || (before.phase === 'draft' && c.phase !== 'draft' && c.phase !== 'market')) {
     const now = new Set(team.players.map((p) => p.id));
     const left = [...before.roster].filter(([id]) => !now.has(id));
     // 드래프트에서 멈췄으면 그 전에 지나간 은퇴·계약 만료·확장 드래프트는 멈춘 때의 모습(before)에 없으므로 오프시즌 기록에서 더한다
@@ -245,6 +252,61 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
   // 구단주가 올해 목표를 정했다 (새 시즌이 열렸다)
   if (c.goal && c.goal.season === c.season && goalKey(c) !== before.goal) out.push(goalNews(c));
   return out;
+}
+
+// ---------- 계약·FA (league.ts의 setResign·closeMarket, 계약 화면) ----------
+const findAnywhere = (c: NbaCareer, id: string) => [...Object.values(c.teams).flatMap((t) => [...t.players, ...t.stash]), ...c.freeAgents].find((p) => p.id === id);
+
+// 정규 시즌이 끝났다: 계약이 끝나는 우리 선수를 시즌이 끝나기 전에 정해 두라는 프런트의 편지
+function resignNews(c: NbaCareer): NewsDraft | null {
+  const list = expiring(c);
+  if (!list.length) return null;
+  const plan = c.resign?.season === c.season ? c.resign.plan : {};
+  const open = list.filter((p) => !plan[p.id]);
+  return {
+    when: '정규 시즌 종료', kind: 'contract', title: `재계약: 계약이 끝나는 선수 ${list.length}명`,
+    summary: open.length
+      ? `${open.length}명을 아직 정하지 않았습니다. 시즌이 끝나면 바로 재계약을 하니, 계약 화면에서 미리 정하세요. 정하지 않은 선수는 프런트가 정합니다.`
+      : '모두 정해 두었습니다. 시즌이 끝나면 정한 대로 합니다.',
+    players: list.map((p) => note(p, plan[p.id] ? (plan[p.id].keep ? `붙잡는다 · ${plan[p.id].years}년` : '놓아준다') : '정하지 않음')),
+  } as NewsDraft;
+}
+
+// 드래프트가 끝나 FA 시장이 열렸다
+export function marketNews(c: NbaCareer): NewsDraft {
+  const season = c.market!.season;
+  const r = marketRoom(c);
+  const top = marketReady(c).sort((a, b) => marketValue(b) - marketValue(a)).slice(0, 6);
+  return {
+    when: `${season} 오프시즌`, kind: 'contract', title: 'FA 시장이 열렸습니다',
+    summary: `연봉 총액 ${money(season, r.payroll)} (캡의 ${Math.round(r.payroll * 100)}%) · 캡 여유 ${money(season, r.space)} · 중간 규모 예외 ${money(season, r.mle)}. 계약 화면에서 제안을 내고 시장을 여세요.`,
+    lines: ['선수는 연봉과 구단의 매력(지난 시즌 성적, 구단 수준, 뛸 자리)을 함께 보고 가장 나은 제안을 고릅니다. 제안하지 않고 프런트에 맡길 수도 있습니다.'],
+    players: top.map((p) => note(p, `요구 ${money(season, askOf(p))}`)),
+  } as NewsDraft;
+}
+
+// FA 시장을 마쳤다: 우리가 낸 제안의 결과와 데려온 선수
+function marketResultNews(c: NbaCareer): NewsDraft | null {
+  const m = c.market;
+  if (!m?.done) return null;
+  const me = c.userTeamId!;
+  const moves = c.offseason?.season === c.season ? c.offseason.moves : [];
+  const signs = moves.filter((x) => x.kind === 'sign' && x.to === me);
+  const lines = m.delegate ? [] : m.offers.map((o) => {
+    const p = findAnywhere(c, o.id);
+    const to = moves.find((x) => x.kind === 'sign' && x.id === o.id)?.to;
+    const name = p?.name ?? o.id;
+    return to === me ? `영입: ${name} (${o.years}년 ${money(c.season, o.salary)})` : to ? `놓침: ${name} — ${josa(teamName(c, to), '과', '와')} 계약` : `놓침: ${name} — 아직 계약하지 않았다`;
+  });
+  const extra = signs.filter((x) => m.delegate || !m.offers.some((o) => o.id === x.id));
+  if (extra.length) lines.push(...extra.map((x) => `${m.delegate ? '프런트 영입' : '로스터 채우기'}: ${x.name} (${x.contract ? `${x.contract.years}년 ${money(c.season, x.contract.salary)}` : ''})`));
+  const got = signs.length;
+  return {
+    when: `${c.season} 오프시즌`, kind: 'contract',
+    title: m.delegate ? `FA 시장: 프런트가 ${got}명을 데려왔습니다` : `FA 시장 결과: 제안 ${m.offers.length}건 가운데 ${m.offers.filter((o) => signs.some((x) => x.id === o.id)).length}명 영입`,
+    summary: got ? `새로 온 선수: ${signs.map((x) => x.name).join(', ')}` : '새로 데려온 선수가 없습니다.',
+    lines,
+  } as NewsDraft;
 }
 
 // ---------- 구단주 (owner.ts) ----------

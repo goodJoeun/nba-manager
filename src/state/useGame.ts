@@ -10,7 +10,7 @@ import { flushSync } from 'react-dom';
 import { createGame } from '@/game/match/engine';
 import { callsOf, recording, replay } from '@/game/match/replay';
 import type { Call } from '@/game/match/replay';
-import { createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, offerTerms, playDay, resumeNbaCareer, takeJob, teamName, userManager, userPairing } from '@/game/nba/league';
+import { closeMarket, createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, marketOffer, offerTerms, playDay, resumeNbaCareer, setResign, takeJob, teamName, userManager, userPairing } from '@/game/nba/league';
 import { gamesPlayed, OWNER } from '@/game/nba/owner';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
@@ -42,7 +42,7 @@ const INBOX_LIMIT = 200;
 export const SLOTS = [1, 2, 3];
 
 export interface SlotInfo { slot: number; teamId: string; season: number; team: string; when: string; done: boolean }
-export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft' | 'offseason' | 'trade';
+export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft' | 'offseason' | 'trade' | 'contract';
 export type NameStyle = 'kr' | 'en';
 // 여러 날을 한꺼번에 보낼 때 어디서 멈추는가. 플레이오프가 열릴 때, 드래프트에서 내 차례일 때, 새 시즌이 열릴 때는 언제나 멈춘다.
 // gameDay: 우리 경기가 있는 날의 아침 (그날을 보내지 않고 멈춘다. 직접 지휘하러 갈 때)
@@ -297,18 +297,21 @@ function runDay(S: PlayingState, played?: LeagueContext['played']): GameNote[] {
   return notes;
 }
 
+// 멈춘 오프시즌이면 그 화면으로 (드래프트, FA 시장). otherwise: 아니면 갈 화면
+const screenFor = (c: NbaCareer, otherwise: ScreenKey = 'home'): ScreenKey => (c.phase === 'draft' ? 'draft' : c.phase === 'market' ? 'contract' : otherwise);
+
 // 내 차례의 드래프트인가
 export const myPick = (c: NbaCareer) => c.phase === 'draft' && !!c.draft && onTheClock(c.draft)?.teamId === c.userTeamId;
 
 // 여러 날을 보낸다. 한 번에 40ms 안팎씩 나눠 돌려 화면이 멈추지 않게 하고, 멈출 때가 되면 저장한다.
 // command: 우리 경기가 있는 날에 멈췄으면 그 경기를 직접 지휘하러 들어간다
 function simulate(S: PlayingState, rerender: () => void, target: SimTarget, command = false) {
-  if (S.sim || S.match || S.career.finished || S.career.event || S.career.jobs) return; // 감독의 결정을 기다리는 사건이나 해임 뒤의 제안이 있으면 날을 보내지 않는다
+  if (S.sim || S.match || S.career.finished || S.career.event || S.career.jobs || S.career.phase === 'market') return; // 감독의 결정을 기다리는 사건, 해임 뒤의 제안, FA 시장이 있으면 날을 보내지 않는다
   const c = S.career;
   const start = { season: c.season, phase: c.phase, user: c.userTeamId };
   S.sim = { target, days: 0, command };
   const reached = (games: GameNote[]) => {
-    if (c.finished || c.season !== start.season || c.phase === 'draft') return true;
+    if (c.finished || c.season !== start.season || c.phase === 'draft' || c.phase === 'market') return true;
     if (c.event || c.jobs) return true; // 감독이 결정할 사건이 생겼거나 해임되었다
     if (c.phase !== start.phase) return true; // 플레이오프가 열렸다
     if (target === 'day') return true;
@@ -320,6 +323,7 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
     const go = S.sim?.command;
     S.sim = null;
     if (c.phase === 'draft') S.screen = 'draft';
+    else if (c.phase === 'market') S.screen = 'contract';
     else if (go && userPairing(c)) startCommand(S);
     save(S);
     rerender();
@@ -371,7 +375,7 @@ const actions = {
     if (!teamId) { deliver(S, [farewellNews(c)]); save(S); return; }
     deliver(S, [jobNews(c), ...newsAfter(c, before, notes)]);
     S.trade = null; S.teamId = null; S.playerId = null;
-    S.screen = c.phase === 'draft' ? 'draft' : 'home';
+    S.screen = screenFor(c);
     save(S);
   },
   load({ S, rerender }: Ctx, slot: number) {
@@ -383,7 +387,7 @@ const actions = {
       if (!c?.userTeamId) { S.notice = '저장된 게임을 읽지 못했습니다.'; rerender(); return; }
       resumeNbaCareer(c);
       S.career = c; S.slot = slot; S.inbox = inbox ?? [];
-      S.screen = myPick(c) || c.phase === 'draft' ? 'draft' : 'home';
+      S.screen = screenFor(c);
       S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.trade = null; S.lastEvent = null;
       const saved = savedMatchFor(slot, c);
       S.match = saved ? restoreMatch(c, saved) : null; // 치르던 경기가 있으면 경기장에서 이어 한다
@@ -436,7 +440,7 @@ const actions = {
     const P = playing(S);
     // 이번 드래프트에 남은 우리 지명을 모두 스카우트가 한다 (한 번에 한 순번씩, 드래프트가 끝나면 멈춘다)
     for (let i = 0; i < 20 && P.career.phase === 'draft' && myPick(P.career); i++) runDay(P);
-    if (P.career.phase !== 'draft') S.screen = 'offseason'; // 드래프트가 끝나면 오프시즌의 나머지(FA·트레이드·방출)가 지나가 새 시즌이 열린다
+    if (P.career.phase !== 'draft') S.screen = screenFor(P.career, 'offseason'); // 드래프트가 끝나면 FA 시장이 열린다 (감독의 제안을 기다린다)
     save(S);
   },
   draftPick({ S }: Ctx, prospectId: string | null) {
@@ -446,7 +450,23 @@ const actions = {
     const notes: GameNote[] = [];
     draftChoose(c, leagueOf(c, notes), prospectId);
     deliver(S, newsAfter(c, before, notes));
-    if (c.phase !== 'draft') S.screen = 'offseason';
+    if (c.phase !== 'draft') S.screen = screenFor(c, 'offseason');
+    save(S);
+  },
+
+  // 계약·FA (계약 화면)
+  // 시즌이 끝나면 계약이 끝나는 우리 선수: 붙잡는다(연수)/놓아준다/프런트에 맡긴다(null)
+  resign({ S }: Ctx, id: string, keep: boolean | null, years = 1) { if (setResign(playing(S).career, id, keep, years)) save(S); },
+  // FA 시장의 제안 (salary가 null이면 거둔다). 낼 수 없는 제안은 화면이 먼저 막는다 (league.ts marketProblem)
+  marketOffer({ S }: Ctx, id: string, salary: number | null, years = 1) { if (!marketOffer(playing(S).career, id, salary, years)) save(S); },
+  // 시장을 마친다 (delegate: 프런트에 맡긴다). 오프시즌의 나머지가 지나가 새 시즌이 열린다
+  marketClose({ S }: Ctx, delegate = false) {
+    const P = playing(S), c = P.career;
+    if (c.phase !== 'market') return;
+    const before = snapshot(c);
+    const notes: GameNote[] = [];
+    closeMarket(c, leagueOf(c, notes), delegate);
+    deliver(S, newsAfter(c, before, notes));
     save(S);
   },
 
@@ -667,7 +687,7 @@ const actions = {
     runDay(P, { home: m.home, away: m.away, result: m.game.result() });
     const report = S.inbox.find((x) => x.id > before && x.kind === 'game');
     S.playerId = null; S.teamId = null;
-    if (P.career.phase === 'draft') S.screen = 'draft';
+    if (P.career.phase === 'draft' || P.career.phase === 'market') S.screen = screenFor(P.career);
     else if (to === 'report' && report) { report.unread = false; S.screen = 'inbox'; S.messageId = report.id; }
     else { S.screen = 'home'; S.messageId = null; }
     save(S);

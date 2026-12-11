@@ -26,6 +26,7 @@ const NAV: { key: ScreenKey; label: string; icon: IconName }[] = [
   { key: 'standings', label: '순위·플레이오프', icon: 'trophy' },
   { key: 'draft', label: '드래프트', icon: 'training' },
   { key: 'trade', label: '트레이드', icon: 'swap' },
+  { key: 'contract', label: '계약·FA', icon: 'contract' },
   { key: 'offseason', label: '오프시즌', icon: 'cycle' },
   { key: 'teams', label: '구단', icon: 'school' },
   { key: 'leaders', label: '리그 리더', icon: 'chart' },
@@ -39,6 +40,7 @@ const MORE: { key: ScreenKey; note: string }[] = [
   { key: 'tactics', note: '공격·수비 전술과 훈련 강도' },
   { key: 'draft', note: '드래프트 대상자와 지명' },
   { key: 'trade', note: '다른 구단에 트레이드 제안' },
+  { key: 'contract', note: '연봉표·재계약·FA 시장' },
   { key: 'offseason', note: '은퇴·재계약·이적·방출' },
   { key: 'teams', note: '리그의 구단과 로스터' },
   { key: 'leaders', note: '선수별 기록 순위' },
@@ -86,7 +88,7 @@ function MoreSheet({ current, onPick, onFeedback, onExit, onClose }: { current: 
 
 // 진행 버튼들: 지금 단계에서 할 수 있는 것
 function simButtons(c: NbaCareer): { target: SimTarget; label: string; sub: string; main?: boolean }[] {
-  if (c.finished || c.jobs || c.phase === 'draft') return [];
+  if (c.finished || c.jobs || c.phase === 'draft' || c.phase === 'market') return [];
   const next = nextGameOf(c);
   if (c.phase === 'regular') {
     return [
@@ -98,7 +100,7 @@ function simButtons(c: NbaCareer): { target: SimTarget; label: string; sub: stri
   const alive = !!next;
   return [
     alive ? { target: 'nextGame', label: '다음 경기', sub: `결과만 · ${next!.label}`, main: true } : { target: 'day', label: '하루', sub: '다른 구단의 경기를 본다', main: true },
-    { target: 'playoffsEnd', label: '시즌 끝까지', sub: '파이널이 끝나고 드래프트에서 멈춘다' },
+    { target: 'playoffsEnd', label: '시즌 끝까지', sub: '파이널이 끝나면 드래프트나 FA 시장에서 멈춘다' },
   ];
 }
 
@@ -144,6 +146,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     if (S.sim) act('stopSim');
     else if (c.event || c.jobs) setClosed(null);
     else if (myPick(c)) act('screen', 'draft');
+    else if (c.phase === 'market') act('screen', 'contract');
     else if (buttons[0]) act('sim', buttons[0].target);
   };
   useEffect(() => {
@@ -178,6 +181,11 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     <button className={`btn continue ${myPick(c) ? 'alert' : ''}`} onClick={() => act('screen', 'draft')}>
       <span className="c-main">드래프트<Icon name="next" /></span>
       <small>{myPick(c) ? '우리 차례입니다' : '지명이 진행 중입니다'}</small>
+    </button>
+  ) : c.phase === 'market' ? (
+    <button className="btn continue alert" onClick={() => act('screen', 'contract')}>
+      <span className="c-main">FA 시장<Icon name="next" /></span>
+      <small>제안을 내고 시장을 열면 새 시즌으로 갑니다</small>
     </button>
   ) : c.jobs ? (
     <button className="btn continue alert" onClick={() => setClosed(null)}>
@@ -247,6 +255,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
             <Icon name={n.icon} />{n.label}
             {n.key === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
             {n.key === 'draft' && myPick(c) && <span className="badge">!</span>}
+            {n.key === 'contract' && c.phase === 'market' && <span className="badge">!</span>}
           </button>
         ))}
         <div className="side-foot">

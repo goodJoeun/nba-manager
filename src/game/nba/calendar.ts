@@ -26,5 +26,6 @@ export function whenOf(c: NbaCareer): { title: string; sub: string } {
     return { title: ROUND_NAME[po?.round ?? 1] ?? '플레이오프', sub: `${label} 플레이오프` };
   }
   if (c.phase === 'draft') return { title: `${(c.draft?.year ?? c.season + 1)} 드래프트`, sub: `${label} 오프시즌` };
+  if (c.phase === 'market') return { title: `${c.market?.season ?? c.season + 1} FA 시장`, sub: `${label} 오프시즌` };
   return { title: '오프시즌', sub: label };
 }

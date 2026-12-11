@@ -10,15 +10,15 @@ import { teamName } from '@/game/nba/league';
 import { OfferActions } from './TradeView';
 
 const KIND_ICON: Record<NewsKind, IconName> = {
-  welcome: 'inbox', game: 'ball', injury: 'cross', trade: 'squad', playoffs: 'trophy', season: 'trophy', draft: 'training', offseason: 'squad', event: 'bulb', offer: 'swap', owner: 'chart',
+  welcome: 'inbox', game: 'ball', injury: 'cross', trade: 'squad', playoffs: 'trophy', season: 'trophy', draft: 'training', offseason: 'squad', event: 'bulb', offer: 'swap', owner: 'chart', contract: 'contract',
 };
 const FROM: Record<NewsKind, string> = {
-  welcome: '구단 프런트', game: '경기 기록원', injury: '의료진', trade: '구단 프런트', playoffs: '리그 사무국', season: '리그 사무국', draft: '스카우트', offseason: '구단 프런트', event: '코치진', offer: '구단 프런트', owner: '구단주',
+  welcome: '구단 프런트', game: '경기 기록원', injury: '의료진', trade: '구단 프런트', playoffs: '리그 사무국', season: '리그 사무국', draft: '스카우트', offseason: '구단 프런트', event: '코치진', offer: '구단 프런트', owner: '구단주', contract: '구단 프런트',
 };
 const FILTERS = { all: '전체', game: '경기', team: '선수단', league: '리그' };
 type FilterKey = keyof typeof FILTERS;
 const FILTER_OF: Record<NewsKind, FilterKey> = {
-  game: 'game', injury: 'team', offseason: 'team', draft: 'team', welcome: 'team', event: 'team', offer: 'team', owner: 'team', trade: 'league', playoffs: 'league', season: 'league',
+  game: 'game', injury: 'team', offseason: 'team', draft: 'team', welcome: 'team', event: 'team', offer: 'team', owner: 'team', contract: 'team', trade: 'league', playoffs: 'league', season: 'league',
 };
 
 function MessageBody({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
@@ -43,6 +43,7 @@ function MessageBody({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
       {m.kind === 'draft' && c.phase === 'draft' && (
         <p className="msg-go"><button className="btn small primary" onClick={() => act('screen', 'draft')}>드래프트로 가기</button></p>
       )}
+      {m.kind === 'contract' && <p className="msg-go"><button className={`btn small ${c.phase === 'market' ? 'primary' : ''}`} onClick={() => act('screen', 'contract')}><Icon name="contract" />계약 화면으로</button></p>}
       {m.kind === 'offseason' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'offseason')}><Icon name="cycle" />오프시즌 보기</button></p>}
       {m.kind === 'offer' && m.offerId != null && <OfferActions c={c} o={m.season === c.season ? c.offers?.find((o) => o.id === m.offerId) : undefined} act={act} />}
       {m.kind === 'trade' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'trade')}><Icon name="swap" />트레이드 보기</button></p>}

@@ -56,4 +56,5 @@ node scripts/check/nba-trade-screen-check.ts  # 트레이드 화면의 리그 �
 node scripts/check/nba-people-check.ts        # 사기와 사건: 빈도·종류, 사기의 분포, 쉬게 함·출전 정지, 시즌이 바뀔 때 지우기
 node scripts/check/nba-offer-check.ts         # AI 구단이 먼저 내는 트레이드 제안: 빈도, 규칙·기한, 받기·거절·거둬들이기, 모두 받는 감독
 node scripts/check/nba-owner-check.ts         # 구단주: 목표 달성률·신임·해임 빈도, 평가와 결산, 일부러 지는 감독의 해임, 새 구단, 해임 없음
+node scripts/check/nba-contract-check.ts      # 계약·FA: 정해 둔 재계약, FA 시장의 규칙과 결과, 가능성의 어림, 저장 뒤 같은 세계, 욕심 많은 감독
 ```

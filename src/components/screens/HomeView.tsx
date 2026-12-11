@@ -49,6 +49,13 @@ export default function HomeView({ S, act }: ViewProps) {
           <button className="btn primary small" onClick={() => act('screen', 'draft')}>드래프트로</button>
         </div>
       )}
+      {c.phase === 'market' && (
+        <div className="notice">
+          <Icon name="alert" />
+          <span><b>{c.market?.season} FA 시장</b> · 자유계약 선수에게 제안을 내고 시장을 여세요. 프런트에 맡길 수도 있습니다.</span>
+          <button className="btn primary small" onClick={() => act('screen', 'contract')}>FA 시장으로</button>
+        </div>
+      )}
 
       <div className="dash">
         <Panel title="다음 경기" className="span-6">

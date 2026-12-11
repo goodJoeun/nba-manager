@@ -10,6 +10,8 @@ export function makeRng(seed: number) {
   };
   return {
     next,
+    // 지금 상태: makeRng(state())는 여기서부터 같은 수를 이어 낸다 (멈췄다 다시 여는 오프시즌, league.ts의 FA 시장)
+    state: () => a,
     chance: (p: number) => next() < p,
     int: (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1)),
     gauss(mean = 0, sd = 1) {

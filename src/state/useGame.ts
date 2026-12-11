@@ -10,7 +10,7 @@ import { flushSync } from 'react-dom';
 import { createGame } from '@/game/match/engine';
 import { callsOf, recording, replay } from '@/game/match/replay';
 import type { Call } from '@/game/match/replay';
-import { createNbaCareer, draftChoose, liveGame, makeTrade, playDay, resumeNbaCareer, teamName, userManager, userPairing } from '@/game/nba/league';
+import { createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, offerTerms, playDay, resumeNbaCareer, teamName, userManager, userPairing } from '@/game/nba/league';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
 import { resolveEvent } from '@/game/nba/people';
@@ -328,9 +328,10 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
       if (target === 'gameDay' && userPairing(c)) { stop(); return; }
+      const offers = c.offers?.length ?? 0;
       const games = runDay(S);
       S.sim.days++;
-      if (reached(games)) { stop(); return; }
+      if (reached(games) || (c.offers?.length ?? 0) > offers) { stop(); return; } // AI 구단의 트레이드 제안이 왔다
     }
     rerender();
     setTimeout(step, 0);
@@ -449,6 +450,20 @@ const actions = {
   tradeWith({ S }: Ctx, team: string, playerId?: string) {
     const cur = S.trade?.partner === team ? S.trade : { partner: team, give: [], get: [], givePicks: [], getPicks: [] };
     S.trade = playerId && !cur.get.includes(playerId) ? { ...cur, get: [...cur.get, playerId] } : cur;
+    S.screen = 'trade'; S.playerId = null; S.teamId = null; S.messageId = null;
+  },
+  // AI 구단이 낸 제안: 받아들이기(그대로 실행. 상대가 그사이 거둬들였으면 상태만 바뀐다), 거절, 트레이드 화면에서 고치기
+  acceptOffer(ctx: Ctx, id: number) {
+    const o = playing(ctx.S).career.offers?.find((x) => x.id === id && x.status === 'open');
+    if (o) { actions.trade(ctx, offerTerms(o)); save(ctx.S); }
+  },
+  declineOffer({ S }: Ctx, id: number) {
+    if (declineOffer(playing(S).career, id)) save(S);
+  },
+  loadOffer({ S }: Ctx, id: number) {
+    const o = playing(S).career.offers?.find((x) => x.id === id);
+    if (!o) return;
+    S.trade = offerTerms(o);
     S.screen = 'trade'; S.playerId = null; S.teamId = null; S.messageId = null;
   },
   // 상대가 받은 제안을 실행한다 (league.ts makeTrade가 다시 확인한다)

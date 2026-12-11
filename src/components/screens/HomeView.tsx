@@ -1,5 +1,5 @@
 // 홈: 다음 경기, 콘퍼런스 순위의 우리 자리, 최근 경기, 팀 기록 1위, 최근 소식
-import { clubsOf, teamName } from '@/game/nba/league';
+import { clubsOf, teamName, tradeOpen } from '@/game/nba/league';
 import { ovrOf, rebounds } from '@/game/nba/player';
 import { dateLabel, seasonLabel } from '@/game/nba/calendar';
 import { moraleLabel, moraleTone, outLabel, teamMorale } from '@/game/nba/people';
@@ -13,6 +13,7 @@ export default function HomeView({ S, act }: ViewProps) {
   const c = S.career;
   const phone = usePhone();
   const team = userTeam(c);
+  const waiting = (c.offers ?? []).filter((o) => o.status === 'open').length; // AI 구단이 낸 트레이드 제안
   const me = team.id;
   const rec = c.standings[me];
   const next = nextGameOf(c);
@@ -102,6 +103,7 @@ export default function HomeView({ S, act }: ViewProps) {
               return <li key={k}><span className="muted">{k === 'pts' ? '득점' : k === 'reb' ? '리바운드' : '어시스트'} 1위</span>{x ? <span><button className="name-link" onClick={() => act('openPlayer', x.p.id)}>{nameOf(x.p, S.nameStyle)}</button> <b>{x.v}</b></span> : <span className="faint">-</span>}</li>;
             })}
             <li><span className="muted">결장</span><span>{hurt.length ? hurt.map((p) => `${nameOf(p, S.nameStyle)} (${outLabel(p)})`).join(', ') : '없음'}</span></li>
+            {tradeOpen(c) && <li><span className="muted">트레이드 제안</span><span>{waiting ? <button className="name-link" onClick={() => act('screen', 'trade')}>답을 기다리는 제안 {waiting}건</button> : '없음'}</span></li>}
             <li><span className="muted">팀 사기</span><span title="60이 보통입니다. 기대와 견준 승패, 출전 시간, 훈련 강도, 감독의 결정에 따라 오르내리고, 경기력에 영향을 줍니다."><b className={moraleTone(teamMorale(team))}>{moraleLabel(teamMorale(team))}</b> <span className="faint">{Math.round(teamMorale(team))}</span></span></li>
           </ul>
           <h3 className="hint">주전</h3>

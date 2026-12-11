@@ -588,7 +588,8 @@ scripts/nba/build-data.ts   위 셋을 읽어 src/game/nba/data/*.ts 를 쓴다
 - [ ] 계약, 샐러리캡, 신인 계약 (규칙과 AI 쪽은 2단계에서 넣었다: `contracts.ts`, 시즌별 캡, 소프트캡, 신인 계약, 사치세 선)
 - [ ] FA 시장 (AI 구단끼리의 시장은 2단계에서 넣었다: 캡 여유·최저 연봉·중간 규모 예외. 선수는 이기는 팀을 고른다)
 - [x] 트레이드 (지명권 포함): 규칙과 AI 쪽 (`trade.ts`, 오프시즌·시즌 중·마감의 세 창)
-- [x] 트레이드 화면 (3단계의 화면과 함께: 제안 만들기, 상대의 답): 개막 전부터 마감 날까지 아무 날에나 제안하고, 상대는 AI끼리와 같은 눈과 규칙으로 답하며 받지 않으면 역제안을 낸다 (`TradeView`, `league.ts`의 `answerTrade`·`makeTrade`). 확인은 `nba-trade-screen-check.ts`. AI가 감독에게 먼저 제안하는 것은 아직 없다
+- [x] 트레이드 화면 (3단계의 화면과 함께: 제안 만들기, 상대의 답): 개막 전부터 마감 날까지 아무 날에나 제안하고, 상대는 AI끼리와 같은 눈과 규칙으로 답하며 받지 않으면 역제안을 낸다 (`TradeView`, `league.ts`의 `answerTrade`·`makeTrade`). 확인은 `nba-trade-screen-check.ts`
+- [x] AI 구단이 감독에게 먼저 내는 트레이드 제안: 트레이드가 열린 날 밤에 가끔(마감 전 열흘은 더 잦다) AI끼리와 같은 길(`findDeal`)로 찾은 거래가 받은 소식과 트레이드 화면의 '받은 제안'으로 온다. 사흘 안에 받아들이거나, 고쳐서 제안하거나, 거절한다 (`league.ts`의 `rollOffers`·`tendOffers`). 확인은 `nba-offer-check.ts`
 - [x] AI 구단의 운영 상태 (우승권·중간·재건)
 - [ ] 구단주 목표, 신임, 해임과 다른 구단의 제안. 새 게임의 '해임 없음' 옵션 (16절 8번)
 - [x] 트레이드 악용 확인 스크립트 (`scripts/check/nba-trade-check.ts`)

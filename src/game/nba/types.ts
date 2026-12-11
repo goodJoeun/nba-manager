@@ -251,6 +251,17 @@ export interface RetiredPlayer {
 export type EventKey = 'benchTalk' | 'extraWork' | 'quarrel' | 'media' | 'legend' | 'slump' | 'rookie' | 'ache' | 'late';
 export interface CareerEvent { key: EventKey; a: string; b?: string; day: number }
 
+// AI 구단이 감독에게 먼저 낸 트레이드 제안 (league.ts rollOffers). give·get·givePicks·getPicks는 우리 쪽에서 본 것이다
+// (화면의 제안 TradeOffer와 같은 꼴: give = 우리가 보낼 선수). id는 시즌 안에서 고유하다
+export type OfferStatus = 'open' | 'accepted' | 'declined' | 'expired' | 'withdrawn' | 'void';
+export interface IncomingOffer {
+  id: number;
+  partner: string; give: string[]; get: string[]; givePicks: string[]; getPicks: string[];
+  day: number; until: number; // 온 날, 답할 수 있는 마지막 날
+  mode: TeamMode; // 낼 때 상대의 운영 상태
+  status: OfferStatus; // 기다림, 받아들임, 거절, 기한 지남, 상대가 거둬들임(다시 재 보니 손해), 성립하지 않음(선수가 떠났거나 규칙에 걸린다)
+}
+
 // 저장되는 커리어 전체. 고교 판 Career와 나란히 두되, 화면이 함께 쓰는 필드(seed·counter·teams·userTeamId·staff·event …)는 이름을 맞춘다.
 export interface NbaCareer {
   version: 1;
@@ -280,6 +291,7 @@ export interface NbaCareer {
   postStats?: Record<string, StatTotals>; // 이번 플레이오프의 선수 기록 (시즌이 끝나면 커리어 한 줄로 넘기고 지운다)
   finalsStats?: Record<string, StatTotals>; // 이번 파이널의 선수 기록 (파이널 MVP)
   event?: CareerEvent; // 감독의 결정을 기다리는 사건 (people.ts). 화면은 고르기 전에는 다음 날로 넘기지 않는다
+  offers?: IncomingOffer[]; // 이번 시즌에 AI 구단이 감독에게 낸 트레이드 제안 (league.ts). 시즌이 끝나면 지운다
   lastEvent?: { season: number; day: number; key: EventKey }; // 마지막 사건 (같은 사건이 잇따르지 않게, 간격을 두게)
   era: { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number; minutes?: number; ft?: number; orb?: number; blk?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
 }

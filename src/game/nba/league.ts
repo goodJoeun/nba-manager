@@ -17,10 +17,10 @@ import { ageUp, closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_
 import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOver, seriesWinner, shuffleTie, winPct, type Club } from './playoffs.ts';
 import { applyNbaRules, learnEra, seasonRules, type LeagueAverages, type SeasonRules } from './rules.ts';
 import { GAMES, makeSchedule } from './schedule.ts';
-import { accepts, aiTradeView, counterOffer, executeTrade, judge, makeMarket, picksOf, ruleBreak, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type LegalOpts, type Market, type TradeView } from './trade.ts';
+import { accepts, aiTradeView, counterOffer, executeTrade, findDeal, judge, makeMarket, picksOf, ruleBreak, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type LegalOpts, type Market, type Side, type TradeView } from './trade.ts';
 import type { BoxTeam, Composites, Defense, EngineTeam, Focus, GameResult } from '../types.ts';
 import type {
-  Conference, Move, MoveKind, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
+  Conference, IncomingOffer, Move, MoveKind, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
 } from './types.ts';
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -476,6 +476,7 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
     }
     fillInjured(c, ctx);
     if (human && c.phase === 'regular') c.event = rollEvent(c) ?? undefined; // 다음 날 아침 감독에게 올 사건
+    if (human) { tendOffers(c, ctx); if (tradeOpen(c)) rollOffers(c, ctx); } // 다음 날 아침 감독에게 올 트레이드 제안
     return today.length;
   }
   if (c.phase === 'playoffs') {
@@ -595,7 +596,8 @@ export function tradeDesk(c: NbaCareer, ctx: LeagueContext): TradeDesk {
 
 // 상대의 답. rule: 어긋난 규칙과 걸린 쪽(0 우리, 1 상대). lean: 상대 눈으로 받는 가치 / (주는 가치 × 1.05 + 최소 이득), 1 이상이면 받는다.
 // waived: 로스터가 넘쳐 내보낼 선수 (우리, 상대). counter: 상대가 받지 않을 때 받을 만하게 고친 제안 (없으면 null)
-export interface TradeAnswer { deal: Deal; rule: { why: string; side: 0 | 1 } | null; accept: boolean; lean: number; waived: [NbaPlayer[], NbaPlayer[]]; counter: TradeOffer | null }
+// standing: 상대가 먼저 낸, 아직 기다리는 제안과 똑같은 제안이면 그 제안 (상대는 자기가 낸 조건이면 OFFER.honor로 받는다)
+export interface TradeAnswer { deal: Deal; rule: { why: string; side: 0 | 1 } | null; accept: boolean; lean: number; waived: [NbaPlayer[], NbaPlayer[]]; counter: TradeOffer | null; standing: IncomingOffer | null }
 
 function dealOf(c: NbaCareer, offer: TradeOffer): Deal | null {
   const me = c.teams[c.userTeamId!], them = c.teams[offer.partner];
@@ -617,14 +619,15 @@ export function answerTrade(c: NbaCareer, desk: TradeDesk, offer: TradeOffer): T
   const views: [TradeView, TradeView] = [desk.views[me.id], desk.views[them.id]];
   const opts: LegalOpts = { aiTax: [null, TRADE.tax[desk.modes[them.id]]], blocked: new Set(desk.held.keys()) };
   const j = judge(c, deal, 1, views[1]);
-  const accept = accepts(j);
+  const standing = standingOffer(c, offer);
+  const accept = standing ? honors(j) : accepts(j);
   const rule = ruleBreak(c, deal, opts);
   // 역제안: 상대가 받지 않거나 규칙에 어긋날 때 (우리가 보낼 것을 비워 두고 '이 선수에 무엇을 원하는지' 물어도 된다)
   const spare = { players: me.players.filter((p) => !deal.players[0].includes(p)), picks: picksOf(c, me.id).filter((k) => !deal.picks[0].includes(k)) };
   const counter = accept && !rule ? null : counterOffer(c, deal, views, opts, spare);
   return {
     deal, rule, accept, lean: j.received / Math.max(1e-6, j.given * TRADE.margin + j.need),
-    waived: [judge(c, deal, 0, views[0]).waived, j.waived], counter: counter && offerOf(counter),
+    waived: [judge(c, deal, 0, views[0]).waived, j.waived], counter: counter && offerOf(counter), standing,
   };
 }
 
@@ -633,7 +636,9 @@ export function makeTrade(c: NbaCareer, ctx: LeagueContext, offer: TradeOffer): 
   if (!tradeOpen(c)) return null;
   const desk = tradeDesk(c, ctx);
   const a = answerTrade(c, desk, offer);
+  if (a?.standing && (a.rule || !a.accept)) a.standing.status = a.rule ? 'void' : 'withdrawn'; // 상대가 낸 제안인데 이제는 할 수 없다
   if (!a || a.rule || !a.accept) return null;
+  if (a.standing) a.standing.status = 'accepted';
   const log = desk.window === 'offseason' && c.offseason?.season === c.season; // 개막 전의 트레이드는 오프시즌 기록에도 적는다
   const cut = (team: NbaTeam, p: NbaPlayer) => { waive(c, team, p); if (log) moved(c, 'cut', p, { from: team.id }); };
   const rec = executeTrade(c, a.deal, desk.window, [desk.views[a.deal.teams[0].id], desk.views[a.deal.teams[1].id]], cut);
@@ -648,6 +653,88 @@ export function makeTrade(c: NbaCareer, ctx: LeagueContext, offer: TradeOffer): 
     coachTactics(team, rules);
   }
   return rec;
+}
+
+// ---------- AI 구단이 먼저 내는 제안 ----------
+// 트레이드가 열린 날 밤에 가끔, AI 구단 하나가 감독에게 제안한다 (다음 날 아침 받은 소식으로 온다). AI끼리의 트레이드와 같은 길(findDeal)로 찾는다:
+// 제안하는 AI는 자기 눈으로 손해가 아니고(TRADE.propose), 우리 쪽은 우리 구단과 같은 운영 상태의 AI라면 받을 만하다(TRADE.margin).
+// 그래서 제안은 'AI의 눈으로 공정한' 거래다. 실제로 좋은지는 감독이 판단한다 (AI는 선수의 앞날을 경력만큼만 안다).
+// 사건처럼 리그의 난수 흐름과 따로 시드·시즌·날로 뽑아, 제안을 받지 않으면 리그는 제안이 없을 때와 같다.
+// 제안은 며칠 기다리고(OFFER.life, 마감 날을 넘지 않는다), 밤마다 다시 재 본다: 선수가 떠났거나 규칙에 걸리면 성립하지 않고,
+// 그사이 부상·이적으로 상대의 손익이 OFFER.honor 아래로 떨어지면 거둬들인다. 받아들이는 것은 화면의 제안과 같다(makeTrade).
+export const OFFER = {
+  chance: 0.12, // 트레이드가 열린 날 밤마다 제안을 찾아볼 확률 (한 시즌 일곱 건 안팎. 캡을 크게 넘긴 구단은 연봉 맞추기 때문에 적다)
+  rush: { days: 10, mult: 2.5 }, // 마감 전 열흘은 더 잦다
+  preseason: 0.8, // 개막 전(0일)에 제안이 올 확률
+  tries: 10, // 한 번에 찾아보는 구단 수. 상대 하나와 맞는 거래가 있는 것은 17%쯤이라, 열 곳을 보면 85%쯤 찾는다 (findDeal 한 번에 2ms)
+  appetite: { contend: 1, middle: 0.5, rebuild: 1 } as Record<TeamMode, number>, // 운영 상태별로 나서는 정도 (AI 창의 shop과 같은 결)
+  life: 3, // 답할 수 있는 날 수 (오는 날 포함)
+  cooldown: 14, // 같은 구단이 다시 제안하기까지의 날
+  maxOpen: 3, // 한꺼번에 기다리는 제안의 수
+  honor: 0.95, // 상대가 낸 조건 그대로면: 받는 가치 ≥ 주는 가치 × honor (최소 이득 없이)
+};
+const honors = (j: Judgement) => j.received >= j.given * OFFER.honor;
+const offerRng = (c: NbaCareer) => makeRng(Math.floor(unitHash(`offer:${c.seed}:${c.season}:${c.dayIndex}`) * 2 ** 32));
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+// 화면의 제안이 상대가 먼저 낸, 아직 기다리는 제안과 같은가
+function standingOffer(c: NbaCareer, offer: TradeOffer): IncomingOffer | null {
+  return (c.offers ?? []).find((o) => o.status === 'open' && o.partner === offer.partner && c.dayIndex <= o.until
+    && sameIds(o.give, offer.give) && sameIds(o.get, offer.get) && sameIds(o.givePicks, offer.givePicks) && sameIds(o.getPicks, offer.getPicks)) ?? null;
+}
+export const offerTerms = (o: IncomingOffer): TradeOffer => ({ partner: o.partner, give: [...o.give], get: [...o.get], givePicks: [...o.givePicks], getPicks: [...o.getPicks] });
+
+function rollOffers(c: NbaCareer, ctx: LeagueContext) {
+  const me = c.userTeamId;
+  if (!me || !tradeOpen(c)) return;
+  const offers = c.offers ?? [];
+  if (offers.filter((o) => o.status === 'open').length >= OFFER.maxOpen) return;
+  const rng = offerRng(c);
+  const lastDay = tradeDay(c, 'deadline') - 1; // 마감 날
+  const chance = c.dayIndex === 0 ? OFFER.preseason : OFFER.chance * (lastDay - c.dayIndex < OFFER.rush.days ? OFFER.rush.mult : 1);
+  if (!rng.chance(chance)) return;
+  const desk = tradeDesk(c, ctx);
+  const recent = new Set(offers.filter((o) => c.dayIndex - o.day < OFFER.cooldown).map((o) => o.partner));
+  const mine = desk.modes[me];
+  // 상대: 운영 상태가 반대인 구단(우승권 ↔ 재건)과 나서는 구단을 먼저
+  const fit = (m: TeamMode) => ((m === 'contend' && mine === 'rebuild') || (m === 'rebuild' && mine === 'contend') ? 1 : 0);
+  const order = Object.keys(c.teams).filter((id) => id !== me && !recent.has(id))
+    .map((id) => ({ id, r: rng.next() * (OFFER.appetite[desk.modes[id]] + fit(desk.modes[id])) })).sort((x, y) => y.r - x.r).slice(0, OFFER.tries);
+  const blocked = new Set(desk.held.keys());
+  const us: Side = { team: c.teams[me], view: desk.views[me], margin: TRADE.margin, tax: null };
+  for (const { id } of order) {
+    const mode = desk.modes[id];
+    const deal = findDeal(c, { team: c.teams[id], view: desk.views[id], margin: TRADE.propose, tax: TRADE.tax[mode] }, us, blocked, rng);
+    if (!deal) continue;
+    const give = deal.players[1].map((p) => p.id), get = deal.players[0].map((p) => p.id);
+    if (offers.some((o) => o.partner === id && sameIds(o.give, give) && sameIds(o.get, get))) continue; // 이번 시즌에 낸 것과 같은 선수끼리의 제안은 다시 내지 않는다
+    (c.offers ??= []).push({
+      id: (offers.at(-1)?.id ?? 0) + 1, partner: id, give, get, givePicks: [...deal.picks[1]], getPicks: [...deal.picks[0]],
+      day: c.dayIndex, until: Math.min(lastDay, c.dayIndex + OFFER.life - 1), mode, status: 'open',
+    });
+    return;
+  }
+}
+
+// 기다리는 제안을 밤마다 돌본다: 기한이 지났거나 마감이면 끝, 선수가 떠났거나 규칙에 걸리면 성립하지 않음, 상대의 손익이 떨어졌으면 거둬들임
+function tendOffers(c: NbaCareer, ctx: LeagueContext) {
+  const open = (c.offers ?? []).filter((o) => o.status === 'open');
+  if (!open.length) return;
+  let desk: TradeDesk | null = null;
+  for (const o of open) {
+    if (!tradeOpen(c) || c.dayIndex > o.until) { o.status = 'expired'; continue; }
+    desk ??= tradeDesk(c, ctx);
+    const a = answerTrade(c, desk, offerTerms(o));
+    if (!a || a.rule) o.status = 'void';
+    else if (!a.accept) o.status = 'withdrawn';
+  }
+}
+
+// 감독이 제안을 거절한다
+export function declineOffer(c: NbaCareer, id: number): boolean {
+  const o = c.offers?.find((x) => x.id === id && x.status === 'open');
+  if (!o) return false;
+  o.status = 'declined';
+  return true;
 }
 
 // 부상자가 많아 뛸 선수가 모자라면 자유계약 선수를 최저 연봉으로 데려온다
@@ -772,7 +859,7 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
   }
   for (const p of c.freeAgents) { develop(rng, p, { minutes: 0, intensity: 'normal', staff: 1, extra: p.extraDev }); ageUp(p); }
   // 사기와 결정의 몫은 시즌마다 새로 (people.ts). 감독이 쉬게 한 결장도 여기서 끝난다
-  delete c.event;
+  delete c.event; delete c.offers;
   for (const p of [...Object.values(c.teams).flatMap((t) => t.players), ...c.freeAgents]) {
     delete p.morale; delete p.extraDev;
     if (p.absence) { p.injuredDays = 0; delete p.absence; }
@@ -927,6 +1014,7 @@ function afterDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng) {
   // 9) 구단 수준
   for (const team of Object.values(c.teams)) updatePrestige(c, team, summary);
   startSeason(c, rng, ctx);
+  if (humanOf(c, ctx)) rollOffers(c, ctx); // 개막 전(0일)의 제안
 }
 
 // 우승·성적에 따라 오르내리고, 전통 쪽으로 조금씩 되돌아간다

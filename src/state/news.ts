@@ -1,7 +1,8 @@
 // 받은 소식: 하루(또는 여러 날)를 보내기 전과 뒤의 리그를 견주어 감독에게 오는 소식으로 만든다.
 // 소식은 따로 저장되므로, 나중에 선수가 은퇴하거나 구단 이름이 바뀌어도 읽을 수 있게 이름을 미리 풀어 둔다.
 import type { BoxTeam } from '@/game/types';
-import type { NbaCareer, NbaPlayer, SeasonSummary, TradeRecord } from '@/game/nba/types';
+import type { IncomingOffer, NbaCareer, NbaPlayer, SeasonSummary, TeamMode, TradeRecord } from '@/game/nba/types';
+import { josa, money } from '@/components/shared/nba';
 import { teamName } from '@/game/nba/league';
 import { ovrOf } from '@/game/nba/player';
 import { dateLabel, ROUND_NAME, seasonLabel } from '@/game/nba/calendar';
@@ -9,7 +10,7 @@ import { HONOR } from '@/game/nba/awards';
 import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
 import type { EventOutcome } from '@/game/nba/people';
 
-export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event';
+export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer';
 
 export interface NewsPlayer { id: string; name: string; pos: number; age: number; ovr: number; note?: string }
 
@@ -26,6 +27,7 @@ export interface News {
   box?: BoxTeam[]; // 우리 경기의 박스스코어 (홈, 원정)
   lines?: string[]; // 본문 줄
   players?: NewsPlayer[];
+  offerId?: number; // AI 구단이 낸 트레이드 제안 (그 시즌의 c.offers). 받은 소식에서 바로 답한다
 }
 export type NewsDraft = Omit<News, 'id' | 'unread' | 'season'> & { season?: number };
 
@@ -36,7 +38,7 @@ export interface GameNote { kind: 'regular' | 'playoff' | 'final'; home: string;
 export interface Snapshot {
   season: number; phase: NbaCareer['phase']; round: number; dayIndex: number;
   roster: Map<string, { name: string; injured: number; pos: number; age: number; ovr: number }>;
-  trades: number; history: number; draftIndex: number; finished: boolean;
+  trades: number; history: number; draftIndex: number; finished: boolean; offers: number;
 }
 
 const userOf = (c: NbaCareer) => c.teams[c.userTeamId!];
@@ -44,7 +46,7 @@ export function snapshot(c: NbaCareer): Snapshot {
   return {
     season: c.season, phase: c.phase, round: c.playoffs?.round ?? 0, dayIndex: c.dayIndex,
     roster: new Map(userOf(c).players.map((p) => [p.id, { name: p.name, injured: p.injuredDays, pos: p.pos, age: p.age, ovr: ovrOf(p) }])),
-    trades: c.trades?.length ?? 0, history: c.history.length, draftIndex: c.draft?.index ?? 0, finished: !!c.finished,
+    trades: c.trades?.length ?? 0, history: c.history.length, draftIndex: c.draft?.index ?? 0, finished: !!c.finished, offers: c.offers?.length ?? 0,
   };
 }
 
@@ -89,10 +91,40 @@ export function eventNews(r: EventOutcome): NewsDraft {
   return { season: r.season, when: dateLabel(r.season, r.day), kind: 'event', from: r.from, title: r.title, summary: `감독의 결정: ${r.chosen}`, lines: [...r.body, ...r.result] };
 }
 
+// AI 구단이 낸 트레이드 제안 (league.ts rollOffers)
+const MODE_WHY: Record<TeamMode, string> = {
+  contend: '우승을 노리고 있어 바로 뛸 선수를 찾습니다.',
+  middle: '로스터를 손보려 합니다.',
+  rebuild: '재건 중이라 젊은 선수와 앞날을 모읍니다.',
+};
+export function offerNews(c: NbaCareer, o: IncomingOffer): NewsDraft {
+  const them = c.teams[o.partner], name = teamName(c, o.partner);
+  const pick = (ids: string[], from: NbaPlayer[]) => ids.map((id) => from.find((p) => p.id === id)).filter((p): p is NbaPlayer => !!p);
+  const get = pick(o.get, them.players), give = pick(o.give, userOf(c).players);
+  const list = (ps: NbaPlayer[], picks: string[]) => [...ps.map((p) => p.name), ...picks.map(pickName)].join(', ') || '없음';
+  const deal = (p: NbaPlayer, side: string) => note(p, `${side} · ${money(c.season, p.contract.salary)} ${p.contract.years}년`);
+  return {
+    when: dateLabel(c.season, o.day), kind: 'offer', from: `${name} 프런트`,
+    title: `${name}의 트레이드 제안`,
+    summary: `받음 ${list(get, o.getPicks)} · 보냄 ${list(give, o.givePicks)}`,
+    // 선수는 아래 목록(players)에 받음·보냄으로 보이므로, 본문에는 지명권만 적는다
+    lines: [
+      `${josa(name, '은', '는')} ${MODE_WHY[o.mode]}`,
+      ...(o.getPicks.length ? [`받는 지명권: ${o.getPicks.map(pickName).join(', ')}`] : []),
+      ...(o.givePicks.length ? [`보내는 지명권: ${o.givePicks.map(pickName).join(', ')}`] : []),
+      `${dateLabel(c.season, o.until)}까지 답할 수 있습니다. 트레이드 화면에서 고쳐 다시 제안할 수도 있습니다.`,
+    ],
+    players: [...get.map((p) => deal(p, '받음')), ...give.map((p) => deal(p, '보냄'))],
+    offerId: o.id,
+  };
+}
+
 export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): NewsDraft[] {
   const out: NewsDraft[] = [];
   const team = userOf(c);
-  const when = c.phase === 'regular' ? dateLabel(c.season, Math.max(0, c.dayIndex - 1)) : c.phase === 'playoffs' ? ROUND_NAME[c.playoffs?.round ?? 1] : '오프시즌';
+  // 하루를 보냈으면 그날(어제), 날을 보내지 않은 일(화면의 트레이드)이면 오늘
+  const today = before.season === c.season && before.phase === c.phase && before.dayIndex === c.dayIndex;
+  const when = c.phase === 'regular' ? dateLabel(c.season, today ? c.dayIndex : Math.max(0, c.dayIndex - 1)) : c.phase === 'playoffs' ? ROUND_NAME[c.playoffs?.round ?? 1] : '오프시즌';
   for (const g of games) out.push(gameNews(c, g, before.phase === 'regular' ? dateLabel(before.season, before.dayIndex) : ROUND_NAME[before.round] ?? '플레이오프'));
 
   // 부상: 새로 다친 우리 선수
@@ -119,6 +151,9 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
     when, kind: 'trade', title: `리그 트레이드 ${league.length}건`, summary: league.map((r) => `${teamName(c, r.teams[0])} ↔ ${teamName(c, r.teams[1])}`).join(' · '),
     lines: league.map((r) => `${teamName(c, r.teams[0])} → ${names(c, r.players[0], r) || '지명권'} / ${teamName(c, r.teams[1])} → ${names(c, r.players[1], r) || '지명권'}`),
   } as NewsDraft);
+
+  // AI 구단이 낸 트레이드 제안
+  for (const o of (c.offers ?? []).slice(before.season === c.season ? before.offers : 0)) out.push(offerNews(c, o));
 
   // 정규 시즌이 끝나 플레이오프가 열렸다
   if (before.phase === 'regular' && c.phase === 'playoffs') {

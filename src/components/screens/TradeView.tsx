@@ -12,7 +12,7 @@ import { seasonRules } from '@/game/nba/rules';
 import { dateLabel, seasonLabel } from '@/game/nba/calendar';
 import { ovrOf } from '@/game/nba/player';
 import { outLabel } from '@/game/nba/people';
-import type { NbaCareer, NbaPlayer, NbaTeam, TeamMode, TradeRecord } from '@/game/nba/types';
+import type { IncomingOffer, NbaCareer, NbaPlayer, NbaTeam, OfferStatus, TeamMode, TradeRecord } from '@/game/nba/types';
 import type { NameStyle } from '@/state/useGame';
 import { Attr, Icon, PageTitle, Panel, POS, PosBadge, Seg, Select, usePhone } from '@/components/shared/ui';
 import type { Act, ViewProps } from '@/components/shared/ui';
@@ -20,7 +20,7 @@ import { Crest } from '@/components/shared/crest';
 import { josa, money, nameOf } from '@/components/shared/nba';
 import { TradeList } from './OffseasonView';
 
-const VIEWS = { make: '제안 만들기', season: '이번 시즌 트레이드' };
+const VIEWS = { make: '제안 만들기', offers: '받은 제안', season: '이번 시즌 트레이드' };
 const MODE_NAME: Record<TeamMode, string> = { contend: '우승 도전', middle: '중간', rebuild: '재건' };
 // 운영 상태에 따라 무엇을 크게 보는지 (trade.ts의 가치: 우승권은 올해, 재건은 2~4년 뒤를 크게 본다)
 const MODE_WANTS: Record<TeamMode, string> = {
@@ -70,7 +70,9 @@ export default function TradeView({ S, act }: ViewProps) {
   const phone = usePhone();
   const me = c.userTeamId!;
   const team = c.teams[me];
-  const [view, setView] = useState<keyof typeof VIEWS>('make');
+  const waiting = (c.offers ?? []).filter((o) => o.status === 'open').length;
+  // AI 구단의 제안이 기다리고 있고 만들던 제안이 비었으면 받은 제안부터 보인다
+  const [view, setView] = useState<keyof typeof VIEWS>(() => (waiting && !(S.trade && (S.trade.give.length || S.trade.get.length || S.trade.givePicks.length || S.trade.getPicks.length)) ? 'offers' : 'make'));
   const [asked, setAsked] = useState<string | null>(null); // 제안한 것 (이 제안의 답을 보인다. 제안을 고치면 사라진다)
   const others = Object.keys(c.teams).filter((id) => id !== me).sort((a, b) => teamName(c, a).localeCompare(teamName(c, b), 'ko'));
   const raw = S.trade && S.trade.partner !== me && c.teams[S.trade.partner] ? S.trade : empty(others[0]);
@@ -101,8 +103,9 @@ export default function TradeView({ S, act }: ViewProps) {
   return (
     <div className="page">
       <PageTitle title="트레이드" sub={sub} />
-      <Seg label="트레이드 보기" options={VIEWS} value={view} onChange={(v) => setView(v as keyof typeof VIEWS)} />
+      <Seg label="트레이드 보기" options={{ ...VIEWS, offers: waiting ? `받은 제안 ${waiting}` : VIEWS.offers }} value={view} onChange={(v) => setView(v as keyof typeof VIEWS)} />
       {view === 'season' && <SeasonTrades c={c} />}
+      {view === 'offers' && <OfferList c={c} act={act} nameStyle={S.nameStyle} onLoad={() => { setView('make'); setAsked(null); }} />}
       {view === 'make' && !open && <div className="notice"><Icon name="swap" /><span>{closed}</span></div>}
       {view === 'make' && open && desk && (
         <>
@@ -251,7 +254,7 @@ function AnswerBox({ c, offer, answer, nameStyle, confirm, apply }: { c: NbaCare
   if (answer.accept && !answer.rule) {
     return (
       <div className="trade-answer ok">
-        <p><b>{themName}의 답:</b> {answer.lean >= 1.5 ? '기꺼이 받겠습니다.' : '받겠습니다.'}</p>
+        <p><b>{themName}의 답:</b> {answer.standing ? '저희가 낸 제안 그대로입니다. 받아들이시면 바로 진행합니다.' : answer.lean >= 1.5 ? '기꺼이 받겠습니다.' : '받겠습니다.'}</p>
         <div className="row" style={{ gap: 8 }}><button className="btn primary" onClick={confirm}>트레이드 확정</button></div>
       </div>
     );
@@ -276,6 +279,71 @@ function AnswerBox({ c, offer, answer, nameStyle, confirm, apply }: { c: NbaCare
         </>
       ) : <p className="muted" style={{ marginTop: 8 }}>받을 만하게 고칠 길을 찾지 못했습니다. 상대가 크게 보는 선수나 지명권을 더해 보세요.</p>}
     </div>
+  );
+}
+
+// ---------- AI 구단이 먼저 낸 제안 ----------
+
+const OFFER_STATUS: Record<OfferStatus, string> = {
+  open: '답을 기다립니다.', accepted: '받아들였습니다.', declined: '거절했습니다.', expired: '답할 기한이 지났습니다.',
+  withdrawn: '상대가 거둬들였습니다. 그사이 부상이나 이적으로 사정이 바뀌었습니다.', void: '그사이 선수가 떠났거나 규칙에 걸려 성립하지 않습니다.',
+};
+// 제안에 답하는 줄: 받아들이기(한 번 더 묻는다), 고쳐서 제안하기(트레이드 화면에 옮긴다), 거절하기. 끝난 제안은 어떻게 끝났는지
+export function OfferActions({ c, o, act, onLoad }: { c: NbaCareer; o: IncomingOffer | undefined; act: Act; onLoad?: () => void }) {
+  const [sure, setSure] = useState(false);
+  if (!o) return <p className="muted">지난 시즌의 제안입니다.</p>;
+  if (o.status !== 'open' || !tradeOpen(c) || c.dayIndex > o.until) return <p className={o.status === 'accepted' ? 'good' : 'muted'}>{OFFER_STATUS[o.status === 'open' ? 'expired' : o.status]}</p>;
+  return (
+    <div className="offer-acts">
+      {sure ? (
+        <>
+          <span>이대로 트레이드를 확정할까요?</span>
+          <button className="btn small primary" onClick={() => { setSure(false); act('acceptOffer', o.id); }}>확정</button>
+          <button className="btn small ghost" onClick={() => setSure(false)}>취소</button>
+        </>
+      ) : (
+        <>
+          <button className="btn small primary" onClick={() => setSure(true)}>받아들이기</button>
+          <button className="btn small" onClick={() => { act('loadOffer', o.id); onLoad?.(); }}><Icon name="swap" />고쳐서 제안하기</button>
+          <button className="btn small ghost" onClick={() => act('declineOffer', o.id)}>거절하기</button>
+          <span className="hint">{o.until === c.dayIndex ? '오늘까지' : `${dateLabel(c.season, o.until)}까지`}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+// 리그의 어디에 있든 선수를 찾는다 (제안 뒤에 다른 곳으로 간 선수도 이름을 보인다)
+const anyPlayer = (c: NbaCareer, id: string) => Object.values(c.teams).flatMap((t) => t.players).find((p) => p.id === id) ?? c.freeAgents.find((p) => p.id === id);
+
+function OfferList({ c, act, nameStyle, onLoad }: { c: NbaCareer; act: Act; nameStyle: NameStyle; onLoad: () => void }) {
+  const list = (c.offers ?? []).slice().sort((a, b) => Number(b.status === 'open') - Number(a.status === 'open') || b.id - a.id);
+  if (!list.length) return <div className="notice"><Icon name="swap" /><span>이번 시즌에는 아직 받은 제안이 없습니다. 트레이드가 열려 있는 동안(개막 전부터 마감 날까지) AI 구단이 가끔 먼저 제안하고, 마감이 다가오면 잦아집니다.</span></div>;
+  const side = (ids: string[], picks: string[], from: string) => (
+    <ul className="lines">
+      {ids.map((id) => { const p = anyPlayer(c, id); return (
+        <li key={id}>
+          <span>{p ? <><PosBadge pos={p.pos} /> <button className="name-link" onClick={() => act('openPlayer', p.id)}>{nameOf(p, nameStyle)}</button> <span className="muted">{p.age}세 · {contractText(c, p)}</span></> : <span className="muted">떠난 선수</span>}</span>
+          {p && <Attr v={ovrOf(p)} />}
+        </li>
+      ); })}
+      {picks.map((k) => <li key={k}><span>{pickLabel(c, k, from)} 지명권</span></li>)}
+      {!ids.length && !picks.length && <li><span className="muted">없음</span></li>}
+    </ul>
+  );
+  return (
+    <>
+      {list.map((o) => (
+        <Panel key={o.id} title={`${teamName(c, o.partner)}의 제안`} className={`offer-card ${o.status === 'open' ? 'open' : ''}`}
+          action={<span className="hint">{dateLabel(c.season, o.day)} · {MODE_NAME[o.mode]}</span>}>
+          <div className="offer-sides">
+            <div><h3>받는 것</h3>{side(o.get, o.getPicks, o.partner)}</div>
+            <div><h3>보내는 것</h3>{side(o.give, o.givePicks, c.userTeamId!)}</div>
+          </div>
+          <OfferActions c={c} o={o} act={act} onLoad={onLoad} />
+        </Panel>
+      ))}
+    </>
   );
 }
 

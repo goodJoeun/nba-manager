@@ -1,6 +1,7 @@
 // 사용법: node scripts/check/nba-aging-check.ts [시드, 기본 1] [시즌 수, 기본 20]
 // 선수의 성장·하락·은퇴가 리그를 부풀리거나 쪼그라뜨리지 않고 실제 역사의 나이 곡선을 따르는지 본다 (docs/NBA_PLAN.md 7.5절).
-//   리그 수준(로스터의 상위 184명 = 1984-85 구단 23개 × 8명의 평균 종합)이 1984-85 개막에서 바뀐 만큼이 실제 역사의 ±1 안이다.
+//   리그 수준(로스터의 상위 184명 = 1984-85 구단 23개 × 8명의 평균 종합)이 1984-85 개막에서 바뀐 만큼이 실제 역사의 ±1 안이다
+//   (확장한 해와 그 이듬해는 확장 직전 해의 값부터 그 해의 값까지의 ±1: 실제는 그해에 바로 오르고 이 세계는 두 시즌쯤에 걸쳐 따라간다, real-level.ts의 realRange).
 //   구단 수와 상관없이 같은 사람 수로 재야 확장 구단이 선수를 나눠 가지는 효과가 빠진다. 실제 역사를 같은 식으로 재면
 //   리그가 커지며 1984 72.6 → 2003 74.8 → 2024 75.8로 오른다 (scripts/nba/real-level.ts). 새로 드는 선수의 전성기가 그 기록에서 오므로
 //   성장·하락이 치우치지 않으면 이 세계도 그만큼 따라 오른다
@@ -12,7 +13,7 @@
 //   다섯 시즌 넘게 뛴 은퇴 선수의 평균 은퇴 나이가 31~36세
 import { createNbaCareer, leagueLevel, simulateSeason } from '../../src/game/nba/league.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
-import { realChange, TOP_184 } from '../nba/real-level.ts';
+import { realChange, realRange, TOP_184 } from '../nba/real-level.ts';
 
 let failed = 0;
 const check = (ok: boolean, label: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failed++; };
@@ -48,8 +49,10 @@ while (!c.finished) {
 }
 for (const r of c.retired) if (r.real && r.real.peak >= 85 && r.draft && r.draft.year >= 1985 && r.draft.year <= c.lastSeason - 8) best.set(r.id, { real: r.real.peak, best: Math.max(best.get(r.id)?.best ?? 0, r.peakOvr) });
 
+// 확장한 해와 그 이듬해는 확장 직전 해의 실제 값부터 그 해의 실제 값까지를 따라가는 중으로 본다 (real-level.ts의 realRange)
 const real = seasons.map((s) => realChange(TOP_184, s));
-check(drift.every((x, i) => Math.abs(x - real[i]) <= 1), `리그 수준(상위 184명 평균, 처음 ${league0.toFixed(1)})의 변화가 실제 역사의 ±1 안 (${SEASONS}시즌, 이 세계/실제): ${drift.map((x, i) => `${fx(x)}/${fx(real[i])}`).join(' ')}`);
+const range = seasons.map((s) => realRange(TOP_184, s));
+check(drift.every((x, i) => x >= range[i][0] - 1 && x <= range[i][1] + 1), `리그 수준(상위 184명 평균, 처음 ${league0.toFixed(1)})의 변화가 실제 역사의 ±1 안 (${SEASONS}시즌, 이 세계/실제, *는 확장 뒤 따라가는 해): ${drift.map((x, i) => `${fx(x)}/${fx(real[i])}${range[i][0] !== range[i][1] ? '*' : ''}`).join(' ')}`);
 
 const g = (a: number) => mean(gap.get(a) ?? []);
 const ages = Object.keys(REAL_GAP).map(Number).filter((a) => (gap.get(a)?.length ?? 0) >= 15);

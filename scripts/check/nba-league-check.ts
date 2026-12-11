@@ -1,6 +1,6 @@
 // 사용법: node scripts/check/nba-league-check.ts [시드, 기본 1]
 // 2단계 '리그 한 바퀴'가 끝났다고 보는 기준 (docs/NBA_PLAN.md 15절): 1984-85부터 10시즌(1993-94까지)이 무인으로 돈다.
-//   리그 수준이 1984-85 개막에서 바뀐 만큼이 실제 역사(scripts/nba/real-level.ts)가 바뀐 만큼의 ±1 안 — 구단마다 상위 8명 평균(구단의 전력)과
+//   리그 수준이 1984-85 개막에서 바뀐 만큼이 실제 역사(scripts/nba/real-level.ts)가 바뀐 만큼의 ±1 안 (확장한 해와 그 이듬해는 확장 직전 해의 값부터 그 해의 값까지의 ±1) — 구단마다 상위 8명 평균(구단의 전력)과
 //   로스터의 상위 184명(1984-85 구단 23개 × 8명) 평균(같은 사람 수로 잰 리그 수준) 둘 다. 최다승 팀이 55~68승, 최하위가 15~28승(10시즌 평균), 한 시즌이 5초 안
 // 그 밖에 한 바퀴가 규칙대로 도는지: 구단마다 82경기(홈 41±2), 개막 로스터가 한도 안, 우승·파이널 MVP·MVP·신인왕, 드래프트 신인 합류,
 // 확장 구단(1988 샬럿·마이애미, 1989 올랜도·미네소타)의 합류, 연봉 총액, 능력치에 숫자가 아닌 값이 없는지, 같은 시드가 같은 세계로 시작하는지.
@@ -9,7 +9,7 @@ import { payroll } from '../../src/game/nba/contracts.ts';
 import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
 import { seasonRules } from '../../src/game/nba/rules.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
-import { realChange, TEAM_TOP8, TOP_184 } from '../nba/real-level.ts';
+import { realChange, realRange, TEAM_TOP8, TOP_184 } from '../nba/real-level.ts';
 
 let failed = 0;
 const check = (ok: boolean, label: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failed++; };
@@ -87,9 +87,10 @@ check(awards, '해마다 우승, MVP, 신인왕, 파이널 MVP, 올-NBA 세 팀'
 check(rookies, '해마다 드래프트 1라운드가 차고 신인이 로스터에 들어온다');
 check(['CHH', 'MIA', 'ORL', 'MIN'].every((id) => c.teams[id]?.players.length), '확장 구단 넷이 합류해 선수가 있다');
 const sg = (x: number) => (x >= 0 ? '+' : '') + fx(x);
+// 확장한 해와 그 이듬해는 확장 직전 해의 실제 값부터 그 해의 실제 값까지를 따라가는 중으로 본다 (real-level.ts의 realRange)
 const vsReal = (label: string, world: number[], table: Record<number, number>) => {
-  const off = world.map((x, i) => x - realChange(table, seasons[i]));
-  check(off.every((x) => Math.abs(x) <= 1), `${label}: 1984-85 개막에서의 변화가 실제 역사의 ±1 안 (이 세계/실제) ${world.map((x, i) => `${sg(x)}/${sg(realChange(table, seasons[i]))}`).join(' ')}`);
+  const inside = world.map((x, i) => { const [lo, hi] = realRange(table, seasons[i]); return x >= lo - 1 && x <= hi + 1; });
+  check(inside.every(Boolean), `${label}: 1984-85 개막에서의 변화가 실제 역사의 ±1 안 (이 세계/실제, *는 확장 뒤 따라가는 해) ${world.map((x, i) => `${sg(x)}/${sg(realChange(table, seasons[i]))}${realRange(table, seasons[i])[0] !== realRange(table, seasons[i])[1] ? '*' : ''}`).join(' ')}`);
 };
 vsReal(`구단 전력(구단마다 상위 8명 평균, 처음 ${fx(teams0)})`, teamAvg, TEAM_TOP8);
 vsReal(`리그 수준(상위 184명 평균, 처음 ${fx(league0)})`, leagues.map((x) => x - league0), TOP_184);

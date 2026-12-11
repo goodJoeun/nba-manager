@@ -7,6 +7,7 @@
 import { readCsv } from './csv.ts';
 import { toLine, type SeasonLine } from './stats.ts';
 import { targetOvr } from './build-data.ts';
+import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
 
 export const TEAM_TOP8: Record<number, number> = {
   1984: 72.4, 1985: 72.5, 1986: 72.0, 1987: 72.1, 1988: 72.1, 1989: 72.1, 1990: 72.3, 1991: 72.3, 1992: 72.3, 1993: 72.4,
@@ -29,6 +30,25 @@ export const TOP_184: Record<number, number> = {
 export const SHORTENED = [1998];
 const at = (t: Record<number, number>, s: number) => (SHORTENED.includes(s) ? (t[s - 1] + t[s + 1]) / 2 : t[Math.min(s, Math.max(...Object.keys(t).map(Number)))]);
 export const realChange = (t: Record<number, number>, season: number) => at(t, season) - t[1984];
+
+// 구단이 늘어난 시즌 (1988 샬럿·마이애미, 1989 올랜도·미네소타, 1995 토론토·밴쿠버, 2004 샬럿)
+export const EXPANSIONS = Array.from({ length: 2026 - 1984 }, (_, i) => 1985 + i).filter((s) => franchisesIn(s).length > franchisesIn(s - 1).length);
+// 확장한 해와 그 이듬해에 이 세계가 있어도 되는 실제의 변화의 범위: 확장 직전 해의 값부터 그 해의 값까지. 다른 해는 그 해의 값 하나다.
+//   실제의 종합은 그 시즌 기록 하나로 셈해, 구단마다 상위 8명의 평균이 구단 수와 상관없이 72쯤이다 (경기마다 기록의 합이 정해져 있다).
+//   그래서 구단이 늘면 상위 184명은 더 많은 자리에서 고르는 만큼 그해에 바로 오른다: 구단별 상위 8명 1987 184명 평균 72.06(상위 184명 72.06) →
+//   1989 216명 평균 72.13(상위 184명 73.88). 이어 뛴 선수의 종합은 여느 해만큼만 바뀌었다 (나이를 뺀 변화 1988 +0.29 · 1989 +0.20, 다른 해 -0.78 ~ +0.35.
+//   확장 구단으로 간 열네 명씩만 +1쯤).
+//   이 세계의 종합은 기록이 아니라 기량이라 확장하면 같은 선수들이 더 많은 구단에 나뉘고, 늘어난 자리는 드래프트와 새로 드는 선수가 두 시즌쯤에 걸쳐 채운다
+//   (시드 1~5의 1989 시즌: 실제 +1.3에 이 세계 +0.3 ~ +0.9, 1991 시즌에는 실제 +1.3에 +1.0 ~ +1.3)
+export function realRange(t: Record<number, number>, season: number): [number, number] {
+  const now = realChange(t, season);
+  const e = EXPANSIONS.filter((x) => x <= season && season - x <= 1).at(-1);
+  if (e == null) return [now, now];
+  let first = e;
+  while (EXPANSIONS.includes(first - 1)) first--; // 잇단 확장(1988·1989)은 처음 확장 전 해부터
+  const before = realChange(t, first - 1);
+  return [Math.min(before, now), Math.max(before, now)];
+}
 
 function main() {
   const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;

@@ -9,15 +9,15 @@ import type { IconName, ViewProps } from '@/components/shared/ui';
 import { teamName } from '@/game/nba/league';
 
 const KIND_ICON: Record<NewsKind, IconName> = {
-  welcome: 'inbox', game: 'ball', injury: 'cross', trade: 'squad', playoffs: 'trophy', season: 'trophy', draft: 'training', offseason: 'squad',
+  welcome: 'inbox', game: 'ball', injury: 'cross', trade: 'squad', playoffs: 'trophy', season: 'trophy', draft: 'training', offseason: 'squad', event: 'bulb',
 };
 const FROM: Record<NewsKind, string> = {
-  welcome: '구단 프런트', game: '경기 기록원', injury: '의료진', trade: '구단 프런트', playoffs: '리그 사무국', season: '리그 사무국', draft: '스카우트', offseason: '구단 프런트',
+  welcome: '구단 프런트', game: '경기 기록원', injury: '의료진', trade: '구단 프런트', playoffs: '리그 사무국', season: '리그 사무국', draft: '스카우트', offseason: '구단 프런트', event: '코치진',
 };
 const FILTERS = { all: '전체', game: '경기', team: '선수단', league: '리그' };
 type FilterKey = keyof typeof FILTERS;
 const FILTER_OF: Record<NewsKind, FilterKey> = {
-  game: 'game', injury: 'team', offseason: 'team', draft: 'team', welcome: 'team', trade: 'league', playoffs: 'league', season: 'league',
+  game: 'game', injury: 'team', offseason: 'team', draft: 'team', welcome: 'team', event: 'team', trade: 'league', playoffs: 'league', season: 'league',
 };
 
 function MessageBody({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
@@ -55,7 +55,7 @@ function MessageView({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
     <article className="msg-view">
       <button className="btn small ghost msg-back" onClick={() => act('openMessage', null)}><Icon name="back" />목록</button>
       <header className="msg-head">
-        <span className="meta">{FROM[m.kind]} · {seasonLabel(m.season)} · {m.when}</span>
+        <span className="meta">{m.from ?? FROM[m.kind]} · {seasonLabel(m.season)} · {m.when}</span>
         <h2>{m.title}</h2>
       </header>
       <MessageBody m={m} c={c} act={act} />
@@ -82,7 +82,7 @@ export default function InboxView({ S, act }: ViewProps) {
               <button type="button" className="msg-row" aria-current={selected?.id === m.id ? 'true' : undefined} onClick={() => act('openMessage', m.id)}>
                 <span className={`msg-ico k-${m.kind === 'game' ? 'match' : m.kind === 'injury' ? 'injury' : m.kind === 'season' || m.kind === 'playoffs' ? 'competition' : 'season'}`}><Icon name={KIND_ICON[m.kind]} /></span>
                 <span className="msg-text">
-                  <span className="msg-top"><span className="from">{FROM[m.kind]}{m.unread && <span className="sr-only"> (읽지 않음)</span>}</span><span>{m.when}</span></span>
+                  <span className="msg-top"><span className="from">{m.from ?? FROM[m.kind]}{m.unread && <span className="sr-only"> (읽지 않음)</span>}</span><span>{m.when}</span></span>
                   <b>{m.title}</b>
                   <span className="msg-sum">{m.summary}</span>
                 </span>

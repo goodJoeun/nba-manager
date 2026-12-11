@@ -8,6 +8,7 @@ import { composites } from '../match/engine.ts';
 import { develop, retireChance } from './aging.ts';
 import { HONOR, seasonAwards } from './awards.ts';
 import { askOf, appeal, marketValue, PAY, payroll, rookieContract, upside, yearsFor } from './contracts.ts';
+import { moraleAfterGame, moraleDrift, moraleOffDay, resolveEvent, rollEvent, safeChoice, winExpect } from './people.ts';
 import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
 import { alignmentOf, FRANCHISE, franchiseName, franchiseNick, franchisesIn } from './data/franchises.ts';
@@ -372,8 +373,18 @@ function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away
       }
     }
   });
+  // 사람 감독의 구단: 기대와 견준 승패와 출전 시간으로 사기가 오르내린다 (people.ts)
+  const human = humanOf(c, ctx);
+  if (human === home || human === away) {
+    const side = human === home ? 0 : 1, me = c.teams[human], them = c.teams[side === 0 ? away : home];
+    const won = side === 0 ? g.score.home > g.score.away : g.score.away > g.score.home;
+    moraleAfterGame(me, new Map(g.box[side].players.map((line) => [line.id, line.sec])), won, kind !== 'regular', winExpect(teamStrength(me) - teamStrength(them), side === 0));
+  }
   return g;
 }
+
+// 화면에서 사람이 맡은 구단 (사기와 사건은 이 구단에만 생긴다). 없으면 null
+const humanOf = (c: NbaCareer, ctx: LeagueContext) => (c.userTeamId && managerOf(ctx, c.userTeamId).live ? c.userTeamId : null);
 
 // 우리 구단이 오늘 치를 경기 (playDay가 오늘 치르는 경기 가운데 하나). 없으면 null
 export function userPairing(c: NbaCareer): { kind: GameKind; home: string; away: string } | null {
@@ -422,15 +433,19 @@ function record(c: NbaCareer, home: string, away: string, hs: number, as: number
   l.streak = l.streak < 0 ? l.streak - 1 : -1;
 }
 
-function overnight(c: NbaCareer, played: Set<string>) {
+// human: 사람 감독의 구단 (경기가 없는 날이면 훈련 강도로 사기가 오르내린다)
+function overnight(c: NbaCareer, played: Set<string>, human: string | null) {
   for (const team of Object.values(c.teams)) {
     const extra = played.has(team.id) ? 0 : BODY.offDay[team.training];
+    if (team.id === human && !played.has(team.id)) moraleOffDay(team);
     for (const p of team.players) {
       p.condition = Math.min(100, p.condition + BODY.overnight + extra);
-      if (p.injuredDays) p.injuredDays--;
+      if (p.injuredDays && !--p.injuredDays) delete p.absence;
     }
+    moraleDrift(team.players);
   }
-  for (const p of c.freeAgents) if (p.injuredDays) p.injuredDays--;
+  for (const p of c.freeAgents) if (p.injuredDays && !--p.injuredDays) delete p.absence;
+  moraleDrift(c.freeAgents);
 }
 
 // 하루를 진행한다. 정규 시즌이면 그날의 경기, 플레이오프면 진행 중인 시리즈마다 한 경기. 플레이오프가 끝나면 시즌을 넘긴다.
@@ -438,7 +453,9 @@ function overnight(c: NbaCareer, played: Set<string>) {
 export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
   if (c.finished) return 0;
   if (c.phase === 'draft') { draftChoose(c, ctx, null); return 1; } // 화면의 감독 차례에 그냥 하루를 넘기면 AI의 눈으로 대신 고른다
+  if (c.event) resolveEvent(c, safeChoice(c.event.key)); // 고르지 않은 사건은 무난한 쪽으로 (화면은 고르기 전에 넘기지 않는다)
   const rng = rngOf(c);
+  const human = humanOf(c, ctx);
   const played = new Set<string>();
   if (c.phase === 'regular') {
     const today = c.schedule.filter((f) => f.day === c.dayIndex && !f.score);
@@ -450,7 +467,7 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
     }
     c.dayIndex++;
     if (!c.schedule.some((f) => !f.score)) startPlayoffs(c, rng);
-    overnight(c, played);
+    overnight(c, played, human);
     if (c.dayIndex % 20 === 0) for (const team of Object.values(c.teams)) coachTactics(team, seasonRules(c.season));
     // 트레이드 창: 정규 시즌의 35%(시즌 중)와 60%(마감)가 지난 날 밤
     if (c.phase === 'regular') {
@@ -458,6 +475,7 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
       for (const w of ['midseason', 'deadline'] as const) if (c.dayIndex === Math.round(last * TRADE.windowAt[w])) runTrades(c, ctx, rng, w);
     }
     fillInjured(c, ctx);
+    if (human && c.phase === 'regular') c.event = rollEvent(c) ?? undefined; // 다음 날 아침 감독에게 올 사건
     return today.length;
   }
   if (c.phase === 'playoffs') {
@@ -482,7 +500,7 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
       if (round.every(seriesOver)) {
         if (po.round === 4) {
           po.champion = seriesWinner(round[0])!;
-          overnight(c, played);
+          overnight(c, played, human);
           endSeason(c, ctx);
           return games || 1;
         }
@@ -491,10 +509,10 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
       }
       // 플레이오프 시리즈는 경기 사이에 하루를 쉰다 (실제로도 대개 이틀에 한 경기다). 매일 치르면 오래 뛰는 주축의 컨디션이
       // 시리즈 내내 떨어져(종합 상위 3명 98 → 87) 강팀의 우위가 줄고 이변이 잦았다
-      overnight(c, played);
+      overnight(c, played, human);
       played.clear();
     }
-    overnight(c, played);
+    overnight(c, played, human);
     return games || 1;
   }
   return 0;
@@ -747,12 +765,18 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
     for (const p of team.players) {
       const minutes = p.stats.sec / 60;
       closeSeason(p, season, team.id, po2[p.id]);
-      develop(rng, p, { minutes, intensity: team.training, staff: team.staff });
+      develop(rng, p, { minutes, intensity: team.training, staff: team.staff, extra: p.extraDev });
       ageUp(p); p.exp++;
     }
     for (const p of team.stash) { develop(rng, p, { minutes: 1500, intensity: 'normal', staff: 1 }); ageUp(p); }
   }
-  for (const p of c.freeAgents) { develop(rng, p, { minutes: 0, intensity: 'normal', staff: 1 }); ageUp(p); }
+  for (const p of c.freeAgents) { develop(rng, p, { minutes: 0, intensity: 'normal', staff: 1, extra: p.extraDev }); ageUp(p); }
+  // 사기와 결정의 몫은 시즌마다 새로 (people.ts). 감독이 쉬게 한 결장도 여기서 끝난다
+  delete c.event;
+  for (const p of [...Object.values(c.teams).flatMap((t) => t.players), ...c.freeAgents]) {
+    delete p.morale; delete p.extraDev;
+    if (p.absence) { p.injuredDays = 0; delete p.absence; }
+  }
   delete c.postStats; delete c.finalsStats;
 
   if (season >= c.lastSeason) { c.finished = true; c.phase = 'offseason'; return; }

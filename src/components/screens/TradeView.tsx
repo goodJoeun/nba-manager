@@ -11,6 +11,7 @@ import { payroll } from '@/game/nba/contracts';
 import { seasonRules } from '@/game/nba/rules';
 import { dateLabel, seasonLabel } from '@/game/nba/calendar';
 import { ovrOf } from '@/game/nba/player';
+import { outLabel } from '@/game/nba/people';
 import type { NbaCareer, NbaPlayer, NbaTeam, TeamMode, TradeRecord } from '@/game/nba/types';
 import type { NameStyle } from '@/state/useGame';
 import { Attr, Icon, PageTitle, Panel, POS, PosBadge, Seg, Select, usePhone } from '@/components/shared/ui';
@@ -170,7 +171,7 @@ function AssetTable({ c, team, picks, offer, side, held, act, toggle, nameStyle,
                 {!phone && <td className="l"><PosBadge pos={p.pos} /></td>}
                 <td className="l name">
                   <button type="button" className="name-link" onClick={(e) => { e.stopPropagation(); act('openPlayer', p.id); }}>{nameOf(p, nameStyle)}</button>
-                  {p.injuredDays > 0 && <span className="pill bad" style={{ marginLeft: 6 }}>부상 {p.injuredDays}일</span>}
+                  {p.injuredDays > 0 && <span className="pill bad" style={{ marginLeft: 6 }}>{outLabel(p)}</span>}
                   {h && <span className="pill" style={{ marginLeft: 6 }}>{HELD_PILL[h.why]}</span>}
                   {phone && <div className="sub muted">{POS[p.pos]} · {p.age}세 · {contractText(c, p)}</div>}
                 </td>

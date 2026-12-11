@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { teamName, tradeOpen } from '@/game/nba/league';
 import { ovrOf, rebounds } from '@/game/nba/player';
+import { moraleLabel, moraleOf, moraleTone, outLabel, TRAITS, traitOf } from '@/game/nba/people';
 import { ballLabel } from '@/game/nba/ball';
 import { upside } from '@/game/nba/contracts';
 import { seasonLabel } from '@/game/nba/calendar';
@@ -90,9 +91,9 @@ export default function PlayerView({ S, act }: ViewProps) {
           <div className="row">
             <PosBadge pos={p.pos} /><span>{POS_NAME[p.pos]}</span><span className="muted">·</span><span>{p.age}세</span><span className="muted">·</span>
             <span>{p.exp ? `${p.exp + 1}년차` : '신인'}</span>
-            {p.injuredDays > 0 && <span className="pill bad">부상 {p.injuredDays}일</span>}
+            {p.injuredDays > 0 && <span className="pill bad">{outLabel(p)}</span>}
           </div>
-          <div className="row"><span className="pill club">{ballLabel(p)}</span><span className="muted">{S.nameStyle === 'en' ? p.name : p.en}</span></div>
+          <div className="row"><span className="pill club">{ballLabel(p)}</span><span className="pill" title={TRAITS[traitOf(p)].info}>{TRAITS[traitOf(p)].label}</span><span className="muted">{S.nameStyle === 'en' ? p.name : p.en}</span></div>
           {p.draft && <div className="row muted">{p.draft.year} 드래프트 {p.draft.round}라운드 {p.draft.pick}순위 · {teamName(c, p.draft.teamId)}</div>}
         </div>
         <div className="ratings-sum">
@@ -100,6 +101,8 @@ export default function PlayerView({ S, act }: ViewProps) {
           {ahead > 0 && <div title="나이와 지금까지의 성장으로 본 앞날입니다. 출전 시간·훈련·코치진에 따라 달라집니다.">성장 전망<b className="good">+{ahead}</b></div>}
           {mine && p.scouted != null && <div title="드래프트 때 우리 스카우트가 본 전성기 수준">드래프트 때 평가<b>{Math.round(p.scouted)}</b></div>}
           <div>컨디션 {Math.round(p.condition)}<CondBar value={p.condition} /></div>
+          {mine && <div title="60이 보통입니다. 기대와 견준 승패, 출전 시간, 훈련 강도, 감독의 결정에 따라 오르내리고, 경기력에 영향을 줍니다.">사기 {Math.round(moraleOf(p))}<b className={moraleTone(moraleOf(p))}>{moraleLabel(moraleOf(p))}</b></div>}
+          {mine && p.extraDev ? <div title="감독의 결정(개인 훈련·멘토 등)으로 이번 시즌 육성 배율에 더한 몫. 시즌이 끝날 때 성장에 쓰입니다.">결정의 몫<b className="good">성장 +{Math.round(p.extraDev * 100)}%</b></div> : null}
           <div>연봉<b>{money(c.season, p.contract.salary)}</b><span className="muted">{p.contract.years > 0 ? `${p.contract.years}년 남음${p.contract.rookie ? ' · 신인 계약' : ''}` : '계약 없음'}</span></div>
         </div>
       </div>

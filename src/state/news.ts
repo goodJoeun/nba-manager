@@ -7,8 +7,9 @@ import { ovrOf } from '@/game/nba/player';
 import { dateLabel, ROUND_NAME, seasonLabel } from '@/game/nba/calendar';
 import { HONOR } from '@/game/nba/awards';
 import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
+import type { EventOutcome } from '@/game/nba/people';
 
-export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason';
+export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event';
 
 export interface NewsPlayer { id: string; name: string; pos: number; age: number; ovr: number; note?: string }
 
@@ -17,6 +18,7 @@ export interface News {
   season: number;
   when: string; // '11월 3일', '파이널', '오프시즌'
   kind: NewsKind;
+  from?: string; // 보낸 곳 (없으면 종류에서 정한다. 사건은 사건마다 다르다)
   title: string;
   summary: string;
   unread: boolean;
@@ -82,6 +84,11 @@ export function gameNews(c: NbaCareer, g: GameNote, when: string): NewsDraft {
 }
 
 // 하루 뒤의 소식들. games: 그동안 치른 우리 경기
+// 감독이 고른 사건의 결과 (people.ts resolveEvent)
+export function eventNews(r: EventOutcome): NewsDraft {
+  return { season: r.season, when: dateLabel(r.season, r.day), kind: 'event', from: r.from, title: r.title, summary: `감독의 결정: ${r.chosen}`, lines: [...r.body, ...r.result] };
+}
+
 export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): NewsDraft[] {
   const out: NewsDraft[] = [];
   const team = userOf(c);
@@ -90,7 +97,7 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
 
   // 부상: 새로 다친 우리 선수
   if (before.season === c.season) {
-    const hurt = team.players.filter((p) => p.injuredDays > 0 && (before.roster.get(p.id)?.injured ?? 0) === 0 && before.roster.has(p.id));
+    const hurt = team.players.filter((p) => p.injuredDays > 0 && !p.absence && (before.roster.get(p.id)?.injured ?? 0) === 0 && before.roster.has(p.id)); // 감독이 쉬게 한 결장은 부상이 아니다
     if (hurt.length) out.push({
       when, kind: 'injury', title: `부상: ${hurt.map((p) => p.name).join(', ')}`,
       summary: hurt.map((p) => `${p.name} ${p.injuredDays}일 결장 예상`).join(' · '),

@@ -10,6 +10,7 @@ import type { ScreenKey, SimTarget } from '@/state/useGame';
 import { Attr, Icon, usePhone } from '@/components/shared/ui';
 import { Crest, clubVarsOf } from '@/components/shared/crest';
 import { useDialog } from '@/components/shared/dialog';
+import EventModal, { eventKey, resultKey } from './EventModal';
 import FeedbackModal from './FeedbackModal';
 import Tutorial, { tutorialDone } from './Tutorial';
 import type { IconName, ViewProps } from '@/components/shared/ui';
@@ -124,6 +125,10 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // 화면 안내: 새 게임의 개막 전에 한 번 저절로 뜬다
   const [tour, setTour] = useState(() => S.career.season === 1984 && S.career.dayIndex === 0 && S.career.phase === 'regular' && !tutorialDone());
+  // 오늘의 결정 창 (사건): 닫으면 그 사건은 '결정 필요' 버튼으로 다시 연다
+  const [closed, setClosed] = useState<string | null>(null);
+  const popupKey = eventKey(S) ?? resultKey(S);
+  const popup = Boolean(popupKey) && closed !== popupKey && !inMatch;
 
   // 스페이스: 다음 경기까지, 경기 중이면 진행·일시정지 (입력 칸이나 버튼에 초점이 있으면 건드리지 않는다)
   const onSpace = useRef<() => void>(() => {});
@@ -134,8 +139,9 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       if (!S.match.game.finished) act(S.match.playing ? 'pause' : 'play');
       return;
     }
-    if (moreOpen || feedbackOpen || tour || S.playerId) return;
+    if (moreOpen || feedbackOpen || tour || S.playerId || popup) return;
     if (S.sim) act('stopSim');
+    else if (c.event) setClosed(null);
     else if (myPick(c)) act('screen', 'draft');
     else if (buttons[0]) act('sim', buttons[0].target);
   };
@@ -171,6 +177,11 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     <button className={`btn continue ${myPick(c) ? 'alert' : ''}`} onClick={() => act('screen', 'draft')}>
       <span className="c-main">드래프트<Icon name="next" /></span>
       <small>{myPick(c) ? '우리 차례입니다' : '지명이 진행 중입니다'}</small>
+    </button>
+  ) : c.event ? (
+    <button className="btn continue alert" onClick={() => setClosed(null)} title="단축키: 스페이스">
+      <span className="c-main">결정 필요<Icon name="next" /></span>
+      <small>고르기 전에는 다음 날로 넘어가지 않습니다</small>
     </button>
   ) : c.finished ? null : (
     <>
@@ -274,6 +285,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       )}
       {feedbackOpen && <FeedbackModal context={feedbackContext} onClose={() => setFeedbackOpen(false)} />}
       {tour && !inMatch && <Tutorial team={name} onClose={() => setTour(false)} />}
+      {popup && !tour && <EventModal S={S} act={act} onClose={() => setClosed(popupKey)} />}
     </div>
   );
 }

@@ -33,13 +33,13 @@ export const AGING = {
   decline: { base: 1.6, perYear: 0.55, max: 7, noise: 0.9, ironman: 0.8 },
 };
 
-export interface DevContext { minutes: number; intensity: TrainingIntensity; staff: number }
+export interface DevContext { minutes: number; intensity: TrainingIntensity; staff: number; extra?: number } // extra: 감독의 결정으로 더한 몫 (people.ts)
 
 // 육성 배율 (화면에도 보여 줄 수 있게 따로 둔다)
 export function devFactor(p: NbaPlayer, c: DevContext) {
   const P = AGING.play;
   const play = Math.min(P.max, P.base + (1 - P.base) * (c.minutes / P.full));
-  return clamp(play * AGING.intensity[c.intensity] * c.staff * (AGING.trait[p.trait ?? ''] ?? 1), 0.45, 1.4);
+  return clamp(play * AGING.intensity[c.intensity] * c.staff * (AGING.trait[p.trait ?? ''] ?? 1) * (1 + (c.extra ?? 0)), 0.45, 1.4);
 }
 
 // 선수가 다가가는(전성기 나이대에 머무는) 수준

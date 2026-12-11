@@ -13,12 +13,14 @@ import type { Call } from '@/game/match/replay';
 import { createNbaCareer, draftChoose, liveGame, makeTrade, playDay, resumeNbaCareer, teamName, userManager, userPairing } from '@/game/nba/league';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
+import { resolveEvent } from '@/game/nba/people';
+import type { EventOutcome } from '@/game/nba/people';
 import { nextGame } from '@/game/nba/playoffs';
 import type { NbaCareer, TrainingIntensity } from '@/game/nba/types';
 import type { PlayerRole, Tactics } from '@/game/types';
 import { dateLabel, ROUND_NAME, whenOf } from '@/game/nba/calendar';
 import { readBlob, readJson, removeBlob, removeKey, writeBlob, writeJson } from './store';
-import { newsAfter, snapshot, welcome } from './news';
+import { eventNews, newsAfter, snapshot, welcome } from './news';
 import type { GameNote, News, NewsDraft } from './news';
 import { BREAK_MS, DEFAULT_PREFS, FEED_LIMIT, SPEEDS, TIRED_LEVELS, addNote, advanceMatch, beginPossession, logChange, newMatch, periodLabel, reveal } from './live';
 import type { ActiveMatch, AlertKey, FeedMode, MatchPrefs, SpeedKey } from './live';
@@ -64,6 +66,7 @@ export interface GameState {
   match: ActiveMatch | null; // 직접 지휘하는 경기 (있으면 경기 화면을 보여 준다)
   prefs: MatchPrefs;
   trade: TradeOffer | null; // 트레이드 화면에서 만들고 있는 제안 (선수 정보를 보고 돌아와도 남는다. 저장하지 않는다)
+  lastEvent: EventOutcome | null; // 방금 고른 사건의 결과 (그날 결정 창에 보여 준다. 저장하지 않는다)
 }
 export type PlayingState = GameState & { career: NbaCareer };
 
@@ -102,7 +105,7 @@ const initialState = (): GameState => {
     screen: 'home', startSeed: randomSeed(),
     nameStyle: readJson<NameStyle>(KEY.names, 'kr') === 'en' ? 'en' : 'kr',
     inbox: [], messageId: null, playerId: null, teamId: null,
-    sim: null, notice: null, match: null, prefs: loadPrefs(), trade: null,
+    sim: null, notice: null, match: null, prefs: loadPrefs(), trade: null, lastEvent: null,
   };
 };
 
@@ -299,12 +302,13 @@ export const myPick = (c: NbaCareer) => c.phase === 'draft' && !!c.draft && onTh
 // 여러 날을 보낸다. 한 번에 40ms 안팎씩 나눠 돌려 화면이 멈추지 않게 하고, 멈출 때가 되면 저장한다.
 // command: 우리 경기가 있는 날에 멈췄으면 그 경기를 직접 지휘하러 들어간다
 function simulate(S: PlayingState, rerender: () => void, target: SimTarget, command = false) {
-  if (S.sim || S.match || S.career.finished) return;
+  if (S.sim || S.match || S.career.finished || S.career.event) return; // 감독의 결정을 기다리는 사건이 있으면 날을 보내지 않는다
   const c = S.career;
   const start = { season: c.season, phase: c.phase, user: c.userTeamId };
   S.sim = { target, days: 0, command };
   const reached = (games: GameNote[]) => {
     if (c.finished || c.season !== start.season || c.phase === 'draft') return true;
+    if (c.event) return true; // 감독이 결정할 사건이 생겼다
     if (c.phase !== start.phase) return true; // 플레이오프가 열렸다
     if (target === 'day') return true;
     if (target === 'nextGame') return games.length > 0;
@@ -348,7 +352,7 @@ const actions = {
     if (!S.slot) return;
     const c = createNbaCareer({ seed: S.startSeed, userTeamId: teamId }, { managers: { [teamId]: userManager } });
     S.career = c;
-    S.screen = 'home'; S.inbox = []; S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.match = null; S.trade = null;
+    S.screen = 'home'; S.inbox = []; S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.match = null; S.trade = null; S.lastEvent = null;
     removeKey(KEY.match(S.slot)); // 이 칸에 남아 있던 다른 게임의 경기
     deliver(S, [welcome(c)]);
     save(S);
@@ -363,7 +367,7 @@ const actions = {
       resumeNbaCareer(c);
       S.career = c; S.slot = slot; S.inbox = inbox ?? [];
       S.screen = myPick(c) || c.phase === 'draft' ? 'draft' : 'home';
-      S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.trade = null;
+      S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.trade = null; S.lastEvent = null;
       const saved = savedMatchFor(slot, c);
       S.match = saved ? restoreMatch(c, saved) : null; // 치르던 경기가 있으면 경기장에서 이어 한다
       writeJson(KEY.last, slot);
@@ -404,7 +408,7 @@ const actions = {
   // 다음 우리 경기를 직접 지휘한다: 오늘이면 바로 경기장으로, 아니면 그 경기 날 아침까지 보낸 뒤 들어간다
   command({ S, rerender }: Ctx) {
     const P = playing(S);
-    if (S.match || S.sim) return;
+    if (S.match || S.sim || P.career.event) return;
     if (userPairing(P.career)) startCommand(P);
     else simulate(P, rerender, 'gameDay', true);
   },
@@ -432,6 +436,15 @@ const actions = {
   // 트레이드
   // 만들고 있는 제안을 고친다 (null: 비운다)
   tradeEdit({ S }: Ctx, offer: TradeOffer | null) { S.trade = offer; },
+
+  // 오늘의 결정 (people.ts): 고른 것을 적용하고 결과를 받은 소식에 남긴다
+  eventChoice({ S }: Ctx, choice: number) {
+    const P = playing(S), c = P.career;
+    if (!c.event) return;
+    const r = resolveEvent(c, choice);
+    if (r) { deliver(S, [eventNews(r)]); S.lastEvent = r; }
+    save(S);
+  },
   // 다른 구단·선수 화면에서 트레이드 화면으로: 그 구단을 상대로, 선수가 있으면 받을 것에 넣는다 (같은 상대면 만들던 제안에 더한다)
   tradeWith({ S }: Ctx, team: string, playerId?: string) {
     const cur = S.trade?.partner === team ? S.trade : { partner: team, give: [], get: [], givePicks: [], getPicks: [] };

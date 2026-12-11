@@ -21,7 +21,7 @@ npm run crests   # public/crests/의 구단 문장 그림 목록 만들기 (그�
 - `src/components/` — React 화면
   - `Game.tsx`, `GameLoader.tsx` — 게임 진입점 (화면 고르기, 브라우저에서만 그리기)
   - `screens/` — 화면별 컴포넌트 (`HomeView`, `SquadView`, `StandingsView`, `DraftView`, `OffseasonView`, `TradeView` …, 직접 지휘는 `MatchView`·`MatchBoards`·`ResultView`)
-  - `layout/` — 화면 틀 (`Shell`: 머리띠·메뉴, `Tutorial`: 화면 안내, `TouchTips`: 터치 설명)
+  - `layout/` — 화면 틀 (`Shell`: 머리띠·메뉴, `Tutorial`: 화면 안내, `TouchTips`: 터치 설명, `EventModal`: 감독이 결정할 사건)
   - `court/` — 코트 그림 (`FullCourt`·`choreo`: 직접 지휘의 풀코트 연출, `Court`: 하프 코트)
   - `shared/` — 여러 화면이 함께 쓰는 부품 (`ui.tsx`, `nba.ts`, `crest.tsx`: 구단 문장, `Portrait.tsx`: 선수 얼굴 자리. 사진은 아직 비워 둔다)
 - `src/state/` — 화면 상태와 입력. `useGame.ts`가 상태·세이브(`store.ts`, IndexedDB)를 맡고, `news.ts`가 받은 소식을, `live.ts`가 직접 지휘하는 경기의 진행(공격권 하나씩, 알림, 중계)을 맡는다
@@ -34,6 +34,7 @@ npm run crests   # public/crests/의 구단 문장 그림 목록 만들기 (그�
     - `league.ts` — 시즌 진행, 플레이오프, 오프시즌(드래프트·FA·은퇴), 사람 감독과 AI 감독
     - `rules.ts`, `calendar.ts`, `schedule.ts`, `playoffs.ts` — 시대별 규칙, 날짜, 일정, 플레이오프 형식
     - `draft.ts`, `aging.ts`, `contracts.ts`, `trade.ts`, `awards.ts`, `player.ts`, `ball.ts`
+    - `people.ts` — 성격, 사기(우리 구단만), 감독이 결정하는 사건 아홉 가지
     - `data/` — 구단(`franchises.ts`), 구단 색(`colors.ts`), 1984-85 개막 로스터, 연도별 드래프트 풀
 - `scripts/` — 엔진과 리그만 돌려 보는 Node 스크립트
   - `nba/` — 데이터 만들기와 맞추기 (`build-data.ts`, `calibrate-*.ts`)
@@ -52,4 +53,5 @@ node scripts/check/nba-draft-check.ts   # 드래프트 순서·지명 규칙
 node scripts/check/nba-league-check.ts  # 시즌·플레이오프·오프시즌
 node scripts/check/nba-offseason-check.ts  # 오프시즌 기록(은퇴·재계약·이적·방출)이 로스터 변화와 빠짐없이 맞는지
 node scripts/check/nba-trade-screen-check.ts  # 트레이드 화면의 리그 쪽: 열리는 때, 답·역제안·실행, 역제안을 받는 욕심 많은 감독
+node scripts/check/nba-people-check.ts        # 사기와 사건: 빈도·종류, 사기의 분포, 쉬게 함·출전 정지, 시즌이 바뀔 때 지우기
 ```

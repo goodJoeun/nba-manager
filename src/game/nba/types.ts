@@ -69,6 +69,8 @@ export interface NbaPlayer extends Omit<Player, 'year' | 'joined'> {
   byAge?: AgeTendency; // 나이에 따라 바뀌는 숨은 성향 (명세에서 온다. 나이가 오를 때마다 hidden을 고친다)
   ball?: [number, number]; // [볼 점유 필요도, 오프볼 가치] (명세에서 온다. ball.ts)
   devShift?: number; // 육성(출전 시간·훈련·코치)으로 옮겨진 전성기 (aging.ts AGING.potential, ±3 안)
+  extraDev?: number; // 이번 시즌 감독의 결정(사건)으로 더한 육성 배율 (people.ts). 시즌이 끝나 성장에 쓰고 지운다
+  absence?: 'rest' | 'ban'; // injuredDays가 부상이 아닌 결장이다: 감독이 쉬게 했다, 출전 정지 (people.ts 사건)
   movedFrom?: string[]; // 이번 시즌 트레이드되기 전에 뛴 구단 (시즌이 끝나면 커리어 기록 한 줄의 teams로 넘긴다)
 }
 
@@ -115,7 +117,7 @@ export interface ProspectSpec {
   real?: { pick: number; teamId: string }; // 실제 지명 (그 해의 드래프트 풀에서는 참고·AI 평가용. 없으면 미지명으로 리그에 들어온 선수)
   // 지명되고도 늦게 온 선수가 실제로 합류한 시즌 (예: 사보니스 1986 지명 -> 1995). level은 합류할 때의 수준이다
   arrives?: number;
-  trait?: TraitKey; // 성격 (data-src/overrides.json). 없으면 처음 읽을 때 정한다 (people.ts)
+  trait?: TraitKey; // 성격 (data-src/overrides.json). 없으면 꾸준함 (people.ts의 traitOf). 고교 판처럼 무작위로 주면 AI 리그의 성장·부상·승부처가 바뀐다
   estimated?: true; // NBA 기록이 없어 지명 순위로 추정한 선수 (지명되고도 NBA에서 뛰지 못한 선수 등)
   retire?: number; // 실제로 은퇴한 시즌의 나이 (은퇴한 선수만). 이 세계의 은퇴를 실제 쪽으로 조금 끌어당긴다 (aging.ts)
   // 성장 비중 (player.ts GROW_KEYS 순서): 들어올 때의 능력치에서 실제 전성기 시즌들의 능력치 모양 쪽으로 자라게 한다 (build-data.ts).
@@ -245,6 +247,10 @@ export interface RetiredPlayer {
   draft?: NbaPlayer['draft']; real?: NbaPlayer['real'];
 }
 
+// 감독이 결정을 내려야 하는 사건 (people.ts, 계획서 9절). a·b: 주인공 선수 id, day: 생긴 날 (그날 아침)
+export type EventKey = 'benchTalk' | 'extraWork' | 'quarrel' | 'media' | 'legend' | 'slump' | 'rookie' | 'ache' | 'late';
+export interface CareerEvent { key: EventKey; a: string; b?: string; day: number }
+
 // 저장되는 커리어 전체. 고교 판 Career와 나란히 두되, 화면이 함께 쓰는 필드(seed·counter·teams·userTeamId·staff·event …)는 이름을 맞춘다.
 export interface NbaCareer {
   version: 1;
@@ -273,5 +279,7 @@ export interface NbaCareer {
   averages?: LeagueAverages; // 이번 시즌의 리그 평균 (시즌이 시작할 때 잰다. 저장한 게임을 다시 열 때 엔진 설정을 되살린다)
   postStats?: Record<string, StatTotals>; // 이번 플레이오프의 선수 기록 (시즌이 끝나면 커리어 한 줄로 넘기고 지운다)
   finalsStats?: Record<string, StatTotals>; // 이번 파이널의 선수 기록 (파이널 MVP)
+  event?: CareerEvent; // 감독의 결정을 기다리는 사건 (people.ts). 화면은 고르기 전에는 다음 날로 넘기지 않는다
+  lastEvent?: { season: number; day: number; key: EventKey }; // 마지막 사건 (같은 사건이 잇따르지 않게, 간격을 두게)
   era: { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number; minutes?: number; ft?: number; orb?: number; blk?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
 }

@@ -14,7 +14,8 @@
 // 화면의 감독은 개막 전부터 마감 전까지 아무 날에나 제안한다 (league.ts answerTrade). 상대가 받지 않으면 받을 만하게 고친 역제안을 낸다 (counterOffer).
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
 import { pickKey, parsePick } from './draft.ts';
-import { payroll, PAY, playerWorth, rookieProfile, salaryFits, worthOf, type Worth, type WorthWhen } from './contracts.ts';
+import { payroll, PAY, playerWorth, rookieProfile, salaryFits, WORTH, worthOf, type Worth, type WorthWhen } from './contracts.ts';
+import { ballOf } from './ball.ts';
 import { ovrOf } from './player.ts';
 import { seasonRules } from './rules.ts';
 import type { Rng } from '../rng.ts';
@@ -56,6 +57,11 @@ export const TRADE = {
   activity: (season: number) => 1.2 + 0.9 * era(season),
   windowAt: { midseason: 0.35, deadline: 0.6 }, // 정규 시즌의 이만큼이 지났을 때
   counter: { steps: 4, beam: 16 }, // 역제안: 고치는 수와 이어 가는 갈래 (counterOffer). 3·4보다 평균 비용이 25~35% 작고 한 건에 10~20ms
+  // 볼 점유의 넘침 (NBA_PLAN 5.1절, ballCrowd): 많이 뛸 선수들의 볼 점유 필요도 가운데 큰 셋의 합이 from을 넘으면, 넘은 0.1마다 시즌의 값을 perSeason × 0.1만큼
+  // 덜 본다 (seasons만큼의 해, 운영 상태의 시간 가중치로). 엔진은 넘침의 값을 이미 치르게 한다: 이 세계의 개막 로스터를 가치의 휘어짐을 떼고 보면
+  // 1.4~1.7은 1.6~1.9승, 1.7 이상은 4.2승을 기대보다 덜 이겼다 (1.3부터 1.0당 9승쯤, 가치 1은 0.5승쯤). 이것을 보지 않으면 주도형이 셋 모인 구단이 실제의 두세 배였다.
+  // 모자람(1.0 아래)은 엔진이 값을 치르게 하지 않으므로(+0.8승) 보지 않는다
+  ball: { from: 1.3, perSeason: 17, seasons: 2 },
 };
 
 // 화면의 감독이 지킬 연봉 총액: 구단주가 허락하는 선. AI 구단이 트레이드로 넘기지 않는 선(tax)과 같아 운영 상태에 따라 다르다 (우승권은 더 쓴다)
@@ -194,17 +200,38 @@ export interface Deal {
 }
 export interface Judgement { given: number; received: number; waived: NbaPlayer[]; need: number } // need: 그 시즌의 최소 이득
 
-// 로스터의 가치: 한도(max) 안의 선수만, 올해와 앞날을 따로 순위 매겨 깊이 가중치를 곱한다
+// 로스터의 가치: 한도(max) 안의 선수만, 올해와 앞날을 따로 순위 매겨 깊이 가중치를 곱한다. 볼 점유가 넘치면 그 값을 뺀다
+const keptOf = (view: TradeView, list: NbaPlayer[], max: number) => list.map((p) => ({ p, w: view.player(p) })).sort((a, b) => total(b.w) - total(a.w)).slice(0, max);
 function rosterWorth(view: TradeView, list: NbaPlayer[], max: number) {
-  const ws = list.map((p) => view.player(p)).sort((a, b) => total(b) - total(a)).slice(0, max);
-  const now = ws.map((w) => w.now).sort((a, b) => b - a);
-  const later = ws.map((w) => w.later).sort((a, b) => b - a);
+  const kept = keptOf(view, list, max);
+  const now = kept.map((x) => x.w.now).sort((a, b) => b - a);
+  const later = kept.map((x) => x.w.later).sort((a, b) => b - a);
   const dn = TRADE.depthNow, dl = TRADE.depthLater;
   let s = 0;
   now.forEach((x, i) => { s += x * (dn[i] ?? dn.at(-1)!); });
   later.forEach((x, i) => { s += x * (dl[i] ?? dl.at(-1)!); });
-  return s;
+  return s - crowdCost(view.mode, ballCrowd(kept));
 }
+
+// 많이 뛸 선수들의 볼 점유 필요도 가운데 큰 셋의 합. 출전 시간은 올해 가치의 순위에 깊이 가중치(depthNow)를 곱해 어림한다
+// (주전 다섯 1, 여섯째 0.9 … 실제 구단을 잴 때 2,000분 아래를 그만큼 줄인 것과 같은 꼴이다)
+export function ballCrowd(kept: { p: NbaPlayer; w: Worth }[]) {
+  const dn = TRADE.depthNow;
+  return [...kept].sort((a, b) => b.w.now - a.w.now).map((x, i) => ballOf(x.p)[0] * (dn[i] ?? dn.at(-1)!))
+    .sort((a, b) => b - a).slice(0, 3).reduce((s, v) => s + v, 0);
+}
+// 이 거래로 구단 i가 보는 넘침의 값이 얼마나 바뀌는가 (양수: 넘침이 커져 그만큼 덜 본다). 화면이 상대의 답을 풀이하는 데 쓴다
+export function crowdChange(c: NbaCareer, deal: Deal, i: 0 | 1, view: TradeView) {
+  const team = deal.teams[i];
+  const after = [...team.players.filter((p) => !deal.players[i].includes(p)), ...deal.players[1 - i]];
+  const max = Math.max(seasonRules(c.season).rosterMax, team.players.length);
+  const cost = (list: NbaPlayer[]) => crowdCost(view.mode, ballCrowd(keptOf(view, list, max)));
+  return cost(after) - cost(team.players);
+}
+export const crowdCost = (mode: TeamMode, top3: number) => {
+  const over = top3 - TRADE.ball.from;
+  return over > 0 ? over * TRADE.ball.perSeason * WORTH.time[mode].slice(0, TRADE.ball.seasons).reduce((s, v) => s + v, 0) : 0;
+};
 
 // 구단 i가 이 거래에서 주고받는 가치 (자기 눈으로). 로스터가 넘치면 가치가 가장 낮은 선수부터 내보낸 뒤로 센다
 export function judge(c: NbaCareer, deal: Deal, i: 0 | 1, view: TradeView): Judgement {

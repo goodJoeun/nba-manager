@@ -65,6 +65,8 @@ function ruleText(c: NbaCareer, a: TradeAnswer, mode: TeamMode, held: Map<string
 }
 
 const band = (lean: number) => (lean >= 0.85 ? '조금 모자랍니다' : lean >= 0.6 ? '모자랍니다' : '크게 모자랍니다');
+// 상대가 볼 점유의 넘침을 따진 만큼이 눈에 띄면 (받는 데 필요한 값의 10% 넘게) 그 까닭을 한 줄 더한다 (trade.ts TRADE.ball)
+const CROWD_NOTE = 0.1;
 
 export default function TradeView({ S, act }: ViewProps) {
   const c = S.career;
@@ -263,7 +265,7 @@ function AnswerBox({ c, offer, answer, nameStyle, confirm, apply }: { c: NbaCare
   if (answer.accept && !answer.rule) {
     return (
       <div className="trade-answer ok">
-        <p><b>{themName}의 답:</b> {answer.standing ? '저희가 낸 제안 그대로입니다. 받아들이시면 바로 진행합니다.' : answer.lean >= 1.5 ? '기꺼이 받겠습니다.' : '받겠습니다.'}</p>
+        <p><b>{themName}의 답:</b> {answer.standing ? '저희가 낸 제안 그대로입니다. 받아들이시면 바로 진행합니다.' : answer.lean >= 1.5 ? '기꺼이 받겠습니다.' : '받겠습니다.'}{answer.crowd <= -CROWD_NOTE && ' 공을 쥐려는 선수가 겹치던 참이라 반갑습니다.'}</p>
         <div className="row" style={{ gap: 8 }}><button className="btn primary" onClick={confirm}>트레이드 확정</button></div>
       </div>
     );
@@ -275,7 +277,7 @@ function AnswerBox({ c, offer, answer, nameStyle, confirm, apply }: { c: NbaCare
   const less = k ? [...offer.get.filter((id) => !k.get.includes(id)).map((id) => label(who(them, id))), ...offer.getPicks.filter((x) => !k.getPicks.includes(x)).map((x) => `${pickLabel(c, x, them.id)} 지명권`)] : [];
   return (
     <div className="trade-answer no">
-      <p><b>{themName}의 답:</b> {answer.accept ? '조건은 좋지만 규칙에 어긋나 이대로는 할 수 없습니다.' : `이대로는 받지 않겠습니다. 받는 것이 ${band(answer.lean)}.`}</p>
+      <p><b>{themName}의 답:</b> {answer.accept ? '조건은 좋지만 규칙에 어긋나 이대로는 할 수 없습니다.' : `이대로는 받지 않겠습니다. 받는 것이 ${band(answer.lean)}.`}{!answer.accept && answer.crowd >= CROWD_NOTE && ' 받으면 저희 쪽에 공을 쥐려는 선수가 너무 많아집니다.'}</p>
       {!answer.accept && <div className="lean-bar" title="상대가 받으려면 이 막대가 끝까지 차야 한다"><i style={{ width: `${Math.round(Math.min(1, answer.lean) * 100)}%` }} /></div>}
       {k ? (
         <>

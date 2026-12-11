@@ -3,7 +3,8 @@
 //   1) 감독이 정한 선발: 정한 선수가 그 자리에서 선발로 뛴다 (경기 기록의 선발 출전). 선발끼리 누르면 자리를 바꾼다
 //   2) 다친 선수와 쉬는 선수의 자리만 코치진이 채우고, 나으면 다시 선발로 돌아온다. 다친 선수는 세우지 못한다. 건강한 선수가 다섯이 안 되는 날에도 한 선수가 두 자리에 서지 않는다
 //   3) 트레이드로 떠난 선수의 자리만 비고 나머지 지정은 남는다. 코치진에게 맡기면 지정이 없어진다
-//   4) AI 리그의 공 쓰임: 로스터 상위 셋의 볼 점유 필요도 합이 같은 시대의 실제 구단과 비슷하게 퍼진다. 화면이 보이는 선발 다섯의 상태는 참고로 찍는다
+//   4) AI 리그의 공 쓰임: 로스터 상위 셋의 볼 점유 필요도 합이 시대마다 실제 구단과 비슷하게 퍼진다 (1984-85~2025-26). 주도형이 셋 모인 구단이 넘치지 않고,
+//      주도형이 하나인 구단이 실제만큼 많다 (AI 구단이 트레이드에서 넘침의 값을 본다: trade.ts TRADE.ball). 화면이 보이는 선발 다섯의 상태는 참고로 찍는다
 import { autoLineup, createNbaCareer, playDay, rotationOf, setStarter, simulateSeason, startersOf, userManager } from '../../src/game/nba/league.ts';
 import { executeTrade, makeMarket, aiTradeView } from '../../src/game/nba/trade.ts';
 import { ballOf, lineupBall, type BallState } from '../../src/game/nba/ball.ts';
@@ -96,16 +97,23 @@ for (let i = 0; i < 5; i++) day(c);
 }
 
 // ---------- 4) AI 리그의 공 쓰임 분포 ----------
-// 실제 구단을 잰 방식(scripts/nba/calibrate-ball.ts: 로스터 상위 셋의 hold, 출전 2,000분 아래는 그만큼 줄인다)으로 재고,
-// 같은 시대의 실제 구단(1984-85~1994-95, 279팀)과 견준다. 화면이 보이는 '선발 다섯'의 상태는 참고로 찍는다.
+// 실제 구단을 잰 방식(scripts/nba/calibrate-ball.ts의 5): 로스터 상위 셋의 hold, 출전 2,000분 아래는 그만큼 줄인다)으로 재고 같은 시대의 실제 구단과 견준다.
+// 실제 쪽도 게임처럼 선수마다 전성기 값 하나를 쓴다. 주도형: 상위 셋 가운데 hold 0.5 이상이고 줄인 값이 0.3 이상인 선수.
+// 허용 폭은 이 세계의 시드 2~5가 모두 들고, 넘침의 값을 보지 않던 AI(TRADE.ball.perSeason = 0)는 2005년부터 걸리게 잡았다.
+// 화면이 보이는 '선발 다섯'의 상태는 참고로 찍는다.
 {
-  const REAL = { lack: 0.265, crowded: 0, mean: 1.08 }; // 1.0 아래 26.5%, 1.7 이상 0%, 평균 1.08
+  // 시대: [첫 시즌, 끝 시즌, 평균, 1.0 아래, 1.5 이상, 1.7 이상, 주도형이 하나인 구단] (calibrate-ball.ts 5)
+  const REAL: [number, number, number, number, number, number, number][] = [
+    [1984, 1994, 1.08, 0.237, 0, 0, 0.326],
+    [1995, 2004, 1.11, 0.261, 0.007, 0, 0.515],
+    [2005, 2014, 1.23, 0.103, 0.08, 0.017, 0.553],
+    [2015, 2025, 1.24, 0.127, 0.13, 0.039, 0.482],
+  ];
+  const TOL = { mean: 0.06, lack: 0.1, tight: 0.05, crowded: 0.025, one: 0.06 };
   const w = createNbaCareer({ seed: SEED + 1, userTeamId: null }, {});
   const count: Record<BallState, number> = { lack: 0, ok: 0, tight: 0, crowded: 0 };
-  const roster: number[] = [];
-  const seasons = 12;
-  const top3 = (xs: number[]) => xs.sort((x, y) => y - x).slice(0, 3).reduce((s, v) => s + v, 0);
-  for (let s = 0; s < seasons; s++) {
+  const rows: { season: number; top3: number; lead: number }[] = [];
+  while (!w.finished && w.season <= 2025) {
     // 시즌 중간: 선발은 그날의 다섯(다친 선수 빼고), 로스터는 그때까지의 출전 시간을 82경기로 늘려 무게를 준다
     while (w.phase === 'regular' && w.dayIndex < 80) playDay(w, {});
     for (const t of Object.values(w.teams)) {
@@ -113,15 +121,22 @@ for (let i = 0; i < 5; i++) day(c);
       if (!st || t.players.length < 5) continue; // 그 시즌에 뛰는 구단만
       count[lineupBall(startersOf(w, t)).state]++;
       const gp = Math.max(1, st.w + st.l);
-      roster.push(top3(t.players.map((p) => ballOf(p)[0] * Math.min(1, (p.stats.sec / 60) * (82 / gp) / 2000))));
+      const xs = t.players.map((p) => ({ h: ballOf(p)[0], v: ballOf(p)[0] * Math.min(1, (p.stats.sec / 60) * (82 / gp) / 2000) })).sort((a, b) => b.v - a.v).slice(0, 3);
+      rows.push({ season: w.season, top3: xs.reduce((s, x) => s + x.v, 0), lead: xs.filter((x) => x.h >= 0.5 && x.v >= 0.3).length });
     }
     simulateSeason(w, {});
   }
-  const n = roster.length;
-  const lack = roster.filter((v) => v < 1).length / n, crowded = roster.filter((v) => v >= 1.7).length / n, mean = roster.reduce((x, y) => x + y, 0) / n;
-  console.log(`  로스터 기준 ${n}팀 (${seasons}시즌): 1.0 아래 ${fx(lack)} (실제 ${fx(REAL.lack)}) · 1.7 이상 ${fx(crowded, 3)} (실제 ${fx(REAL.crowded, 3)}) · 평균 ${fx(mean)} (실제 ${fx(REAL.mean)})`);
-  console.log(`  화면의 선발 다섯: 부족 ${fx(count.lack / n)} · 알맞음 ${fx(count.ok / n)} · 조금 많음 ${fx(count.tight / n)} · 너무 많음 ${fx(count.crowded / n, 3)}`);
-  check(Math.abs(lack - REAL.lack) <= 0.1 && crowded <= REAL.crowded + 0.03 && Math.abs(mean - REAL.mean) <= 0.08, '로스터 기준의 분포가 같은 시대의 실제 구단과 비슷하다 (1.0 아래 ±0.10, 1.7 이상 +0.03 안, 평균 ±0.08)');
+  const pc = (x: number) => `${(100 * x).toFixed(1)}%`;
+  for (const [from, to, mean0, lack0, tight0, crowded0, one0] of REAL) {
+    const rs = rows.filter((r) => r.season >= from && r.season <= to), n = rs.length;
+    const share = (f: (r: (typeof rows)[number]) => boolean) => rs.filter(f).length / n;
+    const mean = rs.reduce((s, r) => s + r.top3, 0) / n, lack = share((r) => r.top3 < 1), tight = share((r) => r.top3 >= 1.5), crowded = share((r) => r.top3 >= 1.7), one = share((r) => r.lead === 1), three = share((r) => r.lead >= 3);
+    check(Math.abs(mean - mean0) <= TOL.mean && Math.abs(lack - lack0) <= TOL.lack && tight <= tight0 + TOL.tight && crowded <= crowded0 + TOL.crowded && one >= one0 - TOL.one,
+      `${from}-${String(from + 1).slice(2)}~${to}-${String(to + 1).slice(2)} (${n}팀): 평균 ${fx(mean)} (실제 ${fx(mean0)}) · 1.0 아래 ${pc(lack)} (${pc(lack0)}) · 1.5 이상 ${pc(tight)} (${pc(tight0)}) · 1.7 이상 ${pc(crowded)} (${pc(crowded0)}) · 주도형 하나 ${pc(one)} (${pc(one0)}) · 셋 ${pc(three)}`);
+  }
+  const n = rows.length;
+  console.log(`  화면의 선발 다섯 (${n}팀): 부족 ${pc(count.lack / n)} · 알맞음 ${pc(count.ok / n)} · 조금 많음 ${pc(count.tight / n)} · 너무 많음 ${pc(count.crowded / n)}`);
+  console.log(`  허용: 평균 ±${TOL.mean}, 1.0 아래 ±${pc(TOL.lack)}, 1.5 이상 실제 +${pc(TOL.tight)}까지, 1.7 이상 +${pc(TOL.crowded)}까지, 주도형이 하나인 구단 실제 -${pc(TOL.one)}부터`);
 }
 
 console.log(`\n${failed ? `${failed}개 실패` : '모두 통과'} (${fx((Date.now() - t0) / 1000, 1)}초)`);

@@ -59,5 +59,5 @@ node scripts/check/nba-owner-check.ts         # 구단주: 목표 달성률·신
 node scripts/check/nba-contract-check.ts      # 계약·FA: 정해 둔 재계약, FA 시장의 규칙과 결과, 가능성의 어림, 저장 뒤 같은 세계, 욕심 많은 감독
 node scripts/check/nba-deal-event-check.ts    # 4단계 사건: 연장 요청·트레이드 요구·구단주의 압박의 조건, 합의한 연장, 약속, 시즌 끝 요구 연봉 어림
 node scripts/check/nba-talks-check.ts         # 4단계 덧붙임: 재계약의 연봉 협상, 먼저 꺼내는 연장, 시즌 중 영입·방출(남은 연봉), 욕심 많은 감독
-node scripts/check/nba-lineup-check.ts        # 선발 지정(교체·자리 바꾸기·부상·휴식·트레이드·코치진에게 맡기기)과 AI 리그의 공 쓰임 분포
+node scripts/check/nba-lineup-check.ts        # 선발 지정(교체·자리 바꾸기·부상·휴식·트레이드·코치진에게 맡기기)과 AI 리그의 공 쓰임 분포(네 시대, 실제 구단과)
 ```

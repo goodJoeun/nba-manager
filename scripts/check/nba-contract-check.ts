@@ -128,7 +128,9 @@ function judgeMarket(c: NbaCareer, made: Made[]) {
 function rules(c: NbaCareer) {
   const pool = marketReady(c).sort((a, b) => marketValue(b) - marketValue(a));
   const r = marketRoom(c);
-  check(marketOffer(c, pool[0].id, askOf(pool[0]) * 0.5, 1) === 'low', '요구의 60% 아래는 받지 않는다');
+  // 제안은 최저 연봉 아래로 내려가지 않으므로(올려 받는다) 요구의 절반이 최저 연봉보다 큰 선수로 시험한다
+  const dear = pool.find((p) => askOf(p) * 0.5 > PAY.min) ?? pool[0];
+  check(marketOffer(c, dear.id, askOf(dear) * 0.5, 1) === 'low', `요구의 60% 아래는 받지 않는다 (${dear.name}: 요구 ${askOf(dear).toFixed(3)}의 절반)`);
   const big = r.room + 0.01;
   const target = pool.find((p) => askOf(p) * 0.6 <= big);
   if (big <= PAY.max && target) {

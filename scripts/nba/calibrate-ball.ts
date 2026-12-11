@@ -6,6 +6,7 @@
 //   2) hold·offBall을 셈하고, 손으로 매긴 50명의 등급과 견준다
 //   3) 팀: 선수들의 지난 시즌 공격 기여(OBPM)의 합으로 본 기대보다 팀 공격이 얼마나 나왔는지를 점유의 합과 견준다
 //   4) 선수: 동료들의 점유가 는 해에 효율(TS%)이 얼마나 바뀌는지, 그 폭이 hold × (1 - offBall)을 따르는지 본다
+//   5) 시대별 구단의 상위 셋: 게임과 같은 잣대(선수마다 전성기 값 하나)로 잰 분포. AI 리그를 견주는 기준이다 (nba-lineup-check.ts)
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { num, readCsv, type Row } from './csv.ts';
@@ -331,5 +332,26 @@ for (const r of summaries) {
   for (const [title, f] of kinds) {
     const up = pairs.filter((p) => f(p) && p.dCtx >= hi), down = pairs.filter((p) => f(p) && p.dCtx <= lo);
     say(`   ${title}: 동료 점유가 는 해 TS ${mean(up.map((p) => p.dTs)).toFixed(2)}%p·사용률 ${mean(up.map((p) => p.dUsg)).toFixed(2)}%p (${up.length}쌍), 준 해 TS ${mean(down.map((p) => p.dTs)).toFixed(2)}%p·사용률 ${mean(down.map((p) => p.dUsg)).toFixed(2)}%p (${down.length}쌍)`);
+  }
+}
+
+// ---- 5) 시대별 구단의 상위 셋: 게임과 같은 잣대 ----
+// 게임의 선수는 나이와 상관없이 전성기 값 하나를 갖는다. 3)은 지난 시즌의 값을 쓰므로(젊을 때와 늙어서는 작다) AI 리그와 견줄 때는 이것을 쓴다.
+// 상위 셋은 3)처럼 출전 2,000분 아래를 그만큼 줄인 hold에서 고르고, 그 가운데 hold 0.5 이상(주도형·독점형)이며 줄인 값이 0.3 이상인 선수를 센다
+{
+  const primeHold = new Map<string, number>();
+  for (const [id, list] of career) primeHold.set(id, primeOf(list).hold);
+  const rows: { season: number; top3: number; lead: number }[] = [];
+  for (const r of summaries) {
+    const list = rosters.get(`${r.season}|${r.abbreviation}`);
+    if (!list || +r.season <= FIRST) continue;
+    const xs = list.map((s) => ({ h: primeHold.get(s.id)!, v: primeHold.get(s.id)! * Math.min(1, s.mp / 2000) })).sort((a, b) => b.v - a.v).slice(0, 3);
+    rows.push({ season: +r.season, top3: xs.reduce((t, x) => t + x.v, 0), lead: xs.filter((x) => x.h >= 0.5 && x.v >= 0.3).length });
+  }
+  say('\n5) 시대별 구단의 상위 셋 (전성기 값): 평균 | 1.0 아래 · 1.5 이상 · 1.7 이상 | 주도형 이상 0/1/2/3명');
+  const pc = (k: number, n: number) => `${(100 * k / n).toFixed(1)}%`;
+  for (const [lo, hi] of [[1985, 1995], [1996, 2005], [2006, 2015], [2016, 2026]]) {
+    const rs = rows.filter((t) => t.season >= lo && t.season <= hi), n = rs.length;
+    say(`   ${lo - 1}-${String(lo).slice(2)}~${hi - 1}-${String(hi).slice(2)} (${n}팀): ${mean(rs.map((r) => r.top3)).toFixed(2)} | ${pc(rs.filter((r) => r.top3 < 1).length, n)} · ${pc(rs.filter((r) => r.top3 >= 1.5).length, n)} · ${pc(rs.filter((r) => r.top3 >= 1.7).length, n)} | ${[0, 1, 2, 3].map((k) => pc(rs.filter((r) => r.lead === k).length, n)).join(' / ')}`);
   }
 }

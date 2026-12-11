@@ -21,7 +21,7 @@ import { ageUp, closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_
 import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOver, seriesWinner, shuffleTie, winPct, type Club } from './playoffs.ts';
 import { applyNbaRules, learnEra, seasonRules, type LeagueAverages, type SeasonRules } from './rules.ts';
 import { GAMES, makeSchedule } from './schedule.ts';
-import { accepts, aiTradeView, budgetOf, counterOffer, executeTrade, findDeal, judge, makeMarket, picksOf, ruleBreak, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type LegalOpts, type Market, type Side, type TradeView } from './trade.ts';
+import { accepts, aiTradeView, budgetOf, counterOffer, crowdChange, executeTrade, findDeal, judge, makeMarket, picksOf, ruleBreak, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type LegalOpts, type Market, type Side, type TradeView } from './trade.ts';
 import type { BoxTeam, Composites, Defense, EngineTeam, Focus, GameResult } from '../types.ts';
 import type {
   Conference, IncomingOffer, MarketOffer, Move, MoveKind, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
@@ -639,9 +639,10 @@ export function tradeDesk(c: NbaCareer, ctx: LeagueContext): TradeDesk {
 }
 
 // 상대의 답. rule: 어긋난 규칙과 걸린 쪽(0 우리, 1 상대). lean: 상대 눈으로 받는 가치 / (주는 가치 × 1.05 + 최소 이득), 1 이상이면 받는다.
+// crowd: 이 거래로 상대가 보는 볼 점유 넘침의 값의 변화를 lean과 같은 눈금으로 (0.1이면 받는 데 필요한 값의 10%만큼 넘침 때문에 덜 본다. 음수는 넘침이 줄어 반긴다).
 // waived: 로스터가 넘쳐 내보낼 선수 (우리, 상대). counter: 상대가 받지 않을 때 받을 만하게 고친 제안 (없으면 null)
 // standing: 상대가 먼저 낸, 아직 기다리는 제안과 똑같은 제안이면 그 제안 (상대는 자기가 낸 조건이면 OFFER.honor로 받는다)
-export interface TradeAnswer { deal: Deal; rule: { why: string; side: 0 | 1 } | null; accept: boolean; lean: number; waived: [NbaPlayer[], NbaPlayer[]]; counter: TradeOffer | null; standing: IncomingOffer | null }
+export interface TradeAnswer { deal: Deal; rule: { why: string; side: 0 | 1 } | null; accept: boolean; lean: number; crowd: number; waived: [NbaPlayer[], NbaPlayer[]]; counter: TradeOffer | null; standing: IncomingOffer | null }
 
 function dealOf(c: NbaCareer, offer: TradeOffer): Deal | null {
   const me = c.teams[c.userTeamId!], them = c.teams[offer.partner];
@@ -670,7 +671,7 @@ export function answerTrade(c: NbaCareer, desk: TradeDesk, offer: TradeOffer): T
   const spare = { players: me.players.filter((p) => !deal.players[0].includes(p)), picks: picksOf(c, me.id).filter((k) => !deal.picks[0].includes(k)) };
   const counter = accept && !rule ? null : counterOffer(c, deal, views, opts, spare);
   return {
-    deal, rule, accept, lean: j.received / Math.max(1e-6, j.given * TRADE.margin + j.need),
+    deal, rule, accept, lean: j.received / Math.max(1e-6, j.given * TRADE.margin + j.need), crowd: crowdChange(c, deal, 1, views[1]) / Math.max(1e-6, j.given * TRADE.margin + j.need),
     waived: [judge(c, deal, 0, views[0]).waived, j.waived], counter: counter && offerOf(counter), standing,
   };
 }

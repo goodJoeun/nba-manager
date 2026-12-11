@@ -19,6 +19,11 @@ export const rpg = (s: StatTotals) => (s.gp ? (rebounds(s) / s.gp).toFixed(1) : 
 export const mpg = (s: StatTotals) => (s.gp ? (s.sec / 60 / s.gp).toFixed(1) : '0.0');
 export const pctOf = (made: number, tried: number) => (tried ? (made / tried).toFixed(3).replace(/^0/, '') : '-');
 
+// 조사: 마지막 글자에 받침이 있으면 앞의 것, 없으면 뒤의 것 (구단 이름 뒤: '셀틱스는', '매직은'). '으로/로'는 ㄹ 받침도 '로'
+const jong = (w: string) => { const k = w.charCodeAt(w.length - 1) - 0xac00; return k >= 0 && k < 11172 ? k % 28 : 0; };
+export const josa = (w: string, withJong: string, without: string) => `${w}${jong(w) ? withJong : without}`;
+export const ro = (w: string) => `${w}${jong(w) && jong(w) !== 8 ? '으로' : '로'}`;
+
 // 연봉: 캡에 대한 비율 -> 그 시즌의 달러 (백만)
 export const money = (season: number, share: number) => {
   const m = share * capOf(season);

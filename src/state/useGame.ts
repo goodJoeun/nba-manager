@@ -10,8 +10,8 @@ import { flushSync } from 'react-dom';
 import { createGame } from '@/game/match/engine';
 import { callsOf, recording, replay } from '@/game/match/replay';
 import type { Call } from '@/game/match/replay';
-import { createNbaCareer, draftChoose, liveGame, playDay, resumeNbaCareer, teamName, userManager, userPairing } from '@/game/nba/league';
-import type { GameSetup, LeagueContext } from '@/game/nba/league';
+import { createNbaCareer, draftChoose, liveGame, makeTrade, playDay, resumeNbaCareer, teamName, userManager, userPairing } from '@/game/nba/league';
+import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
 import { nextGame } from '@/game/nba/playoffs';
 import type { NbaCareer, TrainingIntensity } from '@/game/nba/types';
@@ -39,7 +39,7 @@ const INBOX_LIMIT = 200;
 export const SLOTS = [1, 2, 3];
 
 export interface SlotInfo { slot: number; teamId: string; season: number; team: string; when: string; done: boolean }
-export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft' | 'offseason';
+export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft' | 'offseason' | 'trade';
 export type NameStyle = 'kr' | 'en';
 // 여러 날을 한꺼번에 보낼 때 어디서 멈추는가. 플레이오프가 열릴 때, 드래프트에서 내 차례일 때, 새 시즌이 열릴 때는 언제나 멈춘다.
 // gameDay: 우리 경기가 있는 날의 아침 (그날을 보내지 않고 멈춘다. 직접 지휘하러 갈 때)
@@ -63,6 +63,7 @@ export interface GameState {
   notice: string | null; // 저장 실패처럼 알려야 할 것
   match: ActiveMatch | null; // 직접 지휘하는 경기 (있으면 경기 화면을 보여 준다)
   prefs: MatchPrefs;
+  trade: TradeOffer | null; // 트레이드 화면에서 만들고 있는 제안 (선수 정보를 보고 돌아와도 남는다. 저장하지 않는다)
 }
 export type PlayingState = GameState & { career: NbaCareer };
 
@@ -101,7 +102,7 @@ const initialState = (): GameState => {
     screen: 'home', startSeed: randomSeed(),
     nameStyle: readJson<NameStyle>(KEY.names, 'kr') === 'en' ? 'en' : 'kr',
     inbox: [], messageId: null, playerId: null, teamId: null,
-    sim: null, notice: null, match: null, prefs: loadPrefs(),
+    sim: null, notice: null, match: null, prefs: loadPrefs(), trade: null,
   };
 };
 
@@ -347,7 +348,7 @@ const actions = {
     if (!S.slot) return;
     const c = createNbaCareer({ seed: S.startSeed, userTeamId: teamId }, { managers: { [teamId]: userManager } });
     S.career = c;
-    S.screen = 'home'; S.inbox = []; S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.match = null;
+    S.screen = 'home'; S.inbox = []; S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.match = null; S.trade = null;
     removeKey(KEY.match(S.slot)); // 이 칸에 남아 있던 다른 게임의 경기
     deliver(S, [welcome(c)]);
     save(S);
@@ -362,7 +363,7 @@ const actions = {
       resumeNbaCareer(c);
       S.career = c; S.slot = slot; S.inbox = inbox ?? [];
       S.screen = myPick(c) || c.phase === 'draft' ? 'draft' : 'home';
-      S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null;
+      S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.trade = null;
       const saved = savedMatchFor(slot, c);
       S.match = saved ? restoreMatch(c, saved) : null; // 치르던 경기가 있으면 경기장에서 이어 한다
       writeJson(KEY.last, slot);
@@ -425,6 +426,26 @@ const actions = {
     draftChoose(c, leagueOf(c, notes), prospectId);
     deliver(S, newsAfter(c, before, notes));
     if (c.phase !== 'draft') S.screen = 'offseason';
+    save(S);
+  },
+
+  // 트레이드
+  // 만들고 있는 제안을 고친다 (null: 비운다)
+  tradeEdit({ S }: Ctx, offer: TradeOffer | null) { S.trade = offer; },
+  // 다른 구단·선수 화면에서 트레이드 화면으로: 그 구단을 상대로, 선수가 있으면 받을 것에 넣는다 (같은 상대면 만들던 제안에 더한다)
+  tradeWith({ S }: Ctx, team: string, playerId?: string) {
+    const cur = S.trade?.partner === team ? S.trade : { partner: team, give: [], get: [], givePicks: [], getPicks: [] };
+    S.trade = playerId && !cur.get.includes(playerId) ? { ...cur, get: [...cur.get, playerId] } : cur;
+    S.screen = 'trade'; S.playerId = null; S.teamId = null; S.messageId = null;
+  },
+  // 상대가 받은 제안을 실행한다 (league.ts makeTrade가 다시 확인한다)
+  trade({ S }: Ctx, offer: TradeOffer) {
+    const P = playing(S), c = P.career;
+    const before = snapshot(c);
+    const notes: GameNote[] = [];
+    if (!makeTrade(c, leagueOf(c, notes), offer)) return;
+    deliver(S, newsAfter(c, before, notes));
+    S.trade = { partner: offer.partner, give: [], get: [], givePicks: [], getPicks: [] };
     save(S);
   },
 

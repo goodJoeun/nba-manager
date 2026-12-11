@@ -23,7 +23,7 @@ const STEPS = (team: string): Step[] => [
   { target: '[data-tour="tactics"]', title: '전술·훈련', body: '공격·수비 방식과 공격 템포, 훈련 강도를 정합니다. 처음에는 코치진에게 맡겨도 됩니다.', optional: true },
   { target: '[data-tour="standings"]', title: '순위·플레이오프', body: '콘퍼런스 순위와 플레이오프 대진을 봅니다.' },
   { target: '[data-tour="draft"]', title: '드래프트', body: '파이널이 끝나면 드래프트가 열립니다. 실제 역사의 선수들이 나오지만, 누가 몇 순위로 뽑힐지는 이 세계의 성적과 스카우트의 눈이 정합니다.', optional: true },
-  { target: '[data-tour="more"]', title: '더보기', body: '전술·훈련, 드래프트, 오프시즌, 다른 구단, 리그 리더, 기록실은 여기에 모여 있습니다.', optional: true },
+  { target: '[data-tour="more"]', title: '더보기', body: '전술·훈련, 드래프트, 트레이드, 오프시즌, 다른 구단, 리그 리더, 기록실은 여기에 모여 있습니다.', optional: true },
   { target: '[data-tour="exit"]', title: '표지로 나가기', body: '게임은 날을 보낼 때마다 저절로 저장됩니다. 여기서 나가도 표지에서 이어 할 수 있습니다.', optional: true },
   { target: '[data-tour="guide"]', title: '안내 다시 보기', body: '이 안내는 여기에서 언제든 다시 볼 수 있습니다. 이제 "다음 경기"를 눌러 개막전을 치러 보세요!' },
 ];

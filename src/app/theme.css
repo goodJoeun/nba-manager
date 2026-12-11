@@ -1171,3 +1171,40 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 @media (max-width: 860px) {
   .expansion-list li { grid-template-columns: 1fr; gap: 4px; }
 }
+/* 트레이드: 양쪽 자산을 나란히, 고른 줄은 구단 색으로 칠한다 */
+.trade-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 14px; }
+.trade-grid .panel-h select { max-width: 60%; }
+.trade-partner { display: grid; gap: 2px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.trade-partner .name-link { gap: 6px; }
+.trade-partner .hint { margin: 2px 0 0; }
+.data.trade th.check, .data.trade td.check { width: 32px; padding-right: 0; }
+.data.trade tbody tr { cursor: pointer; }
+.data.trade tr.on td { background: color-mix(in srgb, var(--club) 18%, transparent); }
+.data.trade tr.off td { opacity: 0.55; }
+.data.trade td.name .sub { font-size: 12px; margin-top: 2px; }
+.trade-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.trade-picks .hint { margin-right: 4px; }
+.deal-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+.deal-sides h3 { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.deal-sides ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.deal-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 12px 0 6px; }
+.deal-facts dt { color: var(--muted); }
+.deal-facts dd { margin: 0; }
+.trade-rule { display: flex; align-items: flex-start; gap: 6px; color: var(--bad); margin: 10px 0 0; }
+.trade-rule svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.trade-answer { margin-top: 12px; padding: 10px 12px; border-radius: 6px; background: var(--panel-2); border-left: 3px solid var(--line); }
+.trade-answer p { margin: 0 0 6px; }
+.trade-answer.ok { border-left-color: var(--good); }
+.trade-answer.no { border-left-color: var(--warn); }
+.lean-bar { height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
+.lean-bar i { display: block; height: 100%; background: var(--warn); }
+.counter-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.counter-list .pill { margin-right: 6px; font-size: 12px; padding: 1px 6px; background: var(--panel-3); }
+.trade-list .trade-when { grid-column: 1 / -1; font-size: 12px; }
+.trade-done { margin-top: 14px; }
+@media (max-width: 860px) {
+  .trade-grid, .deal-sides { grid-template-columns: 1fr; }
+  .trade-grid .panel-h { flex-wrap: wrap; gap: 6px; }
+  .trade-grid .panel-h select { max-width: 100%; width: 100%; }
+  .data.trade td.name { white-space: normal; min-width: 0; line-height: 1.35; }
+}

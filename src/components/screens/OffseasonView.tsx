@@ -13,7 +13,7 @@ import type { Act, NameStyle } from '@/state/useGame';
 import { Attr, Icon, PageTitle, Panel, PosBadge, Seg, usePhone } from '@/components/shared/ui';
 import type { ViewProps } from '@/components/shared/ui';
 import { Crest } from '@/components/shared/crest';
-import { money, nameOf } from '@/components/shared/nba';
+import { josa, money, nameOf, ro } from '@/components/shared/nba';
 
 const VIEWS = { mine: '우리 구단', retire: '은퇴', market: '이적 시장' };
 
@@ -44,12 +44,9 @@ const nowText = (c: NbaCareer, id: string) => {
   const w = whereIs(c, id);
   return w.team ? `지금 ${teamName(c, w.team)}${w.abroad ? ' (해외)' : ''}` : w.fa ? '아직 자유계약' : w.retired ? '은퇴' : '';
 };
-// 구단 이름 뒤의 조사: 받침이 있으면 '과'·'으로', 없으면 '와'·'로' (ㄹ 받침은 '로')
-const jong = (w: string) => { const k = w.charCodeAt(w.length - 1) - 0xac00; return k >= 0 && k < 11172 ? k % 28 : 0; };
-const wa = (w: string) => `${w}${jong(w) ? '과' : '와'}`;
-const ro = (w: string) => `${w}${jong(w) && jong(w) !== 8 ? '으로' : '로'}`;
+const wa = (w: string) => josa(w, '과', '와');
 const deal = (season: number, k?: Contract) => (k ? `${k.years}년 ${money(season, k.salary)}` : '');
-const pickName = (c: NbaCareer, k: string) => { const [year, round, from] = k.split('-'); return `${year} ${round}라운드 지명권 (${teamName(c, from)})`; };
+export const pickName = (c: NbaCareer, k: string) => { const [year, round, from] = k.split('-'); return `${year} ${round}라운드 지명권 (${teamName(c, from)})`; };
 const offseasonTrades = (c: NbaCareer, log: OffseasonLog) => (c.trades ?? []).filter((t) => t.window === 'offseason' && t.season === log.season);
 
 // 이번 오프시즌에 우리 구단이 뽑은 선수 (로스터에 못 들어 방출됐거나 트레이드로 떠난 선수도)
@@ -162,12 +159,14 @@ function MoveTable({ rows, act, kindCol = true, nameOf: label }: { rows: Row[]; 
   );
 }
 
-function TradeList({ c, trades }: { c: NbaCareer; trades: TradeRecord[] }) {
+// 트레이드 목록 (두 구단을 나란히). caption: 한 건마다 위에 붙이는 말 (트레이드 화면의 날짜)
+export function TradeList({ c, trades, caption }: { c: NbaCareer; trades: TradeRecord[]; caption?: (t: TradeRecord) => string }) {
   const sent = (t: TradeRecord, i: number) => [...t.players[i].map((id) => t.names[id] ?? id), ...t.picks[i].map((k) => pickName(c, k))].join(', ') || '없음';
   return (
     <ul className="trade-list">
       {trades.map((t, n) => (
         <li key={n} className={t.teams.includes(c.userTeamId!) ? 'me' : ''}>
+          {caption && <span className="trade-when hint">{caption(t)}</span>}
           {[0, 1].map((i) => (
             <div key={i}>
               <b className="row"><Crest id={t.teams[i]} season={c.season} size={18} />{teamName(c, t.teams[i])}</b>

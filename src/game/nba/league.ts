@@ -16,7 +16,7 @@ import { ageUp, closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_
 import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOver, seriesWinner, shuffleTie, winPct, type Club } from './playoffs.ts';
 import { applyNbaRules, learnEra, seasonRules, type LeagueAverages, type SeasonRules } from './rules.ts';
 import { GAMES, makeSchedule } from './schedule.ts';
-import { aiTradeView, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type Market, type TradeView } from './trade.ts';
+import { accepts, aiTradeView, counterOffer, executeTrade, judge, makeMarket, picksOf, ruleBreak, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type LegalOpts, type Market, type TradeView } from './trade.ts';
 import type { BoxTeam, Composites, Defense, EngineTeam, Focus, GameResult } from '../types.ts';
 import type {
   Conference, Move, MoveKind, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
@@ -125,7 +125,7 @@ export const aiManager: Manager = {
   shop: (c, team, window, rng) => (rng.chance(TRADE.shop[window][team.mode ?? 'middle'] * TRADE.activity(c.season)) ? TRADE.partners(c.season) : 0),
   taxLimit: (_c, team) => TRADE.tax[team.mode ?? 'middle'],
 };
-// 화면의 감독: 드래프트는 직접 고르고(live), 훈련 강도는 화면에서 정한 대로 둔다. 트레이드는 아직 화면이 없어(4단계) 나서지도 받지도 않는다.
+// 화면의 감독: 드래프트는 직접 고르고(live), 훈련 강도는 화면에서 정한 대로 둔다. 트레이드는 화면에서 감독이 낸다(makeTrade). AI의 창에서는 나서지도 받지도 않는다.
 // 재계약·FA·로스터 정리·휴식은 구단 프런트(AI)가 맡는다. 전술은 팀의 ownTactics가 켜져 있으면 감독이 정한 것을 쓴다 (coachTactics)
 export const userManager: Manager = { ...aiManager, live: true, training: (_c, team) => team.training, shop: () => 0, accept: () => false };
 
@@ -503,15 +503,20 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
 // ---------- 트레이드 ----------
 
 // 트레이드 창 하나를 돌리고, 시즌 중이면 거래한 구단의 로스터를 채우고 전술을 다시 짠다
-function runTrades(c: NbaCareer, ctx: LeagueContext, rng: Rng, window: TradeWindow, blocked?: Set<string>): TradeRecord[] {
-  // 시대가 이를수록 AI 구단은 리그의 스타(종합 상위 MOVEMENT.stars명)를 트레이드 시장에 내놓지 않는다: 1 - movement의 확률로 그 시즌 내내 묶는다.
-  // 창마다 따로 뽑으면 세 창(오프시즌·시즌 중·마감) 가운데 한 번은 풀려 묶는 확률이 0.85여도 한 시즌에 0.61밖에 되지 않는다
-  const held = new Set(blocked ?? []);
+// 시대가 이를수록 AI 구단은 리그의 스타(종합 상위 MOVEMENT.stars명)를 트레이드 시장에 내놓지 않는다: 1 - movement의 확률로 그 시즌 내내 묶는다.
+// 창마다 따로 뽑으면 세 창(오프시즌·시즌 중·마감) 가운데 한 번은 풀려 묶는 확률이 0.85여도 한 시즌에 0.61밖에 되지 않는다
+function heldStars(c: NbaCareer, ctx: LeagueContext): Set<string> {
+  const held = new Set<string>();
   const keepStar = 1 - movement(c.season);
   if (keepStar > 0) {
     const stars = Object.values(c.teams).filter((t) => !ctx.managers?.[t.id]).flatMap((t) => t.players).sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, MOVEMENT.stars);
     for (const p of stars) if (unitHash(`${p.id}:${c.season}`) < keepStar) held.add(p.id);
   }
+  return held;
+}
+
+function runTrades(c: NbaCareer, ctx: LeagueContext, rng: Rng, window: TradeWindow, blocked?: Set<string>): TradeRecord[] {
+  const held = new Set([...(blocked ?? []), ...heldStars(c, ctx)]);
   const cut = (team: NbaTeam, p: NbaPlayer) => { waive(c, team, p); if (window === 'offseason') moved(c, 'cut', p, { from: team.id }); };
   const made = tradeWindow(c, rng, (id) => managerOf(ctx, id), window, { blocked: held, waive: cut, log: ctx.log });
   if (c.phase === 'regular') {
@@ -531,6 +536,100 @@ function waive(c: NbaCareer, team: NbaTeam, p: NbaPlayer) {
   if (c.phase === 'regular' && p.stats.gp) closeSeason(p, c.season, team.id);
   p.contract = { salary: askOf(p), years: 0 };
   c.freeAgents.push(p);
+}
+
+// ---------- 화면의 트레이드 ----------
+// 감독이 화면에서 내는 제안 (docs/NBA_PLAN.md 10.2절). 규칙(legal)과 상대의 판단(judge)은 AI끼리의 트레이드와 같다. 상대가 받지 않으면 역제안을 낸다.
+// 열리는 때: 새 시즌 개막 전(드래프트·자유계약 시장·AI의 오프시즌 트레이드가 끝난 뒤)부터 트레이드 마감 전까지. 마감은 정규 시즌의 60%가 지난 날 밤(AI의 마감 창)이다.
+// 묶인 선수: AI 구단이 이번 시즌 내놓지 않는 스타(heldStars), 이번 오프시즌에 자유계약으로 들어온 선수(시즌 중 창이 열리는 날까지. 실제 NBA의 12월 15일 규칙)
+
+const lastDay = (c: NbaCareer) => c.schedule.reduce((m, f) => Math.max(m, f.day), 0);
+// AI의 시즌 중·마감 창이 열리는 날 (그 전날 경기가 끝난 밤)
+export const tradeDay = (c: NbaCareer, w: 'midseason' | 'deadline') => Math.round(lastDay(c) * TRADE.windowAt[w]);
+export const tradeOpen = (c: NbaCareer) => !c.finished && c.phase === 'regular' && c.dayIndex < tradeDay(c, 'deadline');
+
+// 화면의 제안: 상대 구단과 양쪽이 보내는 선수 id·지명권
+export interface TradeOffer { partner: string; give: string[]; get: string[]; givePicks: string[]; getPicks: string[] }
+export type Held = { why: 'star' } | { why: 'signed' | 'traded'; until: number };
+// 오늘의 트레이드 시장: 구단마다의 운영 상태와 눈, 보낼 수 없는 선수
+export interface TradeDesk { window: TradeWindow; modes: Record<string, TeamMode>; views: Record<string, TradeView>; held: Map<string, Held> }
+export function tradeDesk(c: NbaCareer, ctx: LeagueContext): TradeDesk {
+  const window: TradeWindow = c.dayIndex === 0 ? 'offseason' : 'midseason';
+  const market = makeMarket(c, window, window === 'offseason' ? 1 : Math.max(0.05, 1 - c.dayIndex / Math.max(1, lastDay(c))));
+  const modes: Record<string, TeamMode> = {}, views: Record<string, TradeView> = {};
+  for (const t of Object.values(c.teams)) { modes[t.id] = teamMode(c, t); views[t.id] = aiTradeView(market, modes[t.id]); }
+  const held = new Map<string, Held>();
+  for (const id of heldStars(c, ctx)) held.set(id, { why: 'star' });
+  const mid = tradeDay(c, 'midseason'), deadline = tradeDay(c, 'deadline');
+  if (c.offseason?.season === c.season && c.dayIndex < mid) {
+    for (const m of c.offseason.moves) if (m.kind === 'sign') held.set(m.id, { why: 'signed', until: mid });
+  }
+  // 감독이 트레이드로 받은 선수는 같은 창(개막 전~시즌 35%, 그 뒤~마감)에 다시 보낼 수 없다. AI의 '같은 창에서 받은 선수'와 같다
+  const me = c.userTeamId;
+  for (const t of c.trades ?? []) {
+    if (t.season !== c.season || t.day === undefined || !me || !t.teams.includes(me)) continue;
+    const until = t.day < mid ? mid : deadline;
+    if (c.dayIndex >= until) continue;
+    for (const id of t.players[t.teams[0] === me ? 1 : 0]) if (!held.has(id)) held.set(id, { why: 'traded', until });
+  }
+  return { window, modes, views, held };
+}
+
+// 상대의 답. rule: 어긋난 규칙과 걸린 쪽(0 우리, 1 상대). lean: 상대 눈으로 받는 가치 / (주는 가치 × 1.05 + 최소 이득), 1 이상이면 받는다.
+// waived: 로스터가 넘쳐 내보낼 선수 (우리, 상대). counter: 상대가 받지 않을 때 받을 만하게 고친 제안 (없으면 null)
+export interface TradeAnswer { deal: Deal; rule: { why: string; side: 0 | 1 } | null; accept: boolean; lean: number; waived: [NbaPlayer[], NbaPlayer[]]; counter: TradeOffer | null }
+
+function dealOf(c: NbaCareer, offer: TradeOffer): Deal | null {
+  const me = c.teams[c.userTeamId!], them = c.teams[offer.partner];
+  if (!me || !them || me === them) return null;
+  // 그 구단에 없는 선수가 들었으면(다른 트레이드로 이미 떠났다) 제안이 성립하지 않는다. 화면은 떠난 선수를 빼고 묻는다
+  const find = (t: NbaTeam, ids: string[]) => ids.map((id) => t.players.find((p) => p.id === id));
+  const give = find(me, offer.give), get = find(them, offer.get);
+  if (give.some((p) => !p) || get.some((p) => !p)) return null;
+  return { teams: [me, them], players: [give as NbaPlayer[], get as NbaPlayer[]], picks: [[...offer.givePicks], [...offer.getPicks]] };
+}
+const offerOf = (deal: Deal): TradeOffer => ({
+  partner: deal.teams[1].id, give: deal.players[0].map((p) => p.id), get: deal.players[1].map((p) => p.id), givePicks: [...deal.picks[0]], getPicks: [...deal.picks[1]],
+});
+
+export function answerTrade(c: NbaCareer, desk: TradeDesk, offer: TradeOffer): TradeAnswer | null {
+  const deal = dealOf(c, offer);
+  if (!deal) return null;
+  const [me, them] = deal.teams;
+  const views: [TradeView, TradeView] = [desk.views[me.id], desk.views[them.id]];
+  const opts: LegalOpts = { aiTax: [null, TRADE.tax[desk.modes[them.id]]], blocked: new Set(desk.held.keys()) };
+  const j = judge(c, deal, 1, views[1]);
+  const accept = accepts(j);
+  const rule = ruleBreak(c, deal, opts);
+  // 역제안: 상대가 받지 않거나 규칙에 어긋날 때 (우리가 보낼 것을 비워 두고 '이 선수에 무엇을 원하는지' 물어도 된다)
+  const spare = { players: me.players.filter((p) => !deal.players[0].includes(p)), picks: picksOf(c, me.id).filter((k) => !deal.picks[0].includes(k)) };
+  const counter = accept && !rule ? null : counterOffer(c, deal, views, opts, spare);
+  return {
+    deal, rule, accept, lean: j.received / Math.max(1e-6, j.given * TRADE.margin + j.need),
+    waived: [judge(c, deal, 0, views[0]).waived, j.waived], counter: counter && offerOf(counter),
+  };
+}
+
+// 상대가 받은 제안을 실행한다. 받지 않거나 규칙에 어긋나면 하지 않는다(null). 넘친 로스터는 가치가 낮은 선수부터 내보내고, 모자라면 자유계약 선수로 채운다
+export function makeTrade(c: NbaCareer, ctx: LeagueContext, offer: TradeOffer): TradeRecord | null {
+  if (!tradeOpen(c)) return null;
+  const desk = tradeDesk(c, ctx);
+  const a = answerTrade(c, desk, offer);
+  if (!a || a.rule || !a.accept) return null;
+  const log = desk.window === 'offseason' && c.offseason?.season === c.season; // 개막 전의 트레이드는 오프시즌 기록에도 적는다
+  const cut = (team: NbaTeam, p: NbaPlayer) => { waive(c, team, p); if (log) moved(c, 'cut', p, { from: team.id }); };
+  const rec = executeTrade(c, a.deal, desk.window, [desk.views[a.deal.teams[0].id], desk.views[a.deal.teams[1].id]], cut);
+  const rules = seasonRules(c.season);
+  for (const team of a.deal.teams) {
+    while (team.players.length < rules.rosterMin) {
+      let p = signBest(c, team, ctx, PAY.min);
+      if (!p) { p = filler(c, rngOf(c), team.id); team.players.push(p); }
+      const from = lastTeamOf(p);
+      if (log) moved(c, 'sign', p, { ...(from ? { from } : {}), to: team.id, contract: { ...p.contract } });
+    }
+    coachTactics(team, rules);
+  }
+  return rec;
 }
 
 // 부상자가 많아 뛸 선수가 모자라면 자유계약 선수를 최저 연봉으로 데려온다

@@ -179,6 +179,7 @@ export type TradeWindow = 'offseason' | 'midseason' | 'deadline';
 export interface TradeRecord {
   season: number;
   window: TradeWindow;
+  day?: number; // 정규 시즌의 몇째 날 (시즌 중의 트레이드만. 이 값이 생기기 전의 기록에는 없다)
   teams: [string, string];
   players: [string[], string[]]; // players[i]: 구단 i가 보낸 선수 id
   picks: [string[], string[]]; // picks[i]: 구단 i가 보낸 지명권

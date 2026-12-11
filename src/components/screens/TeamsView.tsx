@@ -1,6 +1,6 @@
 // 구단: 리그의 모든 구단(전적·전력·구단 수준·연봉)과, 고른 구단의 로스터
 import { useState } from 'react';
-import { clubsOf, teamName, teamStrength } from '@/game/nba/league';
+import { clubsOf, teamName, teamStrength, tradeOpen } from '@/game/nba/league';
 import { ovrOf } from '@/game/nba/player';
 import { payroll } from '@/game/nba/contracts';
 import type { NbaTeam } from '@/game/nba/types';
@@ -21,6 +21,7 @@ export function TeamView({ S, act, team }: { S: ViewProps['S']; act: ViewProps['
     <div className="page" style={clubVarsOf(team.id, c.season)}>
       <div className="row between profile-nav">
         <button className="btn small ghost" onClick={() => act('openTeam', null)}><Icon name="back" />구단 목록</button>
+        {tradeOpen(c) && <button className="btn small" onClick={() => act('tradeWith', team.id)}><Icon name="swap" />트레이드 제안</button>}
       </div>
       <PageTitle title={teamName(c, team.id)} sub={`${r ? `${r.w}승 ${r.l}패 · ` : ''}팀 전력 ${Math.round(teamStrength(team))} · 구단 수준 ${Math.round(team.prestige)} · ${MODE[team.mode ?? 'middle']} · 우승 ${c.titles[team.id] ?? 0}번`}>
         <Crest id={team.id} season={c.season} size={40} />

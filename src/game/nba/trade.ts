@@ -11,6 +11,7 @@
 //   로스터 한도(넘치면 두 명까지 내보낸다), 4년 뒤 드래프트까지의 1·2라운드 지명권, 1라운드 지명권이 두 해 잇달아 없게 할 수 없다(스테피언 규칙),
 //   이번 창에 받은 선수는 다시 보낼 수 없고, 이번 오프시즌에 FA로 데려온 선수도 보낼 수 없다.
 // 창 (tradeWindow): 오프시즌(FA 뒤), 시즌 중(정규 시즌의 35%), 트레이드 마감(60%). 구단마다 감독이 나설지 정하고(Manager.shop) 상대 몇 곳에 맞는 거래를 찾는다 (findDeal).
+// 화면의 감독은 개막 전부터 마감 전까지 아무 날에나 제안한다 (league.ts answerTrade). 상대가 받지 않으면 받을 만하게 고친 역제안을 낸다 (counterOffer).
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
 import { pickKey, parsePick } from './draft.ts';
 import { payroll, PAY, playerWorth, rookieProfile, salaryFits, worthOf, type Worth, type WorthWhen } from './contracts.ts';
@@ -54,6 +55,7 @@ export const TRADE = {
   // 우승권은 보강하고 재건하는 구단은 판다: 트레이드가 구단 전력의 차이를 벌린다 (트레이드를 끈 세계는 승수 표준편차가 1~2 작다)
   activity: (season: number) => 1.2 + 0.9 * era(season),
   windowAt: { midseason: 0.35, deadline: 0.6 }, // 정규 시즌의 이만큼이 지났을 때
+  counter: { steps: 4, beam: 16 }, // 역제안: 고치는 수와 이어 가는 갈래 (counterOffer). 3·4보다 평균 비용이 25~35% 작고 한 건에 10~20ms
 };
 
 // ---------- 운영 상태 ----------
@@ -140,9 +142,8 @@ export interface TradeView {
   pick(key: string): number;
 }
 
-// 한 창 동안 AI 구단들이 함께 쓰는 값 (운영 상태별로 한 번씩 셈한다)
-export function makeMarket(c: NbaCareer, window: TradeWindow) {
-  const left = window === 'offseason' ? 1 : 1 - TRADE.windowAt[window];
+// 한 창 동안 AI 구단들이 함께 쓰는 값 (운영 상태별로 한 번씩 셈한다). left: 정규 시즌이 남은 몫 (화면의 감독이 아무 날에나 제안할 때)
+export function makeMarket(c: NbaCareer, window: TradeWindow, left = window === 'offseason' ? 1 : 1 - TRADE.windowAt[window]) {
   const daysLeft = Math.max(1, (Math.max(...c.schedule.map((f) => f.day), 0) - c.dayIndex) + 20);
   const when: WorthWhen = { window, left, daysLeft };
   const ranks = projectedRanks(c);
@@ -220,28 +221,32 @@ const total = (w: Worth) => w.now + w.later;
 export const accepts = (j: Judgement, margin = TRADE.margin) => j.received >= j.given * margin + j.need;
 
 // 규칙에 맞는지. 어긋나면 까닭, 맞으면 null
-export function legal(c: NbaCareer, deal: Deal, opts: { aiTax?: [number | null, number | null]; blocked?: Set<string> } = {}): string | null {
+export type LegalOpts = { aiTax?: [number | null, number | null]; blocked?: Set<string> };
+export const legal = (c: NbaCareer, deal: Deal, opts: LegalOpts = {}): string | null => ruleBreak(c, deal, opts)?.why ?? null;
+// 어긋나는 규칙과 그 규칙에 걸린 구단 (화면이 어느 쪽을 고쳐야 하는지 알린다)
+export function ruleBreak(c: NbaCareer, deal: Deal, opts: LegalOpts = {}): { why: string; side: 0 | 1 } | null {
   const rules = seasonRules(c.season);
   const years = new Set(tradableYears(c));
   for (const i of [0, 1] as const) {
     const team = deal.teams[i], other = deal.teams[1 - i];
     const out = deal.players[i], inc = deal.players[1 - i];
-    if (out.length > TRADE.maxPlayers || deal.picks[i].length > TRADE.maxPicks) return '한 번에 보내는 수';
-    if (!out.length && !deal.picks[i].length) return '빈손';
-    if (out.some((p) => !team.players.includes(p))) return '없는 선수';
-    if (out.some((p) => opts.blocked?.has(p.id))) return '이번 창에 받았거나 새로 계약한 선수';
+    const no = (why: string) => ({ why, side: i });
+    if (out.length > TRADE.maxPlayers || deal.picks[i].length > TRADE.maxPicks) return no('한 번에 보내는 수');
+    if (!out.length && !deal.picks[i].length) return no('빈손');
+    if (out.some((p) => !team.players.includes(p))) return no('없는 선수');
+    if (out.some((p) => opts.blocked?.has(p.id))) return no('이번 창에 받았거나 새로 계약한 선수');
     for (const k of deal.picks[i]) {
       const { year, round } = parsePick(k);
-      if (!years.has(year) || round > TRADE.rounds || pickOwner(c, k) !== team.id) return '지명권';
+      if (!years.has(year) || round > TRADE.rounds || pickOwner(c, k) !== team.id) return no('지명권');
     }
     const size = team.players.length - out.length + inc.length;
-    if (inc.length > out.length && size > Math.max(rules.rosterMax, team.players.length) + TRADE.waive) return '로스터 한도';
-    if (size < rules.rosterMin - 2) return '로스터가 너무 적다';
+    if (inc.length > out.length && size > Math.max(rules.rosterMax, team.players.length) + TRADE.waive) return no('로스터 한도');
+    if (size < rules.rosterMin - 2) return no('로스터가 너무 적다');
     const sOut = out.reduce((s, p) => s + p.contract.salary, 0), sIn = inc.reduce((s, p) => s + p.contract.salary, 0);
-    if (!salaryFits(payroll(team), sOut, sIn)) return '연봉 맞추기';
+    if (!salaryFits(payroll(team), sOut, sIn)) return no('연봉 맞추기');
     const tax = opts.aiTax?.[i];
-    if (tax != null && sIn > sOut && payroll(team) - sOut + sIn > tax) return '사치세 선';
-    if (sOut > sIn && payroll(team) - sOut + sIn < TRADE.floor) return '최저 연봉 총액';
+    if (tax != null && sIn > sOut && payroll(team) - sOut + sIn > tax) return no('사치세 선');
+    if (sOut > sIn && payroll(team) - sOut + sIn < TRADE.floor) return no('최저 연봉 총액');
     // 스테피언 규칙: 1라운드 지명권을 보내는 구단은 두 해 잇달아 1라운드 지명권이 없게 되면 안 된다
     if (deal.picks[i].some((k) => parsePick(k).round === 1)) {
       const has = (y: number) => Object.keys(c.teams).some((from) => {
@@ -250,7 +255,7 @@ export function legal(c: NbaCareer, deal: Deal, opts: { aiTax?: [number | null, 
         return pickOwner(c, k) === team.id || deal.picks[1 - i].includes(k);
       });
       const ys = [...years].sort((a, b) => a - b);
-      for (let j = 0; j + 1 < ys.length; j++) if (!has(ys[j]) && !has(ys[j + 1])) return '스테피언 규칙';
+      for (let j = 0; j + 1 < ys.length; j++) if (!has(ys[j]) && !has(ys[j + 1])) return no('스테피언 규칙');
     }
     void other;
   }
@@ -331,6 +336,44 @@ function balance(c: NbaCareer, deal: Deal, a: Side, b: Side, A: Asset[], B: Asse
   return null;
 }
 
+// 상대(1)가 받지 않은 제안을 상대가 받을 만하게 고친다 (화면의 감독에게 내는 역제안). 한 번에 하나씩, 제안한 쪽(0)이 하나를 더 보내거나
+// 상대가 보내는 것을 하나 빼서 네 번까지 고쳐 본다. 고칠 때마다 아까운 만큼 상대의 마음을 많이 움직이는 길 몇 갈래(TRADE.counter.beam)를 이어 가며,
+// 상대가 받고 규칙에 맞는 것 가운데 제안한 쪽의 눈으로 잃는 값(더 보낸 것과 덜 받은 것)이 가장 작은 것을 낸다. 없으면 null.
+// 한 번에 닫히는 것만 보면 '패트릭 유잉에게 마이클 조던'처럼 하나로 메우는 큰 선수만 나온다
+export function counterOffer(c: NbaCareer, deal: Deal, views: [TradeView, TradeView], opts: LegalOpts, spare: { players: NbaPlayer[]; picks: string[] }): Deal | null {
+  const extra: Asset[] = [...spare.players.filter((p) => !opts.blocked?.has(p.id)).map((p) => ({ p })), ...spare.picks.map((k) => ({ k }))];
+  const lean = (d: Deal) => { const j = judge(c, d, 1, views[1]); return j.received - j.given * TRADE.margin - j.need; }; // 0 이상이면 상대가 받는다
+  const movesOf = (cur: Deal) => {
+    const out: { next: Deal; cost: number }[] = [];
+    for (const x of extra) {
+      if (inDeal(cur, 0, x)) continue;
+      if (x.p ? cur.players[0].length >= TRADE.maxPlayers : cur.picks[0].length >= TRADE.maxPicks) continue;
+      out.push({ next: { teams: cur.teams, players: [x.p ? [...cur.players[0], x.p] : cur.players[0], cur.players[1]], picks: [x.k ? [...cur.picks[0], x.k] : cur.picks[0], cur.picks[1]] }, cost: assetValue(views[0], x) });
+    }
+    const theirs: Asset[] = [...cur.players[1].map((p) => ({ p })), ...cur.picks[1].map((k) => ({ k }))];
+    if (theirs.length > 1) for (const x of theirs) {
+      out.push({ next: { teams: cur.teams, players: [cur.players[0], cur.players[1].filter((p) => p !== x.p)], picks: [cur.picks[0], cur.picks[1].filter((k) => k !== x.k)] }, cost: assetValue(views[0], x) });
+    }
+    return out;
+  };
+  let best: { deal: Deal; cost: number } | null = null;
+  let paths = [{ deal, cost: 0, lean: lean(deal) }];
+  for (let step = 0; step < TRADE.counter.steps && paths.length; step++) {
+    const next: { deal: Deal; cost: number; lean: number; gain: number }[] = [];
+    for (const path of paths) {
+      for (const m of movesOf(path.deal)) {
+        const cost = path.cost + m.cost;
+        if (best && cost >= best.cost) continue;
+        const l = lean(m.next);
+        if (l >= 0 && !legal(c, m.next, opts)) { best = { deal: m.next, cost }; continue; }
+        if (l > path.lean) next.push({ deal: m.next, cost, lean: l, gain: (l - path.lean) / Math.max(0.05, m.cost) });
+      }
+    }
+    paths = next.sort((a, b) => b.gain - a.gain).slice(0, TRADE.counter.beam);
+  }
+  return best?.deal ?? null;
+}
+
 // 제안한 구단(0)이 보내는 것 가운데 빼도 상대가 받는 것은 뺀다 (값이 큰 것부터)
 function trim(c: NbaCareer, deal: Deal, a: Side, b: Side, opts: Parameters<typeof legal>[2]): Deal {
   const items: Asset[] = [...deal.players[0].map((p) => ({ p })), ...deal.picks[0].map((k) => ({ k }))].sort((x, y) => assetValue(a.view, y) - assetValue(a.view, x));
@@ -368,7 +411,7 @@ export function executeTrade(c: NbaCareer, deal: Deal, window: TradeWindow, view
     }
   }
   const rec: TradeRecord = {
-    season: c.season, window, teams: [deal.teams[0].id, deal.teams[1].id],
+    season: c.season, window, ...(inSeason ? { day: c.dayIndex } : {}), teams: [deal.teams[0].id, deal.teams[1].id],
     players: [deal.players[0].map((p) => p.id), deal.players[1].map((p) => p.id)],
     picks: [[...deal.picks[0]], [...deal.picks[1]]],
     names: Object.fromEntries([...deal.players[0], ...deal.players[1]].map((p) => [p.id, p.name])),

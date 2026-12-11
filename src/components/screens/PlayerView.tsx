@@ -1,6 +1,6 @@
 // 선수 상세: 사진·능력치·계약·이번 시즌과 커리어 기록·수상. 우리 선수든 다른 구단·자유계약 선수든 같은 화면이다
 import { useEffect, useRef } from 'react';
-import { teamName } from '@/game/nba/league';
+import { teamName, tradeOpen } from '@/game/nba/league';
 import { ovrOf, rebounds } from '@/game/nba/player';
 import { ballLabel } from '@/game/nba/ball';
 import { upside } from '@/game/nba/contracts';
@@ -72,7 +72,10 @@ export default function PlayerView({ S, act }: ViewProps) {
     <div className="page">
       <div className="row between profile-nav">
         <button ref={back} className="btn small ghost" onClick={() => act('openPlayer', null)}><Icon name="back" />돌아가기</button>
-        {teamId && !mine && <button className="btn small ghost" onClick={() => { act('openPlayer', null); act('openTeam', teamId); }}>{teamName(c, teamId)} 로스터<Icon name="next" /></button>}
+        <span className="row" style={{ gap: 8 }}>
+          {teamId && !mine && !abroad && tradeOpen(c) && <button className="btn small" onClick={() => act('tradeWith', teamId, p.id)}><Icon name="swap" />트레이드 제안</button>}
+          {teamId && !mine && <button className="btn small ghost" onClick={() => { act('openPlayer', null); act('openTeam', teamId); }}>{teamName(c, teamId)} 로스터<Icon name="next" /></button>}
+        </span>
       </div>
 
       <div className="profile-head">

@@ -3,6 +3,7 @@ import { clubsOf, teamName, tradeOpen } from '@/game/nba/league';
 import { ovrOf, rebounds } from '@/game/nba/player';
 import { dateLabel, seasonLabel } from '@/game/nba/calendar';
 import { moraleLabel, moraleTone, outLabel, teamMorale } from '@/game/nba/people';
+import { GOAL_LABEL, goalStatus, OWNER, trustLabel, trustTone } from '@/game/nba/owner';
 import { myPick } from '@/state/useGame';
 import type { ViewProps } from '@/components/shared/ui';
 import { Attr, FormPills, Icon, PageTitle, Panel, PosBadge, usePhone } from '@/components/shared/ui';
@@ -14,6 +15,9 @@ export default function HomeView({ S, act }: ViewProps) {
   const phone = usePhone();
   const team = userTeam(c);
   const waiting = (c.offers ?? []).filter((o) => o.status === 'open').length; // AI 구단이 낸 트레이드 제안
+  const goal = c.goal?.team === team.id ? c.goal : undefined; // 구단주의 목표 (해임 뒤 새 구단을 고르는 동안에는 지난 시즌 것)
+  const status = goalStatus(c);
+  const trust = c.trust ?? OWNER.start;
   const me = team.id;
   const rec = c.standings[me];
   const next = nextGameOf(c);
@@ -104,6 +108,8 @@ export default function HomeView({ S, act }: ViewProps) {
             })}
             <li><span className="muted">결장</span><span>{hurt.length ? hurt.map((p) => `${nameOf(p, S.nameStyle)} (${outLabel(p)})`).join(', ') : '없음'}</span></li>
             {tradeOpen(c) && <li><span className="muted">트레이드 제안</span><span>{waiting ? <button className="name-link" onClick={() => act('screen', 'trade')}>답을 기다리는 제안 {waiting}건</button> : '없음'}</span></li>}
+            {goal && <li><span className="muted">구단주 목표</span><span title="개막 전 전력과 구단 수준으로 정한 올해 목표입니다. 정규 시즌 중의 형편은 콘퍼런스 순위로 가늠합니다.">{GOAL_LABEL[goal.tier]}{status && <> · <b className={status.tone}>{status.text}</b></>}</span></li>}
+            {goal && <li><span className="muted">구단주 신임</span><span title={`시즌이 끝나면 목표와 견줘 오르내립니다. ${c.firing ? '바닥나면 해임됩니다.' : "'해임 없음'으로 시작해 바닥나도 자리를 지킵니다."}`}><b className={trustTone(trust)}>{trustLabel(trust)}</b> <span className="faint">{trust}{c.firing ? '' : ' · 해임 없음'}</span></span></li>}
             <li><span className="muted">팀 사기</span><span title="60이 보통입니다. 기대와 견준 승패, 출전 시간, 훈련 강도, 감독의 결정에 따라 오르내리고, 경기력에 영향을 줍니다."><b className={moraleTone(teamMorale(team))}>{moraleLabel(teamMorale(team))}</b> <span className="faint">{Math.round(teamMorale(team))}</span></span></li>
           </ul>
           <h3 className="hint">주전</h3>

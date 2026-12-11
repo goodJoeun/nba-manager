@@ -11,6 +11,7 @@ import { Attr, Icon, usePhone } from '@/components/shared/ui';
 import { Crest, clubVarsOf } from '@/components/shared/crest';
 import { useDialog } from '@/components/shared/dialog';
 import EventModal, { eventKey, resultKey } from './EventModal';
+import JobModal, { jobKey } from './JobModal';
 import FeedbackModal from './FeedbackModal';
 import Tutorial, { tutorialDone } from './Tutorial';
 import type { IconName, ViewProps } from '@/components/shared/ui';
@@ -85,7 +86,7 @@ function MoreSheet({ current, onPick, onFeedback, onExit, onClose }: { current: 
 
 // 진행 버튼들: 지금 단계에서 할 수 있는 것
 function simButtons(c: NbaCareer): { target: SimTarget; label: string; sub: string; main?: boolean }[] {
-  if (c.finished || c.phase === 'draft') return [];
+  if (c.finished || c.jobs || c.phase === 'draft') return [];
   const next = nextGameOf(c);
   if (c.phase === 'regular') {
     return [
@@ -127,7 +128,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
   const [tour, setTour] = useState(() => S.career.season === 1984 && S.career.dayIndex === 0 && S.career.phase === 'regular' && !tutorialDone());
   // 오늘의 결정 창 (사건): 닫으면 그 사건은 '결정 필요' 버튼으로 다시 연다
   const [closed, setClosed] = useState<string | null>(null);
-  const popupKey = eventKey(S) ?? resultKey(S);
+  const popupKey = eventKey(S) ?? jobKey(S) ?? resultKey(S); // 해임된 뒤의 제안도 같은 자리에 뜬다
   const popup = Boolean(popupKey) && closed !== popupKey && !inMatch;
 
   // 스페이스: 다음 경기까지, 경기 중이면 진행·일시정지 (입력 칸이나 버튼에 초점이 있으면 건드리지 않는다)
@@ -141,7 +142,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     }
     if (moreOpen || feedbackOpen || tour || S.playerId || popup) return;
     if (S.sim) act('stopSim');
-    else if (c.event) setClosed(null);
+    else if (c.event || c.jobs) setClosed(null);
     else if (myPick(c)) act('screen', 'draft');
     else if (buttons[0]) act('sim', buttons[0].target);
   };
@@ -177,6 +178,11 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     <button className={`btn continue ${myPick(c) ? 'alert' : ''}`} onClick={() => act('screen', 'draft')}>
       <span className="c-main">드래프트<Icon name="next" /></span>
       <small>{myPick(c) ? '우리 차례입니다' : '지명이 진행 중입니다'}</small>
+    </button>
+  ) : c.jobs ? (
+    <button className="btn continue alert" onClick={() => setClosed(null)}>
+      <span className="c-main">새 구단 고르기<Icon name="next" /></span>
+      <small>고르기 전에는 오프시즌이 열리지 않습니다</small>
     </button>
   ) : c.event ? (
     <button className="btn continue alert" onClick={() => setClosed(null)} title="단축키: 스페이스">
@@ -285,7 +291,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       )}
       {feedbackOpen && <FeedbackModal context={feedbackContext} onClose={() => setFeedbackOpen(false)} />}
       {tour && !inMatch && <Tutorial team={name} onClose={() => setTour(false)} />}
-      {popup && !tour && <EventModal S={S} act={act} onClose={() => setClosed(popupKey)} />}
+      {popup && !tour && (popupKey === jobKey(S) ? <JobModal S={S} act={act} onClose={() => setClosed(popupKey)} /> : <EventModal S={S} act={act} onClose={() => setClosed(popupKey)} />)}
     </div>
   );
 }

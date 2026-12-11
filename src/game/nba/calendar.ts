@@ -17,7 +17,8 @@ export const ROUND_NAME = ['', '1라운드', '콘퍼런스 준결승', '콘퍼�
 // 지금이 시즌의 어디인가: 머리띠의 날짜 칸
 export function whenOf(c: NbaCareer): { title: string; sub: string } {
   const label = seasonLabel(c.season);
-  if (c.finished) return { title: `${label} 시즌 종료`, sub: '마지막 시즌이 끝났다' };
+  if (c.finished) return { title: `${label} 시즌 종료`, sub: c.ended === 'quit' ? '감독 생활을 마쳤다' : '마지막 시즌이 끝났다' };
+  if (c.jobs) return { title: '해임', sub: '새 구단을 고르는 중' };
   if (c.phase === 'regular') return { title: dateLabel(c.season, c.dayIndex), sub: `${label} 정규 시즌` };
   if (c.phase === 'playoffs') {
     const po = c.playoffs;

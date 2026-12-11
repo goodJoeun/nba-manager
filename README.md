@@ -55,4 +55,5 @@ node scripts/check/nba-offseason-check.ts  # 오프시즌 기록(은퇴·재계�
 node scripts/check/nba-trade-screen-check.ts  # 트레이드 화면의 리그 쪽: 열리는 때, 답·역제안·실행, 역제안을 받는 욕심 많은 감독
 node scripts/check/nba-people-check.ts        # 사기와 사건: 빈도·종류, 사기의 분포, 쉬게 함·출전 정지, 시즌이 바뀔 때 지우기
 node scripts/check/nba-offer-check.ts         # AI 구단이 먼저 내는 트레이드 제안: 빈도, 규칙·기한, 받기·거절·거둬들이기, 모두 받는 감독
+node scripts/check/nba-owner-check.ts         # 구단주: 목표 달성률·신임·해임 빈도, 평가와 결산, 일부러 지는 감독의 해임, 새 구단, 해임 없음
 ```

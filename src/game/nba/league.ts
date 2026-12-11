@@ -9,6 +9,7 @@ import { develop, retireChance } from './aging.ts';
 import { HONOR, seasonAwards } from './awards.ts';
 import { askOf, appeal, marketValue, PAY, payroll, rookieContract, upside, yearsFor } from './contracts.ts';
 import { moraleAfterGame, moraleDrift, moraleOffDay, resolveEvent, rollEvent, safeChoice, winExpect } from './people.ts';
+import { goalFor, jobOffers, OWNER, reviewSeason } from './owner.ts';
 import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
 import { alignmentOf, FRANCHISE, franchiseName, franchiseNick, franchisesIn } from './data/franchises.ts';
@@ -146,12 +147,14 @@ function newTeam(id: string, prestige: number): NbaTeam {
   return { id, players: [], tactics: {}, prestige, tradition: prestige, training: 'normal', staff: 1, stash: [] };
 }
 
-export function createNbaCareer({ seed = 1, userTeamId = null, lastSeason = 2026 }: { seed?: number; userTeamId?: string | null; lastSeason?: number } = {}, ctx: LeagueContext = {}): NbaCareer {
+// firing: 구단주의 신임이 바닥나면 해임된다 (새 게임의 '해임 있음'). 무인 진행과 확인 스크립트는 따로 켜지 않으면 해임이 없다
+export function createNbaCareer({ seed = 1, userTeamId = null, lastSeason = 2026, firing = false }: { seed?: number; userTeamId?: string | null; lastSeason?: number; firing?: boolean } = {}, ctx: LeagueContext = {}): NbaCareer {
   const c: NbaCareer = {
     version: 1, seed, counter: 0, nextId: 1, season: 1984, phase: 'regular', userTeamId,
     teams: {}, freeAgents: [], schedule: [], dayIndex: 0, standings: {}, history: [], retired: [], titles: {}, lastSeason,
     era: { pace: 1, three: 1, make: 0, two: 0 },
   };
+  if (userTeamId && firing) c.firing = true;
   const rng = rngOf(c);
   // 종합(ovrOf)은 엔진의 전역 설정(TUNING.reboundSkill)을 읽는다. 연봉을 매기기 전에 NBA 규칙을 먼저 입힌다.
   // 이것이 없으면 프로세스에서 처음 만든 세계만 고교 판 설정으로 잰 종합으로 연봉을 받아, 같은 시드라도 앞서 만든 세계가 있느냐에 따라 세계가 달라진다
@@ -200,6 +203,7 @@ function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
     coachTactics(team, seasonRules(c.season));
     team.mode = m.mode(c, team);
   }
+  if (c.userTeamId) c.goal = goalFor(c, c.userTeamId); // 구단주가 올해 목표를 정한다 (owner.ts)
 }
 
 // AI 감독의 전술: 주전 구성에 맞게 (고교 판 school.ts pickTactics와 같은 생각). 지역방어는 허용된 시대에만
@@ -452,6 +456,7 @@ function overnight(c: NbaCareer, played: Set<string>, human: string | null) {
 // 돌려주는 값: 오늘 치른 경기 수 (0이면 시즌이 넘어갔다)
 export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
   if (c.finished) return 0;
+  if (c.jobs) { takeJob(c, ctx, c.jobs.offers[0] ?? null); return 1; } // 해임된 뒤 고르지 않고 넘기면 첫 제안을 받는다
   if (c.phase === 'draft') { draftChoose(c, ctx, null); return 1; } // 화면의 감독 차례에 그냥 하루를 넘기면 AI의 눈으로 대신 고른다
   if (c.event) resolveEvent(c, safeChoice(c.event.key)); // 고르지 않은 사건은 무난한 쪽으로 (화면은 고르기 전에 넘기지 않는다)
   const rng = rngOf(c);
@@ -842,6 +847,7 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
     awards, names: Object.fromEntries(ids.map((id) => [id, nameOf(c, id)])),
   };
   c.history.push(summary);
+  const review = reviewSeason(c, summary); // 구단주의 평가 (owner.ts)
 
   // 시대 양상의 보정: 이번 시즌 이 세계의 기록을 실제 역사와 견준다
   c.era = learnEra(c.era, season, leagueShape(Object.values(c.teams).flatMap((t) => t.players.map((p) => p.stats))));
@@ -867,7 +873,28 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
   delete c.postStats; delete c.finalsStats;
 
   if (season >= c.lastSeason) { c.finished = true; c.phase = 'offseason'; return; }
+  // 해임: 다른 구단의 제안을 고를 때까지 오프시즌을 열지 않는다 (고른 구단의 감독으로 드래프트부터 한다)
+  if (review?.fired) { c.jobs = { season, from: review.team, offers: jobOffers(c, review.team) }; c.phase = 'offseason'; return; }
   offseason(c, ctx, rng, summary);
+}
+
+// 해임된 감독이 제안 가운데 한 구단을 맡거나(teamId) 감독 생활을 끝낸다(null). 맡으면 그 구단의 감독으로 오프시즌을 연다.
+// ctx의 감독(화면이나 확인 스크립트의 것)은 옛 구단에서 새 구단으로 옮긴다. 옛 구단은 그때부터 AI가 맡는다
+export function takeJob(c: NbaCareer, ctx: LeagueContext, teamId: string | null) {
+  const jobs = c.jobs;
+  if (!jobs || (teamId && !jobs.offers.includes(teamId))) return false;
+  delete c.jobs;
+  if (!teamId) { c.finished = true; c.ended = 'quit'; return true; }
+  const old = c.teams[jobs.from];
+  if (old) { delete old.ownTactics; delete old.lineup; }
+  const managers = { ...ctx.managers };
+  const m = managers[jobs.from] ?? managers[teamId];
+  delete managers[jobs.from];
+  if (m) managers[teamId] = m;
+  c.userTeamId = teamId;
+  c.trust = OWNER.start;
+  offseason(c, { ...ctx, managers }, rngOf(c), c.history[c.history.length - 1]);
+  return true;
 }
 
 // 리그 합계에서 포제션(Basketball-Reference pace 식, 48분당), 3점 시도 비율, 3점 성공률
@@ -1146,6 +1173,7 @@ export function draftChoose(c: NbaCareer, ctx: LeagueContext, prospectId: string
 // 저장한 커리어를 다시 열 때: 엔진의 전역 설정(TUNING)은 저장되지 않으므로 그 시즌의 규칙과 리그 평균을 다시 입힌다
 export function resumeNbaCareer(c: NbaCareer) {
   applyNbaRules(c.season, c.era, c.averages ?? leagueAverages(c));
+  if (c.userTeamId && !c.goal && !c.finished && c.phase === 'regular') c.goal = goalFor(c, c.userTeamId); // 구단주 목표가 생기기 전의 저장: 불러올 때 정한다
   return c;
 }
 

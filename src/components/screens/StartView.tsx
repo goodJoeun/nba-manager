@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { clubsOf, createNbaCareer, teamName, teamStrength } from '@/game/nba/league';
 import { ovrOf } from '@/game/nba/player';
 import { ballLabel } from '@/game/nba/ball';
+import { GOAL_LABEL, goalFor } from '@/game/nba/owner';
 import { SLOTS } from '@/state/useGame';
 import type { Act, GameState } from '@/state/useGame';
 import { Attr, Icon, PosBadge, Seg } from '@/components/shared/ui';
@@ -15,7 +16,6 @@ const DIV: Record<string, string> = { atlantic: '애틀랜틱', central: '센트
 // 전력 순위로 본 난이도 (23개 구단 가운데)
 const DIFFICULTY = ['쉬움', '보통', '어려움', '매우 어려움'];
 const levelOf = (rank: number) => (rank <= 4 ? 0 : rank <= 11 ? 1 : rank <= 18 ? 2 : 3);
-const GOAL = ['우승', '플레이오프 2라운드', '플레이오프 진출', '재건: 젊은 선수 키우기'];
 
 export default function StartView({ S, act }: { S: GameState; act: Act }) {
   // 미리 보기 세계: 시작 버튼을 누르면 같은 시드로 다시 만든다
@@ -25,6 +25,7 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
   const rankOf = (id: string) => ranked.findIndex((x) => x.id === id) + 1;
   const [conf, setConf] = useState<'east' | 'west'>('east');
   const [picked, setPicked] = useState<string | null>(null);
+  const [firing, setFiring] = useState('on'); // 구단주의 신임이 바닥나면 해임되는가 (계획서 16절 8번)
   const startRef = useRef<HTMLButtonElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -104,15 +105,21 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
                   </li>
                 ))}
                 {young.length > 0 && <li><span className="muted">젊은 선수</span><span>{young.map((p) => `${nameOf(p, S.nameStyle)} (${p.age}세)`).join(' · ')}</span></li>}
-                <li><span className="muted">어울리는 목표</span><span>{GOAL[level]}</span></li>
+                <li><span className="muted">구단주의 목표</span><span title="개막 전 전력과 구단 수준을 콘퍼런스의 다른 구단과 견줘 정합니다. 시즌이 끝나면 목표와 견줘 신임이 오르내립니다.">{GOAL_LABEL[goalFor(preview, picked).tier]}</span></li>
               </ul>
+              <div className="pd-firing">
+                <span className="muted">해임</span>
+                <Seg label="해임" options={{ on: '있음', off: '없음' }} value={firing} onChange={setFiring}
+                  titles={{ on: '구단주의 신임이 바닥나면 해임되고, 다른 구단의 제안을 받아 이어 하거나 끝냅니다.', off: '신임이 바닥나도 자리를 지킵니다. 목표와 신임은 그대로 있습니다.' }} />
+                <span className="hint">{firing === 'on' ? '신임이 바닥나면 해임되고 다른 구단으로 옮겨 이어 합니다.' : '한 구단을 끝까지 맡습니다. 시작한 뒤에는 바꿀 수 없습니다.'}</span>
+              </div>
               <div className="pd-cta">
                 <button className="btn" onClick={() => setPicked(null)}>다시 고르기</button>
-                <button ref={startRef} className="btn primary" disabled={!S.slot} title={S.slot ? `${S.slot}번 칸에 저장됩니다` : '빈 세이브 칸이 없습니다'} onClick={() => act('start', picked)}>
+                <button ref={startRef} className="btn primary" disabled={!S.slot} title={S.slot ? `${S.slot}번 칸에 저장됩니다` : '빈 세이브 칸이 없습니다'} onClick={() => act('start', picked, firing === 'on')}>
                   {teamName(preview, picked)}로 시작<Icon name="next" />
                 </button>
               </div>
-              <p className="hint">시작한 뒤에는 구단을 바꿀 수 없습니다. 재계약·FA·트레이드는 아직 구단 프런트가 맡고, 감독은 전술·훈련·드래프트를 정합니다.</p>
+              <p className="hint">해임되지 않는 한 구단을 바꿀 수 없습니다. 재계약·FA는 아직 구단 프런트가 맡고, 감독은 전술·훈련·드래프트·트레이드를 정합니다.</p>
             </>
           ) : (
             <div className="pd-empty">

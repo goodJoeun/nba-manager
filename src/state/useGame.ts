@@ -10,7 +10,8 @@ import { flushSync } from 'react-dom';
 import { createGame } from '@/game/match/engine';
 import { callsOf, recording, replay } from '@/game/match/replay';
 import type { Call } from '@/game/match/replay';
-import { createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, offerTerms, playDay, resumeNbaCareer, teamName, userManager, userPairing } from '@/game/nba/league';
+import { createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, offerTerms, playDay, resumeNbaCareer, takeJob, teamName, userManager, userPairing } from '@/game/nba/league';
+import { gamesPlayed, OWNER } from '@/game/nba/owner';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
 import { resolveEvent } from '@/game/nba/people';
@@ -20,7 +21,7 @@ import type { NbaCareer, TrainingIntensity } from '@/game/nba/types';
 import type { PlayerRole, Tactics } from '@/game/types';
 import { dateLabel, ROUND_NAME, whenOf } from '@/game/nba/calendar';
 import { readBlob, readJson, removeBlob, removeKey, writeBlob, writeJson } from './store';
-import { eventNews, newsAfter, snapshot, welcome } from './news';
+import { eventNews, farewellNews, goalNews, jobNews, newsAfter, snapshot, welcome } from './news';
 import type { GameNote, News, NewsDraft } from './news';
 import { BREAK_MS, DEFAULT_PREFS, FEED_LIMIT, SPEEDS, TIRED_LEVELS, addNote, advanceMatch, beginPossession, logChange, newMatch, periodLabel, reveal } from './live';
 import type { ActiveMatch, AlertKey, FeedMode, MatchPrefs, SpeedKey } from './live';
@@ -302,13 +303,13 @@ export const myPick = (c: NbaCareer) => c.phase === 'draft' && !!c.draft && onTh
 // 여러 날을 보낸다. 한 번에 40ms 안팎씩 나눠 돌려 화면이 멈추지 않게 하고, 멈출 때가 되면 저장한다.
 // command: 우리 경기가 있는 날에 멈췄으면 그 경기를 직접 지휘하러 들어간다
 function simulate(S: PlayingState, rerender: () => void, target: SimTarget, command = false) {
-  if (S.sim || S.match || S.career.finished || S.career.event) return; // 감독의 결정을 기다리는 사건이 있으면 날을 보내지 않는다
+  if (S.sim || S.match || S.career.finished || S.career.event || S.career.jobs) return; // 감독의 결정을 기다리는 사건이나 해임 뒤의 제안이 있으면 날을 보내지 않는다
   const c = S.career;
   const start = { season: c.season, phase: c.phase, user: c.userTeamId };
   S.sim = { target, days: 0, command };
   const reached = (games: GameNote[]) => {
     if (c.finished || c.season !== start.season || c.phase === 'draft') return true;
-    if (c.event) return true; // 감독이 결정할 사건이 생겼다
+    if (c.event || c.jobs) return true; // 감독이 결정할 사건이 생겼거나 해임되었다
     if (c.phase !== start.phase) return true; // 플레이오프가 열렸다
     if (target === 'day') return true;
     if (target === 'nextGame') return games.length > 0;
@@ -328,10 +329,11 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
       if (target === 'gameDay' && userPairing(c)) { stop(); return; }
-      const offers = c.offers?.length ?? 0;
+      const offers = c.offers?.length ?? 0, gp = gamesPlayed(c);
       const games = runDay(S);
       S.sim.days++;
       if (reached(games) || (c.offers?.length ?? 0) > offers) { stop(); return; } // AI 구단의 트레이드 제안이 왔다
+      if (c.goal && gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { stop(); return; } // 구단주의 중간 점검
     }
     rerender();
     setTimeout(step, 0);
@@ -349,13 +351,27 @@ const actions = {
   // 표지
   newGame({ S }: Ctx) { S.stage = 'new'; S.startSeed = randomSeed(); },
   title({ S }: Ctx) { S.stage = 'title'; },
-  start({ S }: Ctx, teamId: string) {
+  start({ S }: Ctx, teamId: string, firing = true) {
     if (!S.slot) return;
-    const c = createNbaCareer({ seed: S.startSeed, userTeamId: teamId }, { managers: { [teamId]: userManager } });
+    const c = createNbaCareer({ seed: S.startSeed, userTeamId: teamId, firing }, { managers: { [teamId]: userManager } });
     S.career = c;
     S.screen = 'home'; S.inbox = []; S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.match = null; S.trade = null; S.lastEvent = null;
     removeKey(KEY.match(S.slot)); // 이 칸에 남아 있던 다른 게임의 경기
-    deliver(S, [welcome(c)]);
+    deliver(S, [welcome(c), goalNews(c)]);
+    save(S);
+  },
+  // 해임된 뒤: 제안한 구단 가운데 하나를 맡거나(teamId) 감독 생활을 끝낸다(null)
+  chooseJob({ S }: Ctx, teamId: string | null) {
+    const P = playing(S), c = P.career;
+    if (!c.jobs || (teamId && !c.jobs.offers.includes(teamId))) return;
+    // 소식은 새 구단의 눈으로 견준다 (오프시즌에 떠나고 들어온 선수)
+    const before = snapshot(teamId ? { ...c, userTeamId: teamId } : c);
+    const notes: GameNote[] = [];
+    takeJob(c, leagueOf(c, notes), teamId);
+    if (!teamId) { deliver(S, [farewellNews(c)]); save(S); return; }
+    deliver(S, [jobNews(c), ...newsAfter(c, before, notes)]);
+    S.trade = null; S.teamId = null; S.playerId = null;
+    S.screen = c.phase === 'draft' ? 'draft' : 'home';
     save(S);
   },
   load({ S, rerender }: Ctx, slot: number) {

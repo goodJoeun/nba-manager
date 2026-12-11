@@ -1,7 +1,8 @@
 // 받은 소식: 하루(또는 여러 날)를 보내기 전과 뒤의 리그를 견주어 감독에게 오는 소식으로 만든다.
 // 소식은 따로 저장되므로, 나중에 선수가 은퇴하거나 구단 이름이 바뀌어도 읽을 수 있게 이름을 미리 풀어 둔다.
 import type { BoxTeam } from '@/game/types';
-import type { IncomingOffer, NbaCareer, NbaPlayer, SeasonSummary, TeamMode, TradeRecord } from '@/game/nba/types';
+import type { IncomingOffer, NbaCareer, NbaPlayer, OwnerReview, SeasonSummary, TeamMode, TradeRecord } from '@/game/nba/types';
+import { gamesPlayed, GOAL_LABEL, goalStatus, OWNER, RESULT, trustLabel, VERDICT } from '@/game/nba/owner';
 import { josa, money } from '@/components/shared/nba';
 import { teamName } from '@/game/nba/league';
 import { ovrOf } from '@/game/nba/player';
@@ -10,7 +11,7 @@ import { HONOR } from '@/game/nba/awards';
 import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
 import type { EventOutcome } from '@/game/nba/people';
 
-export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer';
+export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer' | 'owner';
 
 export interface NewsPlayer { id: string; name: string; pos: number; age: number; ovr: number; note?: string }
 
@@ -39,6 +40,7 @@ export interface Snapshot {
   season: number; phase: NbaCareer['phase']; round: number; dayIndex: number;
   roster: Map<string, { name: string; injured: number; pos: number; age: number; ovr: number }>;
   trades: number; history: number; draftIndex: number; finished: boolean; offers: number;
+  goal: string; gp: number; // 구단주의 목표(시즌·구단·등급)와 우리 구단이 치른 경기 수
 }
 
 const userOf = (c: NbaCareer) => c.teams[c.userTeamId!];
@@ -47,8 +49,10 @@ export function snapshot(c: NbaCareer): Snapshot {
     season: c.season, phase: c.phase, round: c.playoffs?.round ?? 0, dayIndex: c.dayIndex,
     roster: new Map(userOf(c).players.map((p) => [p.id, { name: p.name, injured: p.injuredDays, pos: p.pos, age: p.age, ovr: ovrOf(p) }])),
     trades: c.trades?.length ?? 0, history: c.history.length, draftIndex: c.draft?.index ?? 0, finished: !!c.finished, offers: c.offers?.length ?? 0,
+    goal: goalKey(c), gp: gamesPlayed(c),
   };
 }
+const goalKey = (c: NbaCareer) => (c.goal ? `${c.goal.season}:${c.goal.team}:${c.goal.tier}` : '');
 
 const note = (p: NbaPlayer, extra?: string): NewsPlayer => ({ id: p.id, name: p.name, pos: p.pos, age: p.age, ovr: ovrOf(p), note: extra });
 const names = (c: NbaCareer, ids: string[], rec: TradeRecord) => ids.map((id) => rec.names[id] ?? id).join(', ');
@@ -63,7 +67,8 @@ export function welcome(c: NbaCareer): NewsDraft {
     summary: `${seasonLabel(c.season)} 시즌이 곧 개막합니다. 82경기를 치르고 플레이오프를 노립니다.`,
     lines: [
       `주축 선수: ${top.map((p) => `${p.name} (${ovrOf(p)})`).join(', ')}`,
-      '선수의 재계약·FA·트레이드는 아직 구단 프런트가 맡습니다. 감독은 전술과 훈련, 드래프트를 정합니다.',
+      '선수의 재계약·FA는 아직 구단 프런트가 맡습니다. 감독은 전술과 훈련, 드래프트, 트레이드를 정합니다.',
+      '구단주가 올해 목표를 정해 두었습니다. 시즌이 끝나면 목표와 견줘 신임이 오르내립니다.',
       '머리띠의 "다음 경기"는 우리 구단의 다음 경기까지, "일주일"·"정규 시즌 끝까지"는 여러 날을 한꺼번에 보냅니다. 플레이오프가 열리거나 드래프트에서 우리 차례가 오면 멈춥니다.',
     ],
   } as NewsDraft;
@@ -175,8 +180,15 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
       lines: done.map((s) => `${teamName(c, seriesWinnerOf(s)!)} ${Math.max(...s.wins)}-${Math.min(...s.wins)} ${teamName(c, seriesWinnerOf(s) === s.high ? s.low : s.high)}`),
     } as NewsDraft);
   }
-  // 시즌 결산 (파이널이 끝났다)
-  if (c.history.length > before.history) out.push(seasonNews(c, c.history[c.history.length - 1]));
+  // 구단주의 중간 점검 (정규 시즌의 반을 치렀다)
+  if (before.season === c.season && before.gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { const n = midNews(c); if (n) out.push(n); }
+  // 시즌 결산 (파이널이 끝났다)과 구단주의 평가
+  if (c.history.length > before.history) {
+    const s = c.history[c.history.length - 1];
+    out.push(seasonNews(c, s));
+    const r = c.reviews?.at(-1);
+    if (r && r.season === s.season) out.push(reviewNews(c, r));
+  }
   // 드래프트가 열려 우리 차례에서 멈췄다
   if (before.phase !== 'draft' && c.phase === 'draft' && c.draft) {
     const mine = c.draft.order.filter((x) => x.teamId === c.userTeamId);
@@ -230,7 +242,98 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
       ],
     } as NewsDraft);
   }
+  // 구단주가 올해 목표를 정했다 (새 시즌이 열렸다)
+  if (c.goal && c.goal.season === c.season && goalKey(c) !== before.goal) out.push(goalNews(c));
   return out;
+}
+
+// ---------- 구단주 (owner.ts) ----------
+const ownerOf = (c: NbaCareer, id = c.userTeamId!) => `${teamName(c, id)} 구단주`;
+const signed = (x: number) => (x > 0 ? `+${x}` : `${x}`);
+
+// 개막 전에 정한 올해 목표
+export function goalNews(c: NbaCareer): NewsDraft {
+  const g = c.goal!;
+  const trust = c.trust ?? OWNER.start;
+  const label = GOAL_LABEL[g.tier];
+  const past = (c.reviews ?? []).filter((r) => r.season < c.season).slice(-OWNER.rebuildYears);
+  const pressed = g.tier === 1 && g.e < OWNER.rebuild && past.length === OWNER.rebuildYears && past.every((r) => r.team === g.team && r.goal === 0);
+  return {
+    when: dateLabel(c.season, 0), kind: 'owner', from: ownerOf(c, g.team),
+    title: `${seasonLabel(c.season)} 시즌 목표: ${label}`,
+    summary: `구단주의 신임 ${trust} (${trustLabel(trust)})${c.firing ? '' : ' · 해임 없음'}`,
+    lines: [
+      g.tier === 0 ? '전력이 리그 아래쪽이라 올해는 성적을 묻지 않겠습니다. 젊은 선수들을 키워 주십시오.'
+        : pressed ? '재건은 두 해로 충분합니다. 올해는 적어도 30승을 바랍니다.'
+        : `개막 전 전력과 구단의 위상으로 보면 우리는 콘퍼런스 ${g.of}개 구단 가운데 ${g.rank}번째쯤입니다. 올해는 ${josa(label, '을', '를')} 바랍니다.`,
+      '시즌이 끝나면 목표와 견줘 신임이 오르내립니다: 크게 넘어서면 +15, 넘어서면 +10, 이루면 +5, 한 단계 못 미치면 −12, 그보다 못하면 −22.',
+      c.firing ? '신임이 바닥나면 해임됩니다.' : "'해임 없음'으로 시작한 게임이라 신임이 바닥나도 자리는 지킵니다.",
+    ],
+  } as NewsDraft;
+}
+
+// 정규 시즌의 반을 치른 뒤의 중간 점검
+function midNews(c: NbaCareer): NewsDraft | null {
+  const s = goalStatus(c), g = c.goal;
+  if (!s || !g) return null;
+  const r = c.standings[c.userTeamId!];
+  const trust = c.trust ?? OWNER.start;
+  const danger = c.firing && s.tone === 'bad' && trust + OWNER.change[-2] <= 0;
+  return {
+    when: dateLabel(c.season, Math.max(0, c.dayIndex - 1)), kind: 'owner', from: ownerOf(c),
+    title: `구단주의 중간 점검: ${s.text}`,
+    summary: `목표 ${GOAL_LABEL[g.tier]} · ${r.w}승 ${r.l}패, 콘퍼런스 ${s.rank}위`,
+    lines: [
+      `지금 ${r.w}승 ${r.l}패, 콘퍼런스 ${s.rank}위입니다. 82경기로 치면 ${s.pace}승입니다.`,
+      g.tier === 0 ? s.text + '.' : s.tone === 'bad' ? '남은 시즌에 기대를 걸겠습니다.' : s.tone === 'good' ? '이대로 시즌을 마쳐 주십시오.' : '고비를 잘 넘겨 주십시오.',
+      ...(danger ? ['이대로 시즌이 끝나면 자리를 장담할 수 없습니다.'] : []),
+      `지금의 신임: ${trust} (${trustLabel(trust)})`,
+    ],
+  } as NewsDraft;
+}
+
+// 시즌이 끝난 뒤의 평가 (해임이면 받은 제안까지)
+const GRADE_SHORT: Record<number, string> = { 2: '크게 넘어섬', 1: '넘어섬', 0: '목표 달성', [-1]: '조금 못 미침', [-2]: '크게 못 미침' };
+export function reviewNews(c: NbaCareer, r: OwnerReview): NewsDraft {
+  const lines = [VERDICT[r.grade], `구단주의 신임: ${signed(r.change)} → ${r.trust} (${trustLabel(r.trust)})`];
+  if (r.fired) lines.push(`${ownerOf(c, r.team)}가 감독을 해임했습니다.`, `${(c.jobs?.offers ?? []).map((id) => teamName(c, id)).join(', ')}에서 감독 자리를 제안했습니다. 한 곳을 고르면 그 구단의 감독으로 이번 드래프트부터 맡고, 고르지 않으면 감독 생활을 끝냅니다.`);
+  else if (c.firing && r.trust + OWNER.change[-2] <= 0) lines.push('신임이 바닥에 가깝습니다. 다음 시즌에 목표에 크게 못 미치면 해임될 수 있습니다.');
+  else if (!c.firing && r.trust === 0) lines.push("신임이 바닥났지만 '해임 없음'으로 시작한 게임이라 자리는 지킵니다.");
+  return {
+    when: '시즌 결산', kind: 'owner', from: ownerOf(c, r.team),
+    title: r.fired ? '구단주의 평가: 해임' : `구단주의 평가: ${GRADE_SHORT[r.grade]}`,
+    summary: `목표 ${GOAL_LABEL[r.goal]} · 결과 ${RESULT[r.result]} (${r.wins}승 ${r.losses}패)`,
+    lines,
+  } as NewsDraft;
+}
+
+// 해임된 뒤 새 구단을 맡았다
+export function jobNews(c: NbaCareer): NewsDraft {
+  const team = userOf(c);
+  const top = [...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, 3);
+  return {
+    when: '오프시즌', kind: 'welcome',
+    title: `${teamName(c, team.id)}의 감독이 되었습니다`,
+    summary: `구단주의 신임은 ${OWNER.start}에서 다시 시작합니다. 이번 오프시즌의 드래프트부터 맡습니다.`,
+    lines: [`주축 선수: ${top.map((p) => `${p.name} (${ovrOf(p)})`).join(', ')}`, '새 시즌이 열리면 구단주가 올해 목표를 알려 줍니다.'],
+  } as NewsDraft;
+}
+
+// 해임된 뒤 제안을 받지 않고 감독 생활을 끝냈다
+export function farewellNews(c: NbaCareer): NewsDraft {
+  const rs = c.reviews ?? [];
+  const stints: { team: string; from: number; to: number; w: number; l: number }[] = [];
+  for (const r of rs) {
+    const last = stints.at(-1);
+    if (last && last.team === r.team) { last.to = r.season; last.w += r.wins; last.l += r.losses; } else stints.push({ team: r.team, from: r.season, to: r.season, w: r.wins, l: r.losses });
+  }
+  const titles = rs.filter((r) => r.result === 6).length;
+  return {
+    when: '오프시즌', kind: 'owner', from: '리그 사무국',
+    title: '감독 생활을 마쳤습니다',
+    summary: `${rs.length}시즌 · ${rs.reduce((s, r) => s + r.wins, 0)}승 ${rs.reduce((s, r) => s + r.losses, 0)}패 · 우승 ${titles}번`,
+    lines: stints.map((x) => `${teamName(c, x.team)}: ${seasonLabel(x.from)}${x.to > x.from ? `~${seasonLabel(x.to)}` : ''}, ${x.w}승 ${x.l}패`),
+  } as NewsDraft;
 }
 
 // 드래프트에서 뽑힌 선수의 이름 (뽑은 구단의 로스터나 해외 명단에서 찾는다)

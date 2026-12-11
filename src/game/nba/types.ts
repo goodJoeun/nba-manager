@@ -251,6 +251,14 @@ export interface RetiredPlayer {
 export type EventKey = 'benchTalk' | 'extraWork' | 'quarrel' | 'media' | 'legend' | 'slump' | 'rookie' | 'ache' | 'late';
 export interface CareerEvent { key: EventKey; a: string; b?: string; day: number }
 
+// 구단주 (owner.ts, 계획서 11절). tier: 성적 등급 0~6 (30승 미만, 30승 이상, 플레이오프 진출, 2라운드, 콘퍼런스 결승, 파이널, 우승)
+// 목표: 개막 전 기대치(전력 0.7, 구단 수준 0.3)의 콘퍼런스 순위로 정한다. rank·of: 콘퍼런스에서의 기대 순위와 구단 수, e: 리그 안의 기대치 (표준 점수)
+export interface OwnerGoal { season: number; team: string; tier: number; rank: number; of: number; e: number }
+// 시즌이 끝난 뒤 구단주의 평가. grade: 2 크게 넘음, 1 넘음, 0 이룸, -1 조금 못 미침, -2 크게 못 미침. trust: 평가 뒤의 신임
+export interface OwnerReview { season: number; team: string; goal: number; result: number; wins: number; losses: number; grade: number; change: number; trust: number; fired?: boolean }
+// 해임된 감독에게 온 다른 구단의 제안. 고르기 전에는 오프시즌이 열리지 않는다
+export interface JobHunt { season: number; from: string; offers: string[] }
+
 // AI 구단이 감독에게 먼저 낸 트레이드 제안 (league.ts rollOffers). give·get·givePicks·getPicks는 우리 쪽에서 본 것이다
 // (화면의 제안 TradeOffer와 같은 꼴: give = 우리가 보낼 선수). id는 시즌 안에서 고유하다
 export type OfferStatus = 'open' | 'accepted' | 'declined' | 'expired' | 'withdrawn' | 'void';
@@ -293,5 +301,11 @@ export interface NbaCareer {
   event?: CareerEvent; // 감독의 결정을 기다리는 사건 (people.ts). 화면은 고르기 전에는 다음 날로 넘기지 않는다
   offers?: IncomingOffer[]; // 이번 시즌에 AI 구단이 감독에게 낸 트레이드 제안 (league.ts). 시즌이 끝나면 지운다
   lastEvent?: { season: number; day: number; key: EventKey }; // 마지막 사건 (같은 사건이 잇따르지 않게, 간격을 두게)
+  goal?: OwnerGoal; // 구단주가 정한 올해 목표 (owner.ts). 시즌이 시작할 때 정한다
+  trust?: number; // 구단주의 신임 0~100 (없으면 50). 시즌이 끝날 때 목표와 견줘 오르내린다
+  firing?: boolean; // 새 게임에서 '해임 있음'을 골랐다. 없으면 신임이 바닥나도 자리를 지킨다 (이 기능보다 먼저 시작한 저장도 그렇다)
+  reviews?: OwnerReview[]; // 해마다의 평가 (맡은 구단이 바뀌어도 이어진다)
+  jobs?: JobHunt; // 해임된 뒤 고르기를 기다리는 제안
+  ended?: 'quit'; // 해임된 뒤 제안을 받지 않고 감독 생활을 끝냈다 (finished와 함께)
   era: { pace: number; three: number; make: number; two?: number; tov?: number; stl?: number; ast?: number; minutes?: number; ft?: number; orb?: number; blk?: number }; // 시대 양상의 세계별 보정 (rules.ts learnEra)
 }

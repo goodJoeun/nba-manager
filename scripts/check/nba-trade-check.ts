@@ -6,7 +6,7 @@
 //   1) 나쁜 선수 여럿으로 좋은 선수 하나 (곧 클 젊은 벤치는 빼고)  2) 2라운드 지명권 여러 장으로 한창때의 스타  3) 미래 1라운드 지명권 (잇단 두 해는 스테피언 규칙, 강팀의 지명권)
 //   4) 시즌을 접은 부상 선수 떠넘기기 (트레이드 마감)  5) 연봉 맞추기와 최저 연봉 총액  6) 같은 창에서 받은 선수 되팔기
 //   '한창때의 스타'는 그 구단에서 종합이 가장 높은 28세 이하 선수 가운데 리그 20위 안인 선수다. 늙은 스타나 리그 40위쯤의 주전은 재건하는 구단이 지명권에 파는 것이 실제로도 흔해서 뺀다
-//   7) 지명권 쓸어 담기 봇: 선수를 모두 지명권으로 바꾸려는 봇이 AI에게서 값보다 싸게 지명권을 얻지 못한다
+//   7) 지명권 쓸어 담기 봇: 선수를 모두 지명권으로 바꾸려는 봇이 AI에게서 값보다 싸게 지명권을 얻지 못한다 (거래 때의 중립의 눈으로 잰다)
 //   8) 지명권 주인 표: 트레이드된 1라운드 지명권은 드래프트에서 새 주인이 쓰고, 쓴 지명권은 표에서 지워진다
 import { aiManager, createNbaCareer, playDay, simulateSeason, teamStrength, type LeagueContext, type Manager } from '../../src/game/nba/league.ts';
 import { OUTLOOK, payroll, salaryFits, starValue } from '../../src/game/nba/contracts.ts';
@@ -14,7 +14,7 @@ import { aiTradeView, accepts, judge, legal, makeMarket, picksOf, teamMode, TRAD
 import { parsePick } from '../../src/game/nba/draft.ts';
 import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
-import type { NbaCareer, NbaPlayer, NbaTeam } from '../../src/game/nba/types.ts';
+import type { NbaCareer, NbaPlayer, NbaTeam, TradeRecord } from '../../src/game/nba/types.ts';
 
 let failed = 0;
 const check = (ok: boolean, label: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failed++; };
@@ -231,34 +231,50 @@ for (const id of ['GSW', 'DAL', 'PHI']) {
   check(Math.max(...bot.wins) <= 68 && zMax <= 3, `탐욕스러운 봇(${id})이 3시즌 안에 무적이 되지 않는다: 최고 ${Math.max(...bot.wins)}승 (68 이하), 전력 z 최고 ${fx(zMax, 1)} (개막과 정규 시즌 끝, 3 이하) · 우승 ${bot.titles}번`);
 }
 
-// 7) 지명권 쓸어 담기 봇: 선수는 AI 재건의 눈의 절반으로, 지명권은 두 배로 본다. 중립(중간)의 눈으로 잰 손익이 크게 남지 않아야 한다
+// 7) 지명권 쓸어 담기 봇: 선수는 AI 재건의 눈의 절반으로, 지명권은 두 배로 본다. 거래 때의 중립(중간)의 눈으로 잰 손익이 크게 남지 않아야 한다.
+//    거래마다 그 창이 열릴 때(거래 전)의 시장을 중립의 눈으로 읽어 곧바로 잰다. 3시즌 뒤의 값으로 재면 그 사이 받은 젊은 선수가 크고 준 노장이 늙은 몫이
+//    손익에 섞여(되판 선수는 두 번 세인다) 시드마다 크게 갈린다: 시드 1에서 거래 때 -14.9인 거래들이 3시즌 뒤에는 +19.8이었다 (참고로만 찍는다)
 {
   const id = 'SEA';
-  let gain = 0, given = 0;
+  const now: { market?: ReturnType<typeof makeMarket> } = {}; // 지금 창의 시장
   const hoarder: Manager = {
     ...aiManager,
     mode: () => 'rebuild',
-    tradeView: (_w, _t, mk) => ({ mode: 'rebuild', player: (p) => { const x = mk.player(p, 'rebuild'); return { now: x.now * 0.5, later: x.later * 0.5 }; }, pick: (k) => mk.pick(k, 'rebuild') * 2 }),
+    tradeView: (_w, _t, mk) => {
+      now.market = mk;
+      return { mode: 'rebuild', player: (p) => { const x = mk.player(p, 'rebuild'); return { now: x.now * 0.5, later: x.later * 0.5 }; }, pick: (k) => mk.pick(k, 'rebuild') * 2 };
+    },
     shop: (w) => Object.keys(w.teams).length - 1,
   };
   const ctx: LeagueContext = { managers: { [id]: hoarder } };
   const w = createNbaCareer({ seed: SEED, lastSeason: 2026 }, ctx);
-  // 거래마다 중립의 눈(그 창의 '중간' 값)으로 손익을 잰다: 창이 열릴 때의 시장으로 다시 셈하기 어려워, 기록된 선수·지명권을 시즌이 끝난 뒤 개막 시장으로 잰다
-  for (let i = 0; i < 3; i++) simulateSeason(w, ctx);
-  const mk = makeMarket(w, 'offseason');
-  const neutral = aiTradeView(mk, 'middle');
   const find = (pid: string) => Object.values(w.teams).flatMap((t) => t.players).find((p) => p.id === pid) ?? w.freeAgents.find((p) => p.id === pid);
-  const mine = (w.trades ?? []).filter((r) => r.teams.includes(id));
-  for (const r of mine) {
-    const i = r.teams[0] === id ? 0 : 1;
-    const val = (ps: string[], ks: string[]) => ps.reduce((s, pid) => { const p = find(pid); return s + (p ? total(neutral.player(p)) : 0); }, 0) + ks.filter((k) => parsePick(k).year > w.season).reduce((s, k) => s + neutral.pick(k), 0);
-    given += val(r.players[i], r.picks[i]);
-    gain += val(r.players[1 - i], r.picks[1 - i]) - val(r.players[i], r.picks[i]);
+  const val = (v: TradeView, ps: string[], ks: string[]) => ps.reduce((s, pid) => { const p = find(pid); return s + (p ? total(v.player(p)) : 0); }, 0) + ks.reduce((s, k) => s + v.pick(k), 0);
+  const mine: { r: TradeRecord; i: number }[] = [];
+  let gain = 0, given = 0, seen = 0;
+  const s0 = w.season;
+  while (w.season < s0 + 3 && !w.finished) {
+    playDay(w, ctx);
+    const trades = w.trades ?? [];
+    for (; seen < trades.length; seen++) {
+      const r = trades[seen];
+      if (!r.teams.includes(id) || !now.market) continue;
+      const i = r.teams[0] === id ? 0 : 1;
+      const neutral = aiTradeView(now.market, 'middle');
+      const gave = val(neutral, r.players[i], r.picks[i]);
+      given += gave;
+      gain += val(neutral, r.players[1 - i], r.picks[1 - i]) - gave;
+      mine.push({ r, i });
+    }
   }
+  // 참고: 3시즌 뒤 개막 시장의 값 (쓴 지명권은 0)
+  const after = aiTradeView(makeMarket(w, 'offseason'), 'middle');
+  const later = (ps: string[], ks: string[]) => val(after, ps, ks.filter((k) => parsePick(k).year > w.season));
+  const hindsight = mine.reduce((s, { r, i }) => s + later(r.players[1 - i], r.picks[1 - i]) - later(r.players[i], r.picks[i]), 0);
   const firsts = picksOf(w, id).filter((k) => parsePick(k).round === 1).length;
-  console.log(`  지명권 봇(${id}) 3시즌: 트레이드 ${mine.length}건, 가진 1라운드 지명권 ${firsts}장 (앞으로 ${TRADE.horizon}년), 중립의 눈으로 준 가치 ${fx(given)} · 손익 ${fx(gain)}`);
+  console.log(`  지명권 봇(${id}) 3시즌: 트레이드 ${mine.length}건, 가진 1라운드 지명권 ${firsts}장 (앞으로 ${TRADE.horizon}년), 거래 때 중립의 눈으로 준 가치 ${fx(given)} · 손익 ${fx(gain)} (참고: 3시즌 뒤의 값으로 손익 ${fx(hindsight)})`);
   check(firsts <= 10, `지명권 봇이 1라운드 지명권을 ${firsts}장까지만 모은다 (10장 이하: 4년 동안 자기 것 4장 + 남의 것)`);
-  check(gain <= Math.max(3, 0.25 * given), `지명권 봇이 중립의 눈으로 큰 이득을 보지 못한다 (손익 ${fx(gain)}, 준 가치의 25% 또는 3 이하)`);
+  check(gain <= Math.max(3, 0.25 * given), `지명권 봇이 거래 때의 중립의 눈으로 큰 이득을 보지 못한다 (손익 ${fx(gain)}, 준 가치의 25% 또는 3 이하)`);
 }
 
 console.log(failed ? `\n${failed}개 실패` : '\n모두 통과');

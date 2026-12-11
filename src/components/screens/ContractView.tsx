@@ -11,7 +11,7 @@ import {
 import type { MarketProblem, SignProblem, TalkProblem } from '@/game/nba/league';
 import { appeal, askNextOf, askOf, canExtend, extensionAsk, extensionMaxYears, marketValue, maxYears, NEGO, PAY, payroll } from '@/game/nba/contracts';
 import { capOf, seasonRules } from '@/game/nba/rules';
-import { seasonLabel } from '@/game/nba/calendar';
+import { seasonLabel, stopText } from '@/game/nba/calendar';
 import { ovrOf } from '@/game/nba/player';
 import type { MarketOffer, NbaCareer, NbaPlayer, NbaTeam } from '@/game/nba/types';
 import type { NameStyle } from '@/state/useGame';
@@ -321,7 +321,7 @@ function ResignDone({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: 
           ))}
         </ul>
       ) : <p className="muted">이번 오프시즌에 계약이 끝난 우리 선수가 없습니다.</p>}
-      {!resignOpen(c) && <p className="hint" style={{ marginTop: 8 }}>{c.finished ? '게임이 끝났습니다.' : '다음 재계약은 새 시즌이 열리면 정할 수 있습니다.'}</p>}
+      {!resignOpen(c) && <p className="hint" style={{ marginTop: 8 }}>{c.finished ? stopText(c) : '다음 재계약은 새 시즌이 열리면 정할 수 있습니다.'}</p>}
     </Panel>
   );
 }

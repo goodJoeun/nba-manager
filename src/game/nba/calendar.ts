@@ -12,12 +12,18 @@ export function dateOf(season: number, day: number) {
 }
 export const dateLabel = (season: number, day: number) => { const d = dateOf(season, day); return `${d.month}월 ${d.day}일`; };
 
+// 게임이 멈춘 까닭 (finished): 실제 역사 구간이 끝나 결산에서 멈췄다(이어서 할 수 있다), 해임된 뒤 감독 생활을 끝냈다
+export const stoppedAtReal = (c: NbaCareer) => !!c.finished && c.ended !== 'quit';
+export const stopText = (c: NbaCareer) => (c.ended === 'quit' ? '감독 생활을 마쳤습니다.' : '실제 역사 구간이 끝나 멈춰 있습니다. 홈에서 이어서 할 수 있습니다.');
+// 실제 역사 구간의 결산이 나온 시즌의 소식인가 (멈췄다가 이어서 한 뒤에도)
+export const realEndSeason = (c: NbaCareer, season: number) => season === c.lastSeason && (stoppedAtReal(c) || !!c.endless);
+
 export const ROUND_NAME = ['', '1라운드', '콘퍼런스 준결승', '콘퍼런스 결승', '파이널'];
 
 // 지금이 시즌의 어디인가: 머리띠의 날짜 칸
 export function whenOf(c: NbaCareer): { title: string; sub: string } {
   const label = seasonLabel(c.season);
-  if (c.finished) return { title: `${label} 시즌 종료`, sub: c.ended === 'quit' ? '감독 생활을 마쳤다' : '마지막 시즌이 끝났다' };
+  if (c.finished) return { title: `${label} 시즌 종료`, sub: c.ended === 'quit' ? '감독 생활을 마쳤다' : '실제 역사 구간이 끝났다' };
   if (c.jobs) return { title: '해임', sub: '새 구단을 고르는 중' };
   if (c.phase === 'regular') return { title: dateLabel(c.season, c.dayIndex), sub: `${label} 정규 시즌` };
   if (c.phase === 'playoffs') {

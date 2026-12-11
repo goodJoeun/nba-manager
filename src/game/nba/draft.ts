@@ -1,4 +1,4 @@
-// 드래프트: 풀은 실제 역사, 순서는 이 세계의 전년도 성적.
+// 드래프트: 풀은 실제 역사(2027년부터는 이 세계가 만든 선수, pool.ts), 순서는 이 세계의 전년도 성적.
 //   1) draftOrder  전년도 성적 + 그 시대의 로터리 규칙으로 지명 순서를 만든다
 //   2) openDraft   그해 풀(ProspectSpec)을 실제 선수로 굴려 드래프트 방을 연다
 //   3) advanceDraft / userSelect  AI 구단은 스스로 뽑고, 내 차례에서 멈춘다
@@ -121,7 +121,11 @@ export function rollPeak(rng: Rng, spec: ProspectSpec): { peak: number; fragile?
   return { peak: Math.round(clamp(spec.peak + (ceiling - spec.peak) * t + noise, 30, 99)) };
 }
 
-const byPickOf = (spec: ProspectSpec, classSize: number) => (spec.real ? 90 - (30 * (spec.real.pick - 1)) / Math.max(1, classSize - 1) : spec.level); // 1순위 90 … 마지막 순위 60
+// 1순위 90 … 마지막 순위 60. 생성 선수는 예상 지명 순위(mock)로
+const byPickOf = (spec: ProspectSpec, classSize: number) => {
+  const pick = spec.real?.pick ?? spec.mock;
+  return pick != null ? 90 - (30 * (pick - 1)) / Math.max(1, classSize - 1) : spec.level;
+};
 const beliefOf = (spec: ProspectSpec, classSize: number) => Math.max(spec.peak, spec.ceiling ?? 0) * (1 - SCOUT.realPickPull) + byPickOf(spec, classSize) * SCOUT.realPickPull;
 
 // 이 세계의 드래프트 평판: 후보마다 리그 전체가 함께 틀리는 몫 (언론과 스카우트들의 공통 의견). 시즌이 시작할 때 다음 드래프트 풀의 것을 정하고 모두에게 보인다.

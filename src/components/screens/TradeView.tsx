@@ -10,7 +10,7 @@ import { picksOf, TRADE } from '@/game/nba/trade';
 import { parsePick } from '@/game/nba/draft';
 import { payroll } from '@/game/nba/contracts';
 import { seasonRules } from '@/game/nba/rules';
-import { dateLabel, seasonLabel } from '@/game/nba/calendar';
+import { dateLabel, seasonLabel, stopText } from '@/game/nba/calendar';
 import { ovrOf } from '@/game/nba/player';
 import { outLabel } from '@/game/nba/people';
 import type { IncomingOffer, NbaCareer, NbaPlayer, NbaTeam, OfferStatus, TeamMode, TradeRecord } from '@/game/nba/types';
@@ -99,7 +99,7 @@ export default function TradeView({ S, act }: ViewProps) {
   const sub = open
     ? `${seasonLabel(c.season)} · ${c.dayIndex === 0 ? '개막 전 · ' : ''}트레이드 마감 ${dateLabel(c.season, lastDay)}${c.dayIndex === lastDay ? ' (오늘이 마지막 날)' : `까지 ${lastDay - c.dayIndex + 1}일`}`
     : `${seasonLabel(c.season)} · 트레이드가 닫혀 있습니다`;
-  const closed = c.finished ? '게임이 끝났습니다.'
+  const closed = c.finished ? stopText(c)
     : c.phase === 'regular' ? `트레이드 마감(${dateLabel(c.season, lastDay)})이 지났습니다. 다음 트레이드는 ${c.season + 1}년 여름, 드래프트와 자유계약 시장이 끝난 뒤 새 시즌 개막 전에 열립니다.`
     : `다음 트레이드는 ${c.season + 1}년 여름, 드래프트와 자유계약 시장이 끝난 뒤 새 시즌 개막 전에 열립니다.`;
   const done = (c.trades ?? []).filter((t) => t.season === c.season && t.day === c.dayIndex && t.teams.includes(me)).at(-1); // 오늘 우리가 한 트레이드

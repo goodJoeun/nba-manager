@@ -124,6 +124,8 @@ export interface ProspectSpec {
   trait?: TraitKey; // 성격 (data-src/overrides.json). 없으면 꾸준함 (people.ts의 traitOf). 고교 판처럼 무작위로 주면 AI 리그의 성장·부상·승부처가 바뀐다
   estimated?: true; // NBA 기록이 없어 지명 순위로 추정한 선수 (지명되고도 NBA에서 뛰지 못한 선수 등)
   retire?: number; // 실제로 은퇴한 시즌의 나이 (은퇴한 선수만). 이 세계의 은퇴를 실제 쪽으로 조금 끌어당긴다 (aging.ts)
+  gen?: true; // 이 세계가 만든 선수 (2027년 드래프트부터, pool.ts). 실제 역사가 없다: 선수의 realId·real을 두지 않는다
+  mock?: number; // 생성 선수의 예상 지명 순위 (드래프트 평판이 실제 선수의 실제 지명 순위처럼 참고한다. 미지명으로 올 선수는 없다)
   // 성장 비중 (player.ts GROW_KEYS 순서): 들어올 때의 능력치에서 실제 전성기 시즌들의 능력치 모양 쪽으로 자라게 한다 (build-data.ts).
   // 없으면(기록이 없는 선수) 모두 같은 비중(player.ts GROW_W)
   grow?: number[];
@@ -316,8 +318,9 @@ export interface NbaCareer {
   history: SeasonSummary[];
   retired: RetiredPlayer[];
   titles: Record<string, number>; // 구단별 우승 횟수 (이 세계)
-  lastSeason: number; // 마지막 시즌 (2026 = 2026-27). 이 시즌의 파이널이 끝나면 게임이 끝난다
-  finished?: boolean;
+  lastSeason: number; // 실제 역사 구간의 마지막 시즌 (2026 = 2026-27). 이 시즌의 파이널이 끝나면 결산에서 멈춘다 (finished). 확인 스크립트는 더 일찍 멈추게 줄 수 있다
+  finished?: boolean; // 멈췄다: 실제 역사 구간이 끝났거나(이어서 할 수 있다), 해임된 뒤 감독 생활을 끝냈다(ended)
+  endless?: true; // 결산에서 멈춘 뒤 이어서 한다 (league.ts continueCareer). 이제 끝이 없다
   averages?: LeagueAverages; // 이번 시즌의 리그 평균 (시즌이 시작할 때 잰다. 저장한 게임을 다시 열 때 엔진 설정을 되살린다)
   postStats?: Record<string, StatTotals>; // 이번 플레이오프의 선수 기록 (시즌이 끝나면 커리어 한 줄로 넘기고 지운다)
   finalsStats?: Record<string, StatTotals>; // 이번 파이널의 선수 기록 (파이널 MVP)

@@ -197,7 +197,12 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       <span className="c-main">결정 필요<Icon name="next" /></span>
       <small>고르기 전에는 다음 날로 넘어가지 않습니다</small>
     </button>
-  ) : c.finished ? null : (
+  ) : c.finished ? (c.ended === 'quit' ? null : (
+    <button className="btn continue" onClick={() => act('continueGame')}>
+      <span className="c-main">이어서 하기<Icon name="next" /></span>
+      <small>{c.lastSeason + 1}년 드래프트부터 이 세계가 만든 선수들</small>
+    </button>
+  )) : (
     <>
       {buttons.slice(1).map((b) => (
         <button key={b.target} className="btn ghost" title={b.sub} onClick={() => act('sim', b.target)}>{b.label}</button>

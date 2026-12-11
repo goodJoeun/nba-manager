@@ -98,6 +98,7 @@ export function playerFromSpec(spec: ProspectSpec | RosterSpec, o: MakeOptions):
     },
     contract: o.contract, since: o.season, stats: emptyStats(), career: [],
   };
+  if ('gen' in spec && spec.gen) { delete p.realId; delete p.real; } // 생성 선수 (pool.ts)
   if ('fragile' in rolled && rolled.fragile) p.fragile = rolled.fragile;
   if (spec.grow) p.growW = [...spec.grow];
   if (spec.byAge) p.byAge = spec.byAge;

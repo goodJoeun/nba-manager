@@ -1,6 +1,6 @@
 // 받은 소식: 왼쪽은 목록(최신이 위), 오른쪽은 고른 소식. 휴대폰에서는 목록과 본문을 번갈아 보여 준다
 import { useState } from 'react';
-import { seasonLabel } from '@/game/nba/calendar';
+import { realEndSeason, seasonLabel } from '@/game/nba/calendar';
 import type { News, NewsKind } from '@/state/news';
 import type { Act } from '@/state/useGame';
 import type { NbaCareer } from '@/game/nba/types';
@@ -47,7 +47,7 @@ function MessageBody({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
       {m.kind === 'offseason' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'offseason')}><Icon name="cycle" />오프시즌 보기</button></p>}
       {m.kind === 'offer' && m.offerId != null && <OfferActions c={c} o={m.season === c.season ? c.offers?.find((o) => o.id === m.offerId) : undefined} act={act} />}
       {m.kind === 'trade' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'trade')}><Icon name="swap" />트레이드 보기</button></p>}
-      {m.kind === 'season' && (c.finished && m.season === c.lastSeason
+      {m.kind === 'season' && (realEndSeason(c, m.season)
         ? <p className="msg-go"><button className="btn small primary" onClick={() => act('recordsTab', 'summary')}>결산 보기</button></p>
         : <p className="msg-go"><button className="btn small" onClick={() => act('recordsTab', 'seasons')}>기록실 보기</button></p>)}
       {m.kind === 'injury' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'squad')}><Icon name="squad" />선수단 보기</button></p>}

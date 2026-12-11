@@ -12,7 +12,6 @@
 //   이번 창에 받은 선수는 다시 보낼 수 없고, 이번 오프시즌에 FA로 데려온 선수도 보낼 수 없다.
 // 창 (tradeWindow): 오프시즌(FA 뒤), 시즌 중(정규 시즌의 35%), 트레이드 마감(60%). 구단마다 감독이 나설지 정하고(Manager.shop) 상대 몇 곳에 맞는 거래를 찾는다 (findDeal).
 // 화면의 감독은 개막 전부터 마감 전까지 아무 날에나 제안한다 (league.ts answerTrade). 상대가 받지 않으면 받을 만하게 고친 역제안을 낸다 (counterOffer).
-import { DRAFT_CLASSES } from './data/draft-classes.ts';
 import { pickKey, parsePick } from './draft.ts';
 import { payroll, PAY, playerWorth, rookieProfile, salaryFits, WORTH, worthOf, type Worth, type WorthWhen } from './contracts.ts';
 import { ballOf } from './ball.ts';
@@ -93,12 +92,8 @@ export function teamMode(c: NbaCareer, team: NbaTeam): TeamMode {
 // ---------- 지명권 ----------
 
 const nextDraft = (c: NbaCareer) => c.season + 1;
-// 주고받을 수 있는 해: 다음 드래프트부터 horizon년, 마지막 드래프트(데이터가 있는 해)까지
-export const tradableYears = (c: NbaCareer) => {
-  const ys: number[] = [];
-  for (let y = nextDraft(c); y < nextDraft(c) + TRADE.horizon; y++) if (DRAFT_CLASSES[y] && y <= c.lastSeason) ys.push(y);
-  return ys;
-};
+// 주고받을 수 있는 해: 다음 드래프트부터 horizon년 (2027년부터는 생성 풀이라 끝이 없다, pool.ts)
+export const tradableYears = (c: NbaCareer) => Array.from({ length: TRADE.horizon }, (_, i) => nextDraft(c) + i);
 export const pickOwner = (c: NbaCareer, key: string) => c.pickOwners?.[key] ?? parsePick(key).from;
 // 이 구단이 가진 지명권 (자기 것 + 받아 온 것)
 export function picksOf(c: NbaCareer, teamId: string): string[] {

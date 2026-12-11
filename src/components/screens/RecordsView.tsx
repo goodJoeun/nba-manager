@@ -299,8 +299,10 @@ function Summary({ S, act }: ViewProps) {
     if (last && last.team === m.team && last.to === m.season - 1) { last.to = m.season; last.n++; } else stints.push({ team: m.team, from: m.season, to: m.season, n: 1 });
   }
   const head = c.finished
-    ? (c.ended === 'quit' ? '감독 생활을 마쳤습니다. 지금까지의 결산입니다.' : `마지막 시즌(${seasonLabel(c.lastSeason)})이 끝났습니다. ${done(c)}시즌의 결산입니다.`)
-    : `지금까지 ${done(c)}시즌의 결산입니다. 시즌이 끝날 때마다 늘어납니다.`;
+    ? (c.ended === 'quit' ? '감독 생활을 마쳤습니다. 지금까지의 결산입니다.' : `실제 역사 구간(${seasonLabel(1984)}~${seasonLabel(c.lastSeason)})이 끝났습니다. ${done(c)}시즌의 결산입니다. 홈에서 이어서 할 수 있습니다.`)
+    : c.endless
+      ? `지금까지 ${done(c)}시즌의 결산입니다. ${c.lastSeason + 1}년 드래프트부터는 이 세계가 만든 선수들이고, 실제 역사와 견주는 것은 실제 역사가 있는 시즌까지입니다.`
+      : `지금까지 ${done(c)}시즌의 결산입니다. 시즌이 끝날 때마다 늘어납니다.`;
   return (
     <>
       <p className={`notice rec-notice ${c.finished ? 'good' : ''}`}>{head}</p>

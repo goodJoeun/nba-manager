@@ -11,7 +11,7 @@ import { createGame } from '@/game/match/engine';
 import { callsOf, recording, replay } from '@/game/match/replay';
 import type { Call } from '@/game/match/replay';
 import {
-  autoLineup, closeMarket, createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, marketOffer, offerTerms, playDay, releasePlayer, resumeNbaCareer, setResign, setStarter, signInSeason, takeJob,
+  autoLineup, closeMarket, continueCareer, createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, marketOffer, offerTerms, playDay, releasePlayer, resumeNbaCareer, setResign, setStarter, signInSeason, takeJob,
   talkExtension, teamName, userManager, userPairing,
 } from '@/game/nba/league';
 import { gamesPlayed, OWNER } from '@/game/nba/owner';
@@ -83,7 +83,7 @@ const userId = (c: NbaCareer) => c.userTeamId!;
 
 function slotInfoOf(slot: number, c: NbaCareer): SlotInfo {
   const w = whenOf(c);
-  return { slot, teamId: userId(c), season: c.season, team: teamName(c, userId(c)), when: `${w.title} · ${w.sub}`, done: !!c.finished };
+  return { slot, teamId: userId(c), season: c.season, team: teamName(c, userId(c)), when: `${w.title} · ${w.sub}`, done: !!c.finished && c.ended === 'quit' }; // 실제 역사 구간이 끝나 멈춘 게임은 이어서 할 수 있다
 }
 const readSlots = (): (SlotInfo | null)[] => {
   const saved = readJson<(SlotInfo | null)[]>(KEY.slots, []);
@@ -381,6 +381,17 @@ const actions = {
     deliver(S, [jobNews(c), ...newsAfter(c, before, notes)]);
     S.trade = null; S.teamId = null; S.playerId = null;
     S.screen = screenFor(c);
+    save(S);
+  },
+  // 실제 역사 구간이 끝나 결산에서 멈춘 게임을 이어서 한다 (건너뛴 오프시즌을 열고, 2027년 드래프트부터 생성 선수)
+  continueGame({ S }: Ctx) {
+    const P = playing(S), c = P.career;
+    if (!c.finished || c.ended) return;
+    const before = snapshot(c);
+    const notes: GameNote[] = [];
+    continueCareer(c, leagueOf(c, notes));
+    deliver(S, newsAfter(c, before, notes));
+    S.screen = screenFor(c, c.jobs ? 'home' : 'offseason');
     save(S);
   },
   load({ S, rerender }: Ctx, slot: number) {

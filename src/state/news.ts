@@ -444,7 +444,7 @@ export function seasonNews(c: NbaCareer, s: SeasonSummary): NewsDraft {
       `${HONOR.mvp}: ${name(s.awards.mvp)} · ${HONOR.finalsMvp}: ${name(s.awards.finalsMvp)}`,
       `${HONOR.roy}: ${name(s.awards.roy)} · ${HONOR.dpoy}: ${name(s.awards.dpoy)}`,
       ...s.awards.allNba.map((t, i) => `${HONOR.allNba[i]}: ${t.map(name).join(', ')}`),
-      ...(c.finished && s.season === c.lastSeason ? [`마지막 시즌이 끝났습니다. 기록실의 결산에서 ${c.history.length}시즌의 감독 생활과 실제 역사와 달라진 것을 돌아볼 수 있습니다.`] : []),
+      ...(c.finished && c.ended !== 'quit' && s.season === c.lastSeason ? [`실제 역사 구간이 끝났습니다. 기록실의 결산에서 ${c.history.length}시즌의 감독 생활과 실제 역사와 달라진 것을 돌아볼 수 있습니다. 홈에서 이어서 하면 ${c.lastSeason + 1}년 드래프트부터 이 세계가 만든 선수들이 들어옵니다.`] : []),
     ],
   };
 }

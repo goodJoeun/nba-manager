@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { teamName } from '@/game/nba/league';
 import { onTheClock, publicView } from '@/game/nba/draft';
-import { DRAFT_CLASSES } from '@/game/nba/data/draft-classes';
+import { draftClass, REAL_LAST_DRAFT } from '@/game/nba/pool';
 import { nbaOverall } from '@/game/nba/player';
 import { BALL_TYPE_LABEL, ballInfo, ballLabel, ballType } from '@/game/nba/ball';
 import { seasonLabel } from '@/game/nba/calendar';
@@ -59,7 +59,7 @@ function DraftRoom({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: N
                     {!phone && <td className="l muted" title={ballInfo(x.spec)}>{ballLabel(x.spec)}</td>}
                     <td><Attr v={x.ovr} /></td>
                     <td><Attr v={x.seenPeak[me] ?? 0} /></td>
-                    {!phone && <td className="muted">{publicView(x.spec, DRAFT_CLASSES[d.year]?.prospects.length ?? 60, c.board?.year === d.year ? c.board.offsets : {})}</td>}
+                    {!phone && <td className="muted">{publicView(x.spec, draftClass(c.seed, d.year)?.prospects.length ?? 60, c.board?.year === d.year ? c.board.offsets : {})}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -102,7 +102,7 @@ export default function DraftView({ S, act }: ViewProps) {
   if (c.phase === 'draft' && c.draft) return <DraftRoom c={c} act={act} nameStyle={S.nameStyle} />;
   const last = [...c.history].reverse().find((h) => h.draft);
   const nextYear = c.season + 1;
-  const cls = DRAFT_CLASSES[nextYear];
+  const cls = draftClass(c.seed, nextYear);
   const board = c.board?.year === nextYear ? c.board.offsets : {};
   const top = cls ? [...cls.prospects].map((spec) => ({ spec, view: publicView(spec, cls.prospects.length, board) })).sort((a, b) => b.view - a.view).slice(0, phone ? 15 : 30) : [];
   const ours = last ? [...c.teams[c.userTeamId!].players, ...c.teams[c.userTeamId!].stash].filter((p) => p.draft?.year === last.season + 1 && p.draft.teamId === c.userTeamId) : [];
@@ -127,7 +127,9 @@ export default function DraftView({ S, act }: ViewProps) {
               </table></div>
             ) : <p className="muted pad">다음 드래프트가 없습니다.</p>}
           </Panel>
-          <p className="hint">평판은 리그 전체가 보는 눈입니다. 실제 역사의 선수들이 나오지만, 누가 몇 순위로 뽑히고 얼마나 크는지는 이 세계가 정합니다.</p>
+          <p className="hint">{nextYear > REAL_LAST_DRAFT
+            ? `평판은 리그 전체가 보는 눈입니다. ${REAL_LAST_DRAFT + 1}년 드래프트부터는 이 세계가 만든 선수들이 나옵니다. 실제 드래프트의 순위별 수준을 따르지만, 누가 얼마나 크는지는 아무도 모릅니다.`
+            : '평판은 리그 전체가 보는 눈입니다. 실제 역사의 선수들이 나오지만, 누가 몇 순위로 뽑히고 얼마나 크는지는 이 세계가 정합니다.'}</p>
         </div>
         <div className="stack">
           {last && (

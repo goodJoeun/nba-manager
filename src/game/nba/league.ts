@@ -14,7 +14,7 @@ import {
 import { addMorale, keepPromise, MORALE, moraleAfterGame, moraleDrift, moraleOf, moraleOffDay, resolveEvent, rollEvent, safeChoice, winExpect } from './people.ts';
 import { goalFor, jobOffers, OWNER, reviewSeason } from './owner.ts';
 import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
-import { DRAFT_CLASSES } from './data/draft-classes.ts';
+import { draftClass } from './pool.ts';
 import { alignmentOf, FRANCHISE, franchiseName, franchiseNick, franchisesIn } from './data/franchises.ts';
 import { ROSTERS_1984 } from './data/rosters-1984.ts';
 import { ageUp, closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_KEYS } from './player.ts';
@@ -196,7 +196,7 @@ function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
   c.standings = Object.fromEntries(clubs.map((x) => [x.id, emptyRecord()]));
   c.playoffs = undefined;
   c.phase = 'regular';
-  const next = DRAFT_CLASSES[c.season + 1];
+  const next = draftClass(c.seed, c.season + 1);
   c.board = next ? { year: next.year, offsets: draftBoard(rng, next) } : undefined;
   for (const team of Object.values(c.teams)) {
     const m = managerOf(ctx, team.id);
@@ -912,7 +912,8 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
   }
   delete c.postStats; delete c.finalsStats;
 
-  if (season >= c.lastSeason) { c.finished = true; c.phase = 'offseason'; return; }
+  // 실제 역사 구간의 마지막 시즌: 결산에서 멈춘다. 감독이 이어서 하면(continueCareer) 여기서 멈추지 않는다
+  if (season >= c.lastSeason && !c.endless) { c.finished = true; c.phase = 'offseason'; return; }
   // 해임: 다른 구단의 제안을 고를 때까지 오프시즌을 열지 않는다 (고른 구단의 감독으로 드래프트부터 한다)
   if (review?.fired) { c.jobs = { season, from: review.team, offers: jobOffers(c, review.team) }; c.phase = 'offseason'; return; }
   offseason(c, ctx, rng, summary);
@@ -934,6 +935,18 @@ export function takeJob(c: NbaCareer, ctx: LeagueContext, teamId: string | null)
   c.userTeamId = teamId;
   c.trust = OWNER.start;
   offseason(c, { ...ctx, managers }, rngOf(c), c.history[c.history.length - 1]);
+  return true;
+}
+
+// 결산에서 멈춘 게임을 이어서 한다 (계획서 16절 3번). 멈출 때 건너뛴 오프시즌을 연다: 2027년 드래프트부터는 이 세계가 만든 선수가 나온다 (pool.ts).
+// 마지막 시즌의 평가에서 해임되었으면 다른 구단의 제안부터. 해임된 뒤 감독 생활을 끝냈으면(ended) 이어서 할 수 없다
+export function continueCareer(c: NbaCareer, ctx: LeagueContext = {}) {
+  if (!c.finished || c.ended || c.endless) return false;
+  delete c.finished;
+  c.endless = true;
+  const review = c.reviews?.at(-1);
+  if (review?.season === c.season && review.fired) { c.jobs = { season: c.season, from: review.team, offers: jobOffers(c, review.team) }; return true; }
+  offseason(c, ctx, rngOf(c), c.history.at(-1)!);
   return true;
 }
 
@@ -1179,7 +1192,7 @@ function expansionDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, ids: string[
 
 // 드래프트를 연다 (그해의 풀이 없으면 false). 지명 순서는 지난 시즌 성적과 지명권 주인 표로 정한다
 function openSeasonDraft(c: NbaCareer, ctx: LeagueContext, rng: Rng, year: number, standings: StandingLine[]) {
-  const cls = DRAFT_CLASSES[year];
+  const cls = draftClass(c.seed, year);
   if (!cls) return false;
   const order = draftOrder(rng, year, standings, gameRounds(year), c.pickOwners ?? {});
   // 쓴 지명권(그해와 그 전)은 주인 표에서 지운다
@@ -1224,7 +1237,7 @@ function draftPick(c: NbaCareer, rng: Rng, prospectId: string) {
 function closeSeasonDraft(c: NbaCareer, rng: Rng) {
   const state = c.draft;
   if (!state) return;
-  const cls = DRAFT_CLASSES[state.year];
+  const cls = draftClass(c.seed, state.year)!;
   const year = state.year;
   for (const x of state.pool) {
     const p = playerFromSpec(x.spec, { season: year, age: x.spec.age, exp: 0, contract: { salary: PAY.min, years: 0 }, rng, base: x.player.ratings });

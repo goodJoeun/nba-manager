@@ -7,8 +7,11 @@ import { makeRng, type Rng } from '../rng.ts';
 import { composites } from '../match/engine.ts';
 import { develop, retireChance } from './aging.ts';
 import { HONOR, seasonAwards } from './awards.ts';
-import { askOf, appeal, FREE_AGENCY, leaveChance, marketValue, MOVEMENT, movement, PAY, payroll, maxYears, rookieContract, upside, yearsFor } from './contracts.ts';
-import { keepPromise, moraleAfterGame, moraleDrift, moraleOffDay, resolveEvent, rollEvent, safeChoice, winExpect } from './people.ts';
+import {
+  acceptOf, askOf, appeal, canExtend, deadPay, extensionAsk, extensionChance, extensionMaxYears, FREE_AGENCY, leaveChance, marketValue, MOVEMENT, movement, NEGO, overpayKeep, PAY, payroll, maxYears, restrictedFa,
+  rookieContract, upside, yearsFor,
+} from './contracts.ts';
+import { addMorale, keepPromise, MORALE, moraleAfterGame, moraleDrift, moraleOf, moraleOffDay, resolveEvent, rollEvent, safeChoice, winExpect } from './people.ts';
 import { goalFor, jobOffers, OWNER, reviewSeason } from './owner.ts';
 import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
@@ -1007,32 +1010,55 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
     if (p.career.length) moved(c, 'retire', p, { age: retire(c, p).age });
     return false;
   });
-  // 2) 계약: 한 해씩 줄이고, 끝난 선수는 재계약하거나 시장으로.
-  // 화면의 감독이 정해 둔 선수(c.resign)는 그대로 한다: 붙잡으면 요구 연봉으로 정한 연수만큼 (구단주가 허락하는 연봉 총액 안에서), 놓아주면 시장으로.
-  // 선수가 남을지는 AI 구단의 선수와 같은 굴림이다. 정하지 않은 선수는 프런트(AI)가 정한다
+  // 2) 계약: 한 해씩 줄이고, 끝난 선수는 재계약하거나 시장으로. 방출한 선수에게 남은 연봉(team.dead)도 한 해씩 줄인다.
+  // 시즌 중에 연장에 합의한 선수(contract.ext)는 그 계약으로 남는다 (트레이드되었으면 지금 구단에).
+  // 화면의 감독이 정해 둔 선수(c.resign)는 그대로 한다: 붙잡으면 요구 연봉의 share배로 정한 연수만큼 (구단주가 허락하는 연봉 총액 안에서), 놓아주면 시장으로.
+  // 선수가 남을지는 AI 구단의 선수와 같은 굴림이고(높여 부르면 덜 떠난다), 낮춰 부르면 받아들일지를 한 번 더 굴린다 (contracts.ts NEGO). 정하지 않은 선수는 프런트(AI)가 정한다
   const human = humanOf(c, ctx);
   const plan = human && c.resign?.season === c.season ? c.resign.plan : {};
-  delete c.resign;
+  delete c.resign; delete c.talks;
   for (const team of Object.values(c.teams)) {
+    if (team.dead) {
+      for (const d of team.dead) d.pay.shift();
+      team.dead = team.dead.filter((d) => d.pay.length);
+      if (!team.dead.length) delete team.dead;
+    }
     const m = managerOf(ctx, team.id);
     const rec = c.standings[team.id] as Record82 | undefined;
     for (const p of [...team.players]) {
       p.contract.years--;
       if (p.contract.years > 0) continue;
+      const ext = p.contract.ext;
+      if (ext) {
+        p.contract = { salary: ext.salary, years: ext.years };
+        moved(c, 'resign', p, { to: team.id, contract: { ...p.contract }, extended: true });
+        continue;
+      }
       const ask = askOf(p);
       const restricted = !!p.contract.rookie || next <= FREE_AGENCY.restrictedUntil;
       const d = team.id === human ? plan[p.id] : undefined;
-      const agreed = d?.agreed ? d : undefined; // 시즌 중에 연장에 합의했다 (people.ts): 남고, 합의한 연봉으로
-      const affordable = !!agreed || payroll(team) - p.contract.salary + ask <= budgetOf(team);
+      const share = d?.keep ? clamp(d.share ?? 1, NEGO.low, restricted ? 1 : NEGO.high) : 1;
+      const offer = share === 1 ? ask : Math.min(PAY.max, ask * share);
+      const affordable = payroll(team) - p.contract.salary + offer <= budgetOf(team);
       const wants = d ? d.keep && affordable : m.keep(c, team, p, ask);
-      const stays = !!agreed || restricted || !rng.chance(leaveChance(team, rec, p, next));
-      if (wants && stays) {
-        p.contract = { salary: agreed?.salary ?? ask, years: yearsFor(p, rng) };
+      const stays = restricted || !rng.chance(leaveChance(team, rec, p, next) * overpayKeep(share));
+      // 낮춰 불렀다: 받아들이지 않으면 제한적 FA는 오퍼시트를 맞춰(요구의 sheet배) 붙잡고, 아니면 시장으로 나간다
+      let salary = offer, sheet = false, refused: 'pay' | 'budget' | null = null;
+      if (wants && stays && share < 1 && !rng.chance(acceptOf(share, appeal(team, rec ? winPct(rec) : 0.5, p)))) {
+        if (!restricted) refused = 'pay';
+        else {
+          salary = Math.min(PAY.max, ask * NEGO.sheet); sheet = true;
+          if (payroll(team) - p.contract.salary + salary > budgetOf(team)) refused = 'budget';
+        }
+      }
+      if (wants && stays && !refused) {
+        p.contract = { salary, years: yearsFor(p, rng) };
         if (d) p.contract.years = clamp(Math.round(d.years), 1, maxYears(p.age));
-        moved(c, 'resign', p, { to: team.id, contract: { ...p.contract }, ...(restricted ? { restricted } : {}), ...(agreed ? { extended: true } : {}) });
+        if (sheet) addMorale(p, -5); // 낮춰 부른 것을 서운해한다
+        moved(c, 'resign', p, { to: team.id, contract: { ...p.contract }, ...(restricted ? { restricted } : {}), ...(sheet ? { sheet } : {}) });
       } else {
         team.players.splice(team.players.indexOf(p), 1); p.contract = { salary: ask, years: 0 }; c.freeAgents.push(p);
-        moved(c, 'leave', p, { from: team.id, reason: wants ? 'player' : d?.keep ? 'budget' : 'team' });
+        moved(c, 'leave', p, { from: team.id, reason: refused ?? (wants ? 'player' : d?.keep ? 'budget' : 'team') });
       }
     }
   }
@@ -1090,8 +1116,9 @@ function afterMarket(c: NbaCareer, ctx: LeagueContext, rng: Rng, mine: Mine | nu
       moved(c, 'sign', p, { ...(from ? { from } : {}), to: team.id, contract: { ...p.contract } });
     }
     // 최저 연봉 총액: 모자라면 그만큼을 선수들 연봉에 비례해 더한다 (창단 구단은 확장 드래프트로 로스터가 차서 FA로 채우지 못해 캡의 0.25배 안팎으로 시작한다)
-    const sum = payroll(team);
-    if (sum < PAY.floor) for (const p of team.players) p.contract.salary += (PAY.floor - sum) * (sum > 0 ? p.contract.salary / sum : 1 / team.players.length);
+    // 방출한 선수에게 남은 연봉도 총액에 들지만, 모자란 만큼은 지금 선수들의 연봉에 비례해 나눈다
+    const sum = payroll(team), own = sum - deadPay(team);
+    if (sum < PAY.floor) for (const p of team.players) p.contract.salary += (PAY.floor - sum) * (own > 0 ? p.contract.salary / own : 1 / team.players.length);
   }
   // 9) 구단 수준
   for (const team of Object.values(c.teams)) updatePrestige(c, team, summary);
@@ -1234,14 +1261,108 @@ export { restrictedFa } from './contracts.ts';
 // 이번 시즌이 끝나면 계약이 끝나는 우리 선수 (재계약을 정해 둘 수 있는 때: 시즌 중)
 export const resignOpen = (c: NbaCareer) => !!c.userTeamId && !c.finished && !c.jobs && (c.phase === 'regular' || c.phase === 'playoffs' || c.phase === 'preseason');
 export const expiring = (c: NbaCareer) => (c.userTeamId ? c.teams[c.userTeamId].players.filter((p) => p.contract.years === 1) : []);
-// 재계약을 정해 둔다 (keep: 붙잡는다/놓아준다, null: 프런트에 맡긴다). 연수는 시즌이 끝날 때의 나이로 다시 줄인다
-export function setResign(c: NbaCareer, id: string, keep: boolean | null, years = 1) {
-  if (!resignOpen(c) || !expiring(c).some((p) => p.id === id)) return false;
+// 재계약을 정해 둔다 (keep: 붙잡는다/놓아준다, null: 프런트에 맡긴다). 연수는 시즌이 끝날 때의 나이로 다시 줄인다.
+// share: 붙잡을 때 부르는 연봉 (시즌 끝 요구 연봉에 대한 비율, NEGO.low~high를 step 단위로. 제한적 FA는 1까지). 연장에 합의한 선수는 바꾸지 못한다
+export function setResign(c: NbaCareer, id: string, keep: boolean | null, years = 1, share = 1) {
+  const p = expiring(c).find((x) => x.id === id);
+  if (!resignOpen(c) || !p || p.contract.ext) return false;
   const plan = c.resign?.season === c.season ? { ...c.resign.plan } : {};
-  if (plan[id]?.agreed) return false; // 연장에 합의한 선수는 바꾸지 못한다
+  const s = clamp(Math.round(share / NEGO.step) * NEGO.step, NEGO.low, restrictedFa(p, c.season + 1) ? 1 : NEGO.high);
   if (keep == null) delete plan[id];
-  else plan[id] = { keep, years: Math.max(1, Math.round(years)) };
+  else plan[id] = { keep, years: Math.max(1, Math.round(years)), ...(keep && Math.abs(s - 1) > 1e-9 ? { share: Math.round(s * 100) / 100 } : {}) };
   c.resign = { season: c.season, plan };
+  return true;
+}
+// 재계약 때 선수가 남을 어림 (화면): 붙잡으면 떠나지 않을 확률 × 낮춰 부른 연봉을 받아들일 확률. 제한적 FA는 거절해도 오퍼시트를 맞춰 남는다.
+// 오프시즌의 굴림은 끝난 시즌의 성적으로 한다. 아직 경기를 치르지 않았으면 승률을 반반으로 본다
+export function resignOdds(c: NbaCareer, p: NbaPlayer, share = 1) {
+  const team = c.teams[c.userTeamId!], next = c.season + 1;
+  const r = c.standings[team.id] as Record82 | undefined;
+  const rec = r && r.w + r.l ? r : undefined;
+  const restricted = restrictedFa(p, next);
+  const stay = restricted ? 1 : 1 - leaveChance(team, rec, p, next) * overpayKeep(share);
+  return { stay, accept: acceptOf(share, appeal(team, rec ? winPct(rec) : 0.5, p)), restricted };
+}
+
+// ---------- 감독이 먼저 꺼내는 연장 (2026-12-11) ----------
+// 계약이 두 해 넘게 남지 않은 우리 선수(신인 계약은 마지막 해)에게 시즌 중에 한 번 연장을 꺼낸다. 선수가 부르는 값과 받아들일 확률은 contracts.ts NEGO.
+// 합의하면 계약에 붙어(contract.ext) 지금 계약이 끝나는 오프시즌에 그 계약으로 바뀐다. 거절하면 이번 시즌에는 다시 꺼내지 못한다
+export const talkedTo = (c: NbaCareer, id: string) => c.talks?.season === c.season && c.talks.tried.includes(id);
+const nowPct = (c: NbaCareer, id: string) => { const r = c.standings[id] as Record82 | undefined; return r && r.w + r.l ? winPct(r) : 0.5; };
+export function extensionOdds(c: NbaCareer, p: NbaPlayer, share: number) {
+  const team = c.teams[c.userTeamId!];
+  return extensionChance(p, share, appeal(team, nowPct(c, team.id), p), moraleOf(p) - MORALE.base);
+}
+export type TalkProblem = 'closed' | 'tried' | 'budget';
+// 이 조건으로 꺼낼 수 없는 까닭. 연봉 총액은 재계약·연장 요청과 같은 셈 (지금 연봉 총액에서 그 선수의 연봉을 바꾼다)
+export function talkProblem(c: NbaCareer, p: NbaPlayer, salary: number): TalkProblem | null {
+  const team = c.userTeamId ? c.teams[c.userTeamId] : null;
+  if (!resignOpen(c) || !team || !team.players.includes(p) || !canExtend(p)) return 'closed';
+  if (talkedTo(c, p.id)) return 'tried';
+  if (payroll(team) - p.contract.salary + salary > budgetOf(team) + 1e-9) return 'budget';
+  return null;
+}
+export const extensionOffer = (p: NbaPlayer, share: number) => Math.min(PAY.max, Math.round(extensionAsk(p) * clamp(share, NEGO.extLow, NEGO.extHigh) * 10000) / 10000);
+export function talkExtension(c: NbaCareer, id: string, share: number, years: number): { problem: TalkProblem } | { agreed: boolean; salary: number; years: number } {
+  const p = c.userTeamId ? c.teams[c.userTeamId].players.find((x) => x.id === id) : undefined;
+  if (!p) return { problem: 'closed' };
+  const s = clamp(Math.round(share / NEGO.step) * NEGO.step, NEGO.extLow, NEGO.extHigh);
+  const salary = extensionOffer(p, s), y = clamp(Math.round(years), 1, extensionMaxYears(p));
+  const why = talkProblem(c, p, salary);
+  if (why) return { problem: why };
+  c.talks = { season: c.season, tried: [...(c.talks?.season === c.season ? c.talks.tried : []), id] };
+  const agreed = rngOf(c).chance(extensionOdds(c, p, s));
+  if (agreed) {
+    p.contract.ext = { salary, years: y };
+    addMorale(p, 6);
+    if (c.resign?.season === c.season) delete c.resign.plan[id];
+  } else addMorale(p, s < 1 ? -5 : -2);
+  return { agreed, salary, years: y };
+}
+
+// ---------- 시즌 중의 자유계약 영입과 방출 (2026-12-11) ----------
+// 정규 시즌 동안 로스터의 빈자리에 자유계약 선수를 이번 시즌이 끝날 때까지(1년) 데려온다. 시장에 남은 선수는 다른 제안이 없어 요구의 FA.minShare(60%)를 받아들이고,
+// 최저 연봉보다 덜 받지는 않는다. 큰 계약(최저 연봉의 MARKET.small배 넘게)은 캡 여유 안에서만, 그 밖에는 연봉 총액이 구단주가 허락하는 선 안이어야 한다
+// (최저 연봉 계약은 언제나 된다. AI 구단도 부상 대체를 최저 연봉으로 데려온다). 다친 선수와 이번 시즌에 우리가 방출한 선수는 데려오지 않는다.
+// 방출: 로스터 최소 인원보다 많을 때 내보낸다. 남은 연봉(연장한 계약까지)은 해마다 그대로 연봉 총액에 남는다 (team.dead)
+export const signOpen = (c: NbaCareer) => !!c.userTeamId && !c.finished && !c.jobs && c.phase === 'regular';
+export const inSeasonAsk = (p: NbaPlayer) => Math.max(PAY.min, Math.round(askOf(p) * FA.minShare * 10000) / 10000);
+export type SignProblem = 'closed' | 'roster' | 'room' | 'budget' | 'injured' | 'released';
+export function signProblem(c: NbaCareer, p: NbaPlayer): SignProblem | null {
+  if (!signOpen(c) || !c.freeAgents.includes(p) || (p.arrives != null && p.arrives > c.season)) return 'closed';
+  const team = c.teams[c.userTeamId!];
+  if (p.injuredDays > 0) return 'injured';
+  if (team.dead?.some((d) => d.id === p.id && d.season === c.season)) return 'released';
+  if (team.players.length >= seasonRules(c.season).rosterMax) return 'roster';
+  const s = inSeasonAsk(p), pay = payroll(team);
+  if (s > PAY.min * MARKET.small && pay + s > 1 + 1e-9) return 'room';
+  if (s > PAY.min * MARKET.small && pay + s > budgetOf(team) + 1e-9) return 'budget';
+  return null;
+}
+export function signInSeason(c: NbaCareer, id: string): SignProblem | null {
+  const p = c.freeAgents.find((x) => x.id === id);
+  if (!p) return 'closed';
+  const why = signProblem(c, p);
+  if (why) return why;
+  const team = c.teams[c.userTeamId!];
+  sign(c, team, p, { salary: inSeasonAsk(p), years: 1 });
+  coachTactics(team, seasonRules(c.season));
+  return null;
+}
+export const releaseProblem = (c: NbaCareer, p: NbaPlayer): 'closed' | 'roster' | null =>
+  !signOpen(c) || !c.teams[c.userTeamId!].players.includes(p) ? 'closed' : c.teams[c.userTeamId!].players.length <= seasonRules(c.season).rosterMin ? 'roster' : null;
+// 방출하면 남는 연봉 (이번 시즌부터 해마다)
+export const deadOf = (p: NbaPlayer) => [...Array(p.contract.years).fill(p.contract.salary), ...(p.contract.ext ? Array(p.contract.ext.years).fill(p.contract.ext.salary) : [])] as number[];
+export function releasePlayer(c: NbaCareer, id: string) {
+  const team = c.userTeamId ? c.teams[c.userTeamId] : null;
+  const p = team?.players.find((x) => x.id === id);
+  if (!team || !p || releaseProblem(c, p)) return false;
+  const pay = deadOf(p);
+  if (pay.length) team.dead = [...(team.dead ?? []), { id: p.id, name: p.name, pay, season: c.season }];
+  waive(c, team, p);
+  if (team.lineup) team.lineup = team.lineup.map((x) => (x === id ? null : x));
+  if (c.resign?.season === c.season) delete c.resign.plan[id];
+  coachTactics(team, seasonRules(c.season));
   return true;
 }
 
@@ -1324,6 +1445,13 @@ export function closeMarket(c: NbaCareer, ctx: LeagueContext, delegate = false) 
 // 저장한 커리어를 다시 열 때: 엔진의 전역 설정(TUNING)은 저장되지 않으므로 그 시즌의 규칙과 리그 평균을 다시 입힌다
 export function resumeNbaCareer(c: NbaCareer) {
   applyNbaRules(c.season, c.era, c.averages ?? leagueAverages(c));
+  // 예전 저장: 시즌 중에 합의한 연장을 재계약 계획(agreed)에 두었다. 이제는 선수의 계약에 붙인다 (contract.ext)
+  for (const [id, d] of Object.entries(c.resign?.plan ?? {})) {
+    if (!d.agreed) continue;
+    const p = c.userTeamId && c.resign!.season === c.season ? c.teams[c.userTeamId].players.find((x) => x.id === id) : undefined;
+    if (p && p.contract.years === 1 && !p.contract.ext) p.contract.ext = { salary: d.salary ?? askOf(p), years: d.years };
+    delete c.resign!.plan[id];
+  }
   if (c.userTeamId && !c.goal && !c.finished && c.phase === 'regular') c.goal = goalFor(c, c.userTeamId); // 구단주 목표가 생기기 전의 저장: 불러올 때 정한다
   return c;
 }

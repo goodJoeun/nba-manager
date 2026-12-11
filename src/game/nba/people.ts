@@ -174,8 +174,10 @@ export const extensionTerms = (p: NbaPlayer) => ({ salary: Math.min(PAY.max, rou
 const counterOf = (p: NbaPlayer) => Math.min(PAY.max, round4(askNextOf(p) * DEAL.counter));
 // 연장해도 연봉 총액이 구단주가 허락하는 선 안이다 (재계약과 같은 셈: 지금 연봉 총액에서 그 선수의 연봉을 바꾼다)
 const fitsBudget = (team: NbaTeam, p: NbaPlayer, salary: number) => payroll(team) - p.contract.salary + salary <= budgetOf(team);
+// 합의한 연장은 선수의 계약에 붙는다 (contract.ext, 감독이 먼저 꺼내는 연장과 같다). 정해 둔 재계약은 지운다
 function agree(c: NbaCareer, p: NbaPlayer, salary: number, years: number) {
-  c.resign = { season: c.season, plan: { ...planOf(c), [p.id]: { keep: true, years, salary, agreed: true } } };
+  p.contract.ext = { salary, years };
+  if (c.resign?.season === c.season) delete c.resign.plan[p.id];
 }
 // 낮춘 연봉을 받아들일 확률: 선수가 보는 구단의 매력(팀 성적·구단 수준·뛸 자리)과 사기
 const counterChance = (c: NbaCareer, team: NbaTeam, p: NbaPlayer) => clamp(0.15 + 0.5 * appeal(team, pctOf(c, team), p) + (moraleOf(p) - MORALE.base) / 100, 0.1, 0.85);
@@ -350,7 +352,8 @@ const EVENTS: Record<EventKey, EventDef> = {
     },
     pickA: (team, c) => healthyRank(team).slice(0, DEAL.top).filter((p) => {
       const d = planOf(c)[p.id];
-      return p.contract.years === 1 && p.exp >= 1 && !d?.agreed && d?.keep !== false && fitsBudget(team, p, extensionTerms(p).salary);
+      const talked = c.talks?.season === c.season && c.talks.tried.includes(p.id); // 감독이 이번 시즌에 먼저 꺼냈다 (league.ts talkExtension)
+      return p.contract.years === 1 && p.exp >= 1 && !p.contract.ext && !talked && d?.keep !== false && fitsBudget(team, p, extensionTerms(p).salary);
     }),
     options: [
       { label: '요구대로 연장한다', hint: ({ c, a }) => { const t = extensionTerms(a); return `${t.years}년 ${dollars(c.season + 1, t.salary)}에 합의합니다. 시즌이 끝나면 시장에 나가지 않고 남습니다. 사기가 크게 오릅니다.`; }, apply: (x) => {

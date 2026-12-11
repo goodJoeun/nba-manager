@@ -1250,13 +1250,14 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .plain-list li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .offer-list li .btn { margin-left: auto; }
 .resign-list { display: grid; gap: 8px; }
-.resign-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.resign-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 10px 14px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .resign-row.keep { border-left-color: var(--good); }
 .resign-row.go { border-left-color: var(--bad); }
 .resign-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .resign-who > div { flex: 1; min-width: 0; }
 .resign-facts { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
 .resign-act { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.resign-act select { width: auto; }
 .data.fa-list.pickable tbody tr { cursor: pointer; }
 .data.fa-list tr.on td { background: color-mix(in srgb, var(--club) 18%, transparent); }
 .data.fa-list tr.sel td { background: color-mix(in srgb, var(--gold) 16%, transparent); }
@@ -1265,6 +1266,12 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .offer-fields label.inline { display: flex; align-items: center; gap: 10px; }
 .offer-fields input[type=range] { width: 100%; }
 .pay-book td.pay-ext { font-style: italic; color: var(--good); }
+.pay-book td.pay-dead { color: var(--bad); }
+/* 감독이 먼저 꺼내는 연장: 재계약 줄 아래에 펼친다 */
+.ext-maker { grid-column: 1 / -1; display: grid; gap: 8px; padding: 10px 12px; border-top: 1px dashed var(--line); }
+.ext-maker p { margin: 0; }
+.ext-maker .btn { justify-self: start; }
+.ext-maker select { width: auto; }
 
 /* 선발과 주전 다섯의 공 쓰임 (전술·훈련의 '선발') */
 .ball-scale { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-bottom: 10px; }

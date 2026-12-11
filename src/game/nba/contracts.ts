@@ -55,7 +55,9 @@ export const rookieContract = (round: number, pick: number): Contract => round =
   ? { salary: PAY.rookieTop - ((PAY.rookieTop - PAY.rookieLast) * (pick - 1)) / 29, years: PAY.rookieYears, rookie: true }
   : { salary: PAY.min, years: PAY.secondYears, rookie: true };
 
-export const payroll = (team: NbaTeam) => team.players.reduce((s, p) => s + p.contract.salary, 0);
+// 방출한 선수에게 남은 연봉 (ahead: 몇 해 뒤의 시즌)
+export const deadPay = (team: NbaTeam, ahead = 0) => (team.dead ?? []).reduce((s, d) => s + (d.pay[ahead] ?? 0), 0);
+export const payroll = (team: NbaTeam) => team.players.reduce((s, p) => s + p.contract.salary, 0) + deadPay(team);
 
 // 선수가 이 구단에 남거나 오고 싶은 정도 (0~1 남짓): 팀 성적, 구단 수준, 뛸 자리
 // 지난 시즌 승률 1.0 차이당 매력. 선수는 이기는 팀을 고른다: 이것이 작으면(0.6) 캡 여유가 있는 약팀으로 좋은 선수가 고루 흩어져 구단 전력이 실제보다 고르다
@@ -79,6 +81,41 @@ export const movement = (season: number) => MOVEMENT.early + (1 - MOVEMENT.early
 // rec: 끝난(시즌 중이면 지금까지의) 이 구단 성적
 export const leaveChance = (team: NbaTeam, rec: Record82 | undefined, p: NbaPlayer, next: number) => (1 - clamp(appeal(team, rec ? winPct(rec) : 0.5, p) + 0.15, 0.15, 0.95)) * movement(next);
 export const restrictedFa = (p: NbaPlayer, next: number) => !!p.contract.rookie || next <= FREE_AGENCY.restrictedUntil;
+
+// ---------- 연봉 협상과 감독이 먼저 꺼내는 연장 (화면의 감독만, 2026-12-11) ----------
+// 재계약: 감독은 시즌 끝의 요구 연봉의 low~high배를 부른다 (ResignPlan의 share).
+//   낮춰 부르면 요구보다 (1 - share)만큼 적은 것을 폭 (width[0] + width[1] × 매력)으로 나눈 비율만큼 거절한다
+//   (매력이 보통이면 95%는 넷에 셋, 90%는 반, 80%는 거의 모두 거절. 이기는 팀·이름난 구단·뛸 자리가 있으면 덜 거절한다).
+//   거절하면 제한적 FA는 다른 구단의 오퍼시트를 구단이 맞춰 요구의 sheet배를 주고(구단주가 허락하는 총액 안이면), 아니면 시장으로 나간다.
+//   높여 부르면 떠날 확률에 (1 - (share - 1) × over)를 곱한다. 제한적 FA는 어차피 남으므로 높여 부르지 않는다
+// 연장: 계약이 extYears해 넘게 남지 않은 선수(신인 계약은 마지막 해만)에게 시즌 중에 한 번 꺼낸다. 선수는 그 계약이 끝날 때의 요구 연봉 어림에
+//   premium(마지막 해 1.1배, 두 해 남으면 1.15배)을 얹어 부른다 (people.ts의 연장 요청과 같은 값). 감독은 extLow~extHigh배로 부르고,
+//   선수는 extBase + extAppeal × (매력 - 0.5) + (사기 - 보통)/100 - extUpside × 앞으로 클 몫(upside)의 확률로 받아들인다
+//   (곧 클 젊은 선수는 시장에서 제 값을 받으려 한다). 낮춰 부르면 재계약과 같은 폭으로 더 거절하고, 높여 부르면 남은 몫의 (share - 1) × 4만큼 더 받아들인다
+export const NEGO = {
+  low: 0.8, high: 1.2, step: 0.05,
+  width: [0.12, 0.18] as [number, number],
+  over: 2.5, sheet: 1.1,
+  extYears: 2, premium: [1.1, 1.15],
+  extLow: 0.85, extHigh: 1.1,
+  extBase: 0.55, extAppeal: 0.4, extUpside: 0.03,
+};
+const round4 = (x: number) => Math.round(x * 10000) / 10000;
+// 요구보다 낮게 부른 연봉을 받아들일 확률 (appealNow: 선수가 보는 구단의 매력)
+export const acceptOf = (share: number, appealNow: number) =>
+  share >= 1 ? 1 : clamp(1 - (1 - share) / (NEGO.width[0] + NEGO.width[1] * clamp(appealNow, 0, 1)), 0, 1);
+// 높여 부를 때 떠날 확률에 곱하는 값
+export const overpayKeep = (share: number) => (share > 1 ? Math.max(0, 1 - (share - 1) * NEGO.over) : 1);
+// 감독이 연장을 꺼낼 수 있는 선수 (계약이 끝나는 해가 가깝다. 신인 계약은 마지막 해만)
+export const canExtend = (p: NbaPlayer) => p.exp >= 1 && !p.contract.ext && p.contract.years >= 1 && p.contract.years <= (p.contract.rookie ? 1 : NEGO.extYears);
+// 연장을 꺼냈을 때 선수가 부르는 연봉과 가장 긴 연수 (지금 계약이 끝날 때의 나이)
+export const extensionAsk = (p: NbaPlayer) => Math.min(PAY.max, round4(askAfter(p, p.contract.years) * NEGO.premium[Math.min(p.contract.years, NEGO.premium.length) - 1]));
+export const extensionMaxYears = (p: NbaPlayer) => maxYears(p.age + p.contract.years);
+// 부른 연봉의 share배로 연장을 꺼낼 때 받아들일 확률. moraleGap: 사기 - 보통
+export function extensionChance(p: NbaPlayer, share: number, appealNow: number, moraleGap: number) {
+  const base = clamp(NEGO.extBase + NEGO.extAppeal * (appealNow - 0.5) + moraleGap / 100 - NEGO.extUpside * Math.max(0, upside(p)), 0.15, 0.95);
+  return share >= 1 ? base + (1 - base) * Math.min(1, (share - 1) * 4) : base * acceptOf(share, appealNow);
+}
 
 // 트레이드의 연봉 맞추기 (실제 규칙의 간단한 판): 트레이드 뒤 연봉 총액이 캡 아래면 얼마든 받고, 넘으면 보낸 연봉의 match배 + extra까지만 받는다
 export const TRADE_CAP = { match: 1.25, extra: 0.01 };
@@ -122,10 +159,10 @@ export const OUTLOOK = {
 export const pedigreeOf = (pick: number) => Math.max(58, 90 - 6.9 * Math.log(pick));
 
 // 트레이드가 보는 선수의 모습 (실제 선수가 아닌 '그 순위의 신인'도 같은 식으로 값을 매긴다). seen: 리그가 알아본 전성기와 그 비중
-export interface Profile { ovr: number; age: number; exp: number; pick?: number; salary: number; years: number; rookie?: boolean; injuredDays: number; seen?: { peak: number; w: number } }
+export interface Profile { ovr: number; age: number; exp: number; pick?: number; salary: number; years: number; rookie?: boolean; ext?: { salary: number; years: number }; injuredDays: number; seen?: { peak: number; w: number } }
 export const seenWeight = (exp: number) => OUTLOOK.seen[clamp(exp, 0, OUTLOOK.seen.length - 1)];
 export const profileOf = (p: NbaPlayer): Profile => ({
-  ovr: ovrOf(p), age: p.age, exp: p.exp, pick: p.draft?.pick, salary: p.contract.salary, years: p.contract.years, rookie: p.contract.rookie, injuredDays: p.injuredDays,
+  ovr: ovrOf(p), age: p.age, exp: p.exp, pick: p.draft?.pick, salary: p.contract.salary, years: p.contract.years, rookie: p.contract.rookie, ext: p.contract.ext, injuredDays: p.injuredDays,
   seen: { peak: p.curve.peak, w: seenWeight(p.exp) },
 });
 
@@ -156,9 +193,11 @@ export function outlook(x: Profile, t: number, peak?: number): number {
 // 시즌이 끝날 때 부를 연봉의 어림 (리그의 눈: 한 해 뒤의 종합은 outlook, 나이는 한 살 많다). 시즌 중의 재계약 화면과 연장 요청(people.ts)이 쓴다.
 // AI 리그 둘 × 8시즌, 계약 마지막 해의 상위 8명 905명: 실제 요구 연봉 / 어림 = 1.00 (나이대별 0.99~1.02, 흔들림 0.14~0.25).
 // 지금의 요구 연봉(askOf)으로 보면 0.84다 (29~32세 0.72, 33세부터 0.64): 서른이 넘은 선수는 시즌이 끝나면 덜 부른다
-export function askNextOf(p: NbaPlayer) {
-  const ovr = outlook(profileOf(p), 1), age = p.age + 1;
-  const w = age < OUTLOOK.peakAge ? seenWeight(p.exp + 1) : 0;
+export function askNextOf(p: NbaPlayer) { return askAfter(p, 1); }
+// t시즌이 끝날 때 부를 연봉의 어림 (계약이 두 해 남은 선수의 연장은 t = 2)
+export function askAfter(p: NbaPlayer, t: number) {
+  const ovr = outlook(profileOf(p), t), age = p.age + t;
+  const w = age < OUTLOOK.peakAge ? seenWeight(p.exp + t) : 0;
   const ahead = GROW_AHEAD[age] ?? 0;
   const up = w > 0 ? (1 - w) * ahead + w * (p.curve.peak - 1.5 - ovr) : ahead;
   return fairPay(ovr + up * 0.6 - Math.max(0, age - 30) * 0.8, age);
@@ -198,10 +237,11 @@ export function worthOf(x: Profile, mode: TeamMode, when: WorthWhen, peak?: numb
       if (when.window !== 'offseason' && mode !== 'contend') w *= when.left;
       if (x.injuredDays) w *= Math.max(0, 1 - x.injuredDays / when.daysLeft);
     }
-    const signed = t < x.years;
-    const keep = signed ? 1 : x.rookie ? R.rookie : x.age + t <= R.oldAge ? R.young : R.old;
+    const signed = t < x.years + (x.ext?.years ?? 0); // 합의한 연장도 맺은 계약이다
+    const salary = t < x.years ? x.salary : x.ext?.salary ?? x.salary;
+    const keep = signed ? 1 : x.rookie && !x.ext ? R.rookie : x.age + t <= R.oldAge ? R.young : R.old;
     let v = w * keep * starValue(o, t === 0 ? 0 : OUTLOOK.sd[t - 1]);
-    if (signed) v += w * WORTH.money[mode] * (fairPay(o, x.age + t) - x.salary);
+    if (signed) v += w * WORTH.money[mode] * (fairPay(o, x.age + t) - salary);
     if (t === 0) now += v; else later += v;
   }
   return { now, later };

@@ -119,7 +119,7 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
                   {teamName(preview, picked)}로 시작<Icon name="next" />
                 </button>
               </div>
-              <p className="hint">해임되지 않는 한 구단을 바꿀 수 없습니다. 재계약·FA는 아직 구단 프런트가 맡고, 감독은 전술·훈련·드래프트·트레이드를 정합니다.</p>
+              <p className="hint">해임되지 않는 한 구단을 바꿀 수 없습니다. 감독은 전술·훈련·드래프트·트레이드·계약을 정하고, 정하지 않은 계약은 구단 프런트가 맡습니다.</p>
             </>
           ) : (
             <div className="pd-empty">

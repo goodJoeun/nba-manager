@@ -39,6 +39,7 @@ export interface NbaTeam {
   staff: number; // 코치진의 선수 육성 배율 (1이 보통). AI 구단은 구단 수준에서 정한다 (league.ts)
   stash: NbaPlayer[]; // 지명했지만 아직 오지 않은 선수 (해외에서 뛰는 선수 등. arrives 시즌에 합류한다)
   mode?: TeamMode; // 운영 상태 (시즌이 시작할 때와 트레이드 창마다 감독이 정한다)
+  dead?: DeadMoney[]; // 방출한 선수에게 남은 연봉 (연봉 총액에 든다. 화면의 감독만 생긴다)
 }
 
 // ---------- 선수 ----------
@@ -79,7 +80,10 @@ export interface NbaPlayer extends Omit<Player, 'year' | 'joined'> {
 export type AgeTendency = Partial<Record<'shots' | 'threes' | 'fouls', number[]>>;
 
 // 연봉은 그 시즌 샐러리캡에 대한 비율이다 (rules.ts capOf를 곱하면 백만 달러). years: 남은 시즌 수 (이번 시즌 포함)
-export interface Contract { salary: number; years: number; rookie?: boolean }
+// ext: 시즌 중에 합의한 연장 (league.ts talkExtension, people.ts의 계약 연장 요청). 지금 계약이 끝나는 오프시즌에 이 계약으로 바뀐다. 트레이드되면 선수와 함께 간다
+export interface Contract { salary: number; years: number; rookie?: boolean; ext?: { salary: number; years: number } }
+// 방출한 선수에게 남은 연봉 (league.ts releasePlayer). pay: 이번 시즌부터 해마다의 연봉. 오프시즌마다 앞에서 하나씩 줄인다. season: 방출한 시즌
+export interface DeadMoney { id: string; name: string; pay: number[]; season: number }
 
 export interface StatTotals {
   gp: number; gs: number; sec: number; pts: number; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number;
@@ -198,9 +202,10 @@ export interface Move {
   from?: string; // 떠난 구단 (자유계약 시장에서 왔으면 없다)
   to?: string; // 들어간 구단
   contract?: Contract; // 재계약·입단의 새 계약
-  reason?: 'team' | 'player' | 'budget'; // leave: 구단이 붙잡지 않았다 / 선수가 다른 곳을 찾았다 / 감독이 붙잡으려 했지만 구단주가 허락하는 연봉 총액을 넘었다
+  reason?: 'team' | 'player' | 'budget' | 'pay'; // leave: 구단이 붙잡지 않았다 / 선수가 다른 곳을 찾았다 / 감독이 붙잡으려 했지만 구단주가 허락하는 연봉 총액을 넘었다 / 감독이 부른 연봉을 받아들이지 않았다
   restricted?: boolean; // resign: 신인 계약이 끝났거나 우선 협상권 시대라 구단이 붙잡으면 남는다
-  extended?: boolean; // resign: 시즌 중에 연장에 합의했다 (people.ts의 계약 연장 요청)
+  extended?: boolean; // resign: 시즌 중에 연장에 합의했다 (contract.ext)
+  sheet?: boolean; // resign: 제한적 FA가 감독이 부른 연봉을 받아들이지 않아, 다른 구단의 오퍼시트를 맞춰 붙잡았다
 }
 // 오프시즌 한 번의 기록. season: 그 오프시즌 뒤에 열리는 시즌 (1985 = 1985-86 시즌을 앞둔 1985년 여름)
 export interface OffseasonLog { season: number; moves: Move[] }
@@ -257,8 +262,11 @@ export interface TradePromise { id: string; name: string; season: number; until:
 
 // 감독이 정해 둔 재계약 (계약 화면, league.ts offseason). 이번 시즌이 끝나면 계약이 끝나는 우리 선수마다 붙잡거나(연수) 놓아준다.
 // 정하지 않은 선수는 구단 프런트가 정한다. season: 정한 시즌 (그 시즌이 끝날 때만 쓴다)
-// agreed: 시즌 중에 연장에 합의했다 (people.ts의 계약 연장 요청). 선수는 남고 연봉은 salary다. 감독이 다시 바꿀 수 없다
-export interface ResignPlan { season: number; plan: Record<string, { keep: boolean; years: number; salary?: number; agreed?: boolean }> }
+// share: 붙잡을 때 부르는 연봉 (시즌 끝 요구 연봉에 대한 비율, 없으면 1. league.ts NEGO). 낮게 부르면 거절할 수 있고, 높게 부르면 덜 떠난다
+// agreed·salary: 예전 저장의 연장 합의 (지금은 contract.ext. 불러올 때 옮긴다, league.ts resumeNbaCareer)
+export interface ResignPlan { season: number; plan: Record<string, { keep: boolean; years: number; share?: number; salary?: number; agreed?: boolean }> }
+// 이번 시즌에 감독이 먼저 꺼낸 연장 이야기 (league.ts talkExtension). 한 선수에게 한 시즌에 한 번
+export interface ExtensionTalks { season: number; tried: string[] }
 // 감독이 FA 시장에 낸 제안 (league.ts marketOffer·openMarket). salary는 캡 대비
 export interface MarketOffer { id: string; salary: number; years: number }
 // season: 시장이 열린 오프시즌 뒤의 시즌. done: 시장이 끝났다 (delegate: 프런트에 맡겼다)
@@ -317,6 +325,7 @@ export interface NbaCareer {
   lastEvent?: { season: number; day: number; key: EventKey }; // 마지막 사건 (같은 사건이 잇따르지 않게, 간격을 두게)
   goal?: OwnerGoal; // 구단주가 정한 올해 목표 (owner.ts). 시즌이 시작할 때 정한다
   resign?: ResignPlan; // 감독이 정해 둔 재계약 (오프시즌의 계약 정리에 쓰고 지운다)
+  talks?: ExtensionTalks; // 이번 시즌에 감독이 먼저 연장을 꺼낸 선수
   promise?: TradePromise; // 트레이드를 요구한 선수에게 한 약속 (people.ts)
   ownerCall?: { season: number; pledge?: boolean }; // 이번 시즌 구단주의 압박 (people.ts, 한 시즌에 한 번). pledge: 목표를 약속했다 (못 미치면 평가에서 더 깎인다)
   market?: MarketState; // 이번(또는 지난) 오프시즌의 FA 시장에 감독이 낸 제안과 결과. 다음 오프시즌이 열리면 지운다

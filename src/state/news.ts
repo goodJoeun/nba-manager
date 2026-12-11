@@ -71,7 +71,7 @@ export function welcome(c: NbaCareer): NewsDraft {
     summary: `${seasonLabel(c.season)} 시즌이 곧 개막합니다. 82경기를 치르고 플레이오프를 노립니다.`,
     lines: [
       `주축 선수: ${top.map((p) => `${p.name} (${ovrOf(p)})`).join(', ')}`,
-      '선수의 재계약·FA는 아직 구단 프런트가 맡습니다. 감독은 전술과 훈련, 드래프트, 트레이드를 정합니다.',
+      '감독은 전술과 훈련, 드래프트, 트레이드, 계약(재계약·연장·FA·시즌 중 영입과 방출)을 정합니다. 정하지 않은 계약은 구단 프런트가 맡습니다.',
       '구단주가 올해 목표를 정해 두었습니다. 시즌이 끝나면 목표와 견줘 신임이 오르내립니다.',
       '머리띠의 "다음 경기"는 우리 구단의 다음 경기까지, "일주일"·"정규 시즌 끝까지"는 여러 날을 한꺼번에 보냅니다. 플레이오프가 열리거나 드래프트에서 우리 차례가 오면 멈춥니다.',
     ],
@@ -267,13 +267,16 @@ function resignNews(c: NbaCareer): NewsDraft | null {
   const list = expiring(c);
   if (!list.length) return null;
   const plan = c.resign?.season === c.season ? c.resign.plan : {};
-  const open = list.filter((p) => !plan[p.id]);
+  const open = list.filter((p) => !plan[p.id] && !p.contract.ext);
   return {
     when: '정규 시즌 종료', kind: 'contract', title: `재계약: 계약이 끝나는 선수 ${list.length}명`,
     summary: open.length
       ? `${open.length}명을 아직 정하지 않았습니다. 시즌이 끝나면 바로 재계약을 하니, 계약 화면에서 미리 정하세요. 정하지 않은 선수는 프런트가 정합니다.`
       : '모두 정해 두었습니다. 시즌이 끝나면 정한 대로 합니다.',
-    players: list.map((p) => { const d = plan[p.id]; return note(p, d ? (d.agreed ? `연장 합의 · ${d.years}년 ${money(c.season + 1, d.salary ?? 0)}` : d.keep ? `붙잡는다 · ${d.years}년` : '놓아준다') : '정하지 않음'); }),
+    players: list.map((p) => {
+      const d = plan[p.id], ext = p.contract.ext;
+      return note(p, ext ? `연장 합의 · ${ext.years}년 ${money(c.season + 1, ext.salary)}` : d ? (d.keep ? `붙잡는다 · ${d.years}년${d.share ? ` · 요구의 ${Math.round(d.share * 100)}%` : ''}` : '놓아준다') : '정하지 않음');
+    }),
   } as NewsDraft;
 }
 

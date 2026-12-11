@@ -199,7 +199,7 @@ function AssetTable({ c, team, picks, offer, side, held, act, toggle, nameStyle,
   );
 }
 
-const contractText = (c: NbaCareer, p: NbaPlayer) => `${money(c.season, p.contract.salary)} · ${p.contract.years}년`;
+const contractText = (c: NbaCareer, p: NbaPlayer) => `${money(c.season, p.contract.salary)} · ${p.contract.years}년${p.contract.ext ? ` + 연장 ${p.contract.ext.years}년` : ''}`;
 
 // 이 제안: 주고받는 것, 연봉과 로스터의 변화, 규칙, 그리고 제안한 뒤의 답
 function DealPanel({ c, offer, answer, mode, held, asked, nameStyle, propose, clear, confirm, apply }: {

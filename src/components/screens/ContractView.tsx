@@ -1,12 +1,15 @@
-// 계약·FA (docs/NBA_PLAN.md 10.2절): 우리 구단의 연봉표, 시즌이 끝나면 계약이 끝나는 선수의 재계약, 오프시즌의 FA 시장.
+// 계약·FA (docs/NBA_PLAN.md 10.2절): 우리 구단의 연봉표, 시즌이 끝나면 계약이 끝나는 선수의 재계약과 연장, 오프시즌의 FA 시장과 시즌 중의 영입·방출.
 // 재계약은 시즌 중에 정해 둔다 (league.ts setResign). 파이널이 끝나면 곧바로 오프시즌이 열려 정한 대로 하고, 정하지 않은 선수는 프런트가 정한다.
-// FA 시장은 드래프트가 끝나면 열려 감독의 제안을 기다린다 (league.ts marketOffer·closeMarket). 선수는 AI 구단들의 제안과 함께 견주어 고른다
+// 붙잡을 때 부르는 연봉(요구의 80~120%)과 시즌 중에 먼저 꺼내는 연장(league.ts talkExtension)은 contracts.ts NEGO의 확률로 받아들인다.
+// FA 시장은 드래프트가 끝나면 열려 감독의 제안을 기다린다 (league.ts marketOffer·closeMarket). 선수는 AI 구단들의 제안과 함께 견주어 고른다.
+// 정규 시즌에는 남은 자유계약 선수를 1년 계약으로 데려오고, 선수를 방출한다 (league.ts signInSeason·releasePlayer. 방출한 선수의 남은 연봉은 연봉 총액에 남는다)
 import { useEffect, useRef, useState } from 'react';
 import {
-  budgetOf, expiring, leaveChance, MARKET, marketOdds, marketProblem, marketReady, marketRoom, resignOpen, restrictedFa, teamName,
+  budgetOf, deadOf, expiring, extensionOdds, extensionOffer, inSeasonAsk, MARKET, marketOdds, marketProblem, marketReady, marketRoom, releaseProblem, resignOdds, resignOpen,
+  signOpen, signProblem, talkedTo, talkProblem, teamName,
 } from '@/game/nba/league';
-import type { MarketProblem } from '@/game/nba/league';
-import { appeal, askNextOf, askOf, marketValue, maxYears, PAY, payroll } from '@/game/nba/contracts';
+import type { MarketProblem, SignProblem, TalkProblem } from '@/game/nba/league';
+import { appeal, askNextOf, askOf, canExtend, extensionAsk, extensionMaxYears, marketValue, maxYears, NEGO, PAY, payroll } from '@/game/nba/contracts';
 import { capOf, seasonRules } from '@/game/nba/rules';
 import { seasonLabel } from '@/game/nba/calendar';
 import { ovrOf } from '@/game/nba/player';
@@ -16,7 +19,7 @@ import { Attr, Icon, PageTitle, Panel, POS, PosBadge, Seg, Select, usePhone } fr
 import type { Act, ViewProps } from '@/components/shared/ui';
 import { josa, money, nameOf } from '@/components/shared/nba';
 
-const VIEWS = { book: '연봉표', resign: '재계약', market: 'FA 시장' };
+const VIEWS = { book: '연봉표', resign: '재계약·연장', market: 'FA 시장' };
 type View = keyof typeof VIEWS;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -33,7 +36,7 @@ export default function ContractView({ S, act }: ViewProps) {
   return (
     <div className="page">
       <PageTitle title="계약·FA" sub={sub} />
-      <Seg label="계약 보기" options={{ ...VIEWS, ...(c.phase === 'market' ? { market: 'FA 시장 · 열림' } : {}) }} value={view} onChange={(v) => setView(v as View)} />
+      <Seg label="계약 보기" options={{ ...VIEWS, ...(c.phase === 'market' ? { market: 'FA 시장 · 열림' } : signOpen(c) ? { market: '자유계약' } : {}) }} value={view} onChange={(v) => setView(v as View)} />
       {view === 'book' && <PayBook c={c} team={team} act={act} nameStyle={S.nameStyle} />}
       {view === 'resign' && <Resign c={c} team={team} act={act} nameStyle={S.nameStyle} />}
       {view === 'market' && <Market c={c} team={team} act={act} nameStyle={S.nameStyle} />}
@@ -50,10 +53,12 @@ function PayBook({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act
   const seasons = [0, 1, 2, 3].slice(0, phone ? 2 : 4).map((i) => first + i);
   const rows = [...team.players].sort((a, b) => b.contract.salary - a.contract.salary);
   const paid = (p: NbaPlayer, s: number) => s - first < p.contract.years;
-  // 시즌 중에 연장에 합의한 선수: 지금 계약이 끝난 뒤 합의한 연봉과 연수 (people.ts의 계약 연장 요청)
-  const plan = c.phase !== 'market' && c.resign?.season === c.season ? c.resign.plan : {};
-  const ext = (p: NbaPlayer, s: number) => { const d = plan[p.id]; const i = s - first - p.contract.years; return d?.agreed && i >= 0 && i < d.years ? d.salary ?? 0 : null; };
-  const total = (s: number) => rows.reduce((t, p) => t + (paid(p, s) ? p.contract.salary : ext(p, s) ?? 0), 0);
+  // 시즌 중에 연장에 합의한 선수: 지금 계약이 끝난 뒤 합의한 연봉과 연수 (contract.ext)
+  const ext = (p: NbaPlayer, s: number) => { const e = p.contract.ext; const i = s - first - p.contract.years; return e && i >= 0 && i < e.years ? e.salary : null; };
+  // 방출한 선수에게 남은 연봉 (team.dead. pay[0]이 연봉표의 첫 시즌이다)
+  const dead = team.dead ?? [];
+  const deadAt = (d: { pay: number[] }, s: number) => d.pay[s - first];
+  const total = (s: number) => rows.reduce((t, p) => t + (paid(p, s) ? p.contract.salary : ext(p, s) ?? 0), 0) + dead.reduce((t, d) => t + (deadAt(d, s) ?? 0), 0);
   return (
     <>
       <Panel title="연봉표" flush action={<span className="hint">금액은 그 시즌의 캡으로 셈합니다</span>}>
@@ -76,13 +81,24 @@ function PayBook({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act
                 {seasons.map((s) => {
                   const e = paid(p, s) ? null : ext(p, s);
                   if (e != null) return <td key={s} className="pay-ext" title="시즌 중에 합의한 연장 계약">{money(s, e)}</td>;
-                  const last = paid(p, s) && s - first === p.contract.years - 1 && !plan[p.id]?.agreed;
+                  const last = paid(p, s) && s - first === p.contract.years - 1 && !p.contract.ext;
                   return (
                     <td key={s} className={paid(p, s) ? (last ? 'pay-last' : '') : 'faint'} title={last ? '계약의 마지막 시즌' : undefined}>
                       {paid(p, s) ? money(s, p.contract.salary) : '—'}
                     </td>
                   );
                 })}
+              </tr>
+            ))}
+            {dead.map((d) => (
+              <tr key={`dead-${d.id}-${d.season}`}>
+                {!phone && <td className="l"><span className="pill bad">방출</span></td>}
+                <td className="l name">
+                  <button type="button" className="name-link" onClick={() => act('openPlayer', d.id)}>{d.name}</button>
+                  <div className="sub muted">{phone ? '방출한 선수' : `${seasonLabel(d.season)}에 방출 · 남은 연봉`}</div>
+                </td>
+                {!phone && <td className="faint">—</td>}<td className="faint">—</td>
+                {seasons.map((s) => <td key={s} className={deadAt(d, s) != null ? 'pay-dead' : 'faint'}>{deadAt(d, s) != null ? money(s, deadAt(d, s)!) : '—'}</td>)}
               </tr>
             ))}
           </tbody>
@@ -94,6 +110,7 @@ function PayBook({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act
       </Panel>
       <ul className="hint-list">
         <li>밑줄 친 칸은 계약의 마지막 시즌입니다. 그 시즌이 끝나면 재계약하거나 자유계약 시장으로 나갑니다. 기울인 칸은 시즌 중에 합의한 연장 계약입니다.</li>
+        <li>방출한 선수의 남은 연봉(붉은 칸)은 계약이 끝날 때까지 해마다 연봉 총액에 남습니다. 방출은 정규 시즌 동안 '자유계약' 보기에서 합니다.</li>
         <li>캡을 넘겨도 자기 선수와는 재계약할 수 있습니다 (소프트캡). 연봉 총액은 구단주가 허락하는 선({money(first, budgetOf(team))}, 캡의 {pct(budgetOf(team))})까지 씁니다.</li>
         <li>연봉 총액이 캡의 {pct(PAY.floor)}보다 적으면 개막 때 모자란 만큼을 선수들에게 나눠 줍니다.</li>
       </ul>
@@ -107,18 +124,21 @@ type Choice = 'front' | 'keep' | 'go';
 const CHOICES: Record<Choice, string> = { front: '프런트에 맡김', keep: '붙잡는다', go: '놓아준다' };
 
 function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act: Act; nameStyle: NameStyle }) {
+  const [talk, setTalk] = useState<string | null>(null);
   const open = resignOpen(c);
   if (!open) return <ResignDone c={c} act={act} nameStyle={nameStyle} />;
   const list = expiring(c).sort((a, b) => ovrOf(b) - ovrOf(a));
   const plan = c.resign?.season === c.season ? c.resign.plan : {};
   const next = c.season + 1;
-  const rec = c.standings[team.id];
-  // 다음 시즌 연봉 총액의 어림: 계약이 남은 선수 + 붙잡을 선수의 시즌 끝 요구 연봉 어림
-  const staying = team.players.filter((p) => p.contract.years > 1).reduce((s, p) => s + p.contract.salary, 0);
-  const keeping = list.filter((p) => plan[p.id]?.keep).reduce((s, p) => s + (plan[p.id].agreed ? plan[p.id].salary ?? 0 : askNextOf(p)), 0);
-  const undecided = list.filter((p) => !plan[p.id]);
+  const shareOf = (p: NbaPlayer) => (plan[p.id]?.keep ? plan[p.id].share ?? 1 : 1);
+  // 다음 시즌 연봉 총액의 어림: 계약이 남은 선수 + 방출한 선수에게 남은 연봉 + 붙잡을 선수의 시즌 끝 요구 연봉 어림(부르는 비율) + 합의한 연장
+  const staying = team.players.filter((p) => p.contract.years > 1).reduce((s, p) => s + p.contract.salary, 0) + (team.dead ?? []).reduce((s, d) => s + (d.pay[1] ?? 0), 0);
+  const keeping = list.reduce((s, p) => s + (p.contract.ext ? p.contract.ext.salary : plan[p.id]?.keep ? askNextOf(p) * shareOf(p) : 0), 0);
+  const undecided = list.filter((p) => !plan[p.id] && !p.contract.ext);
   const budget = budgetOf(team);
   const after = staying + keeping;
+  const twoLeft = team.players.filter((p) => p.contract.years === 2 && !p.contract.rookie && p.exp >= 1).sort((a, b) => ovrOf(b) - ovrOf(a));
+  const talkButton = (p: NbaPlayer) => (canExtend(p) && !talkedTo(c, p.id) && talk !== p.id ? <button type="button" className="btn small ghost" onClick={() => setTalk(p.id)}>연장 제안</button> : null);
   return (
     <>
       <Panel title={`${seasonLabel(c.season)} 시즌이 끝나면 계약이 끝나는 선수 ${list.length}명`}>
@@ -126,12 +146,14 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
           <div className="resign-list">
             {list.map((p) => {
               const d = plan[p.id];
+              const e = p.contract.ext;
               const choice: Choice = !d ? 'front' : d.keep ? 'keep' : 'go';
-              const restricted = restrictedFa(p, next);
-              const stay = restricted ? 1 : 1 - leaveChance(team, rec, p, next);
+              const share = shareOf(p);
+              const o = resignOdds(c, p, share);
               const most = maxYears(p.age + 1);
+              const tried = talkedTo(c, p.id) && !e;
               return (
-                <div key={p.id} className={`resign-row ${choice}`}>
+                <div key={p.id} className={`resign-row ${e ? 'keep' : choice}`}>
                   <div className="resign-who">
                     <PosBadge pos={p.pos} />
                     <div>
@@ -141,20 +163,32 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
                     <Attr v={ovrOf(p)} />
                   </div>
                   <div className="resign-facts">
-                    {d?.agreed ? <span><span className="muted">연장 합의</span> <b className="good">{d.years}년 {money(next, d.salary ?? 0)}</b></span> : <>
+                    {e ? <span><span className="muted">연장 합의</span> <b className="good">{e.years}년 {money(next, e.salary)}</b></span> : <>
                     <span title="시즌이 끝날 때의 기량과 나이로 다시 매긴다. 이것은 리그의 어림이다"><span className="muted">요구 연봉 어림</span> <b>{money(next, askNextOf(p))}</b></span>
-                    <span title={restricted ? '신인 계약이 끝났거나 1987년까지는 구단이 붙잡으면 남습니다 (제한적 FA)' : '팀 성적, 구단 수준, 뛸 자리와 그 시대의 이적 활발함으로 정해집니다'}>
-                      <span className="muted">남을 마음</span> <b className={stay >= 0.85 ? 'good' : stay < 0.6 ? 'bad' : ''}>{restricted ? '제한적 FA' : pct(stay)}</b>
-                    </span></>}
+                    {choice === 'keep' && share !== 1 && <span><span className="muted">부를 연봉</span> <b>{money(next, askNextOf(p) * share)}</b></span>}
+                    <span title={o.restricted ? '신인 계약이 끝났거나 1987년까지는 구단이 붙잡으면 남습니다 (제한적 FA)' : '팀 성적, 구단 수준, 뛸 자리와 그 시대의 이적 활발함으로 정해집니다. 높여 부르면 덜 떠납니다'}>
+                      <span className="muted">남을 마음</span> <b className={o.stay >= 0.85 ? 'good' : o.stay < 0.6 ? 'bad' : ''}>{o.restricted ? '제한적 FA' : pct(o.stay)}</b>
+                    </span>
+                    {choice === 'keep' && share < 1 && (
+                      <span title={o.restricted ? `거절하면 다른 구단의 오퍼시트를 맞춰 요구의 ${pct(NEGO.sheet)}를 줍니다` : '거절하면 시장으로 나갑니다'}>
+                        <span className="muted">낮춘 연봉을 받아들일 어림</span> <b className={o.accept >= 0.7 ? 'good' : o.accept < 0.4 ? 'bad' : ''}>{pct(o.accept)}</b>
+                      </span>
+                    )}</>}
                   </div>
-                  {d?.agreed ? <div className="resign-act"><span className="hint">시즌 중에 연장에 합의했습니다. 시즌이 끝나면 이 조건으로 남습니다.</span></div> : <div className="resign-act">
+                  {e ? <div className="resign-act"><span className="hint">시즌 중에 연장에 합의했습니다. 시즌이 끝나면 이 조건으로 남습니다.</span></div> : <div className="resign-act">
                     <Seg label={`${p.name} 재계약`} options={CHOICES} value={choice}
-                      onChange={(v) => act('resign', p.id, v === 'front' ? null : v === 'keep', d?.years ?? Math.min(most, 3))} />
+                      onChange={(v) => act('resign', p.id, v === 'front' ? null : v === 'keep', d?.years ?? Math.min(most, 3), share)} />
                     {choice === 'keep' && (
-                      <Select options={Object.fromEntries(Array.from({ length: most }, (_, i) => [String(i + 1), `${i + 1}년`]))} value={Math.min(d!.years, most)}
-                        onChange={(v) => act('resign', p.id, true, Number(v))} />
+                      <>
+                        <Select options={Object.fromEntries(Array.from({ length: most }, (_, i) => [String(i + 1), `${i + 1}년`]))} value={Math.min(d!.years, most)}
+                          onChange={(v) => act('resign', p.id, true, Number(v), share)} />
+                        <Select options={shareOptions(NEGO.low, o.restricted ? 1 : NEGO.high)} value={share.toFixed(2)} onChange={(v) => act('resign', p.id, true, d!.years, Number(v))} />
+                      </>
                     )}
+                    {talkButton(p)}
+                    {tried && talk !== p.id && <span className="hint">이번 시즌에 연장을 거절했습니다</span>}
                   </div>}
+                  {talk === p.id && <ExtensionMaker c={c} p={p} act={act} nameStyle={nameStyle} close={() => setTalk(null)} />}
                 </div>
               );
             })}
@@ -164,22 +198,107 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
       {list.length > 0 && (
         <Panel title="다음 시즌 연봉 총액 어림">
           <dl className="deal-facts">
-            <dt>계약이 남은 선수</dt><dd>{money(next, staying)}</dd>
-            <dt>붙잡을 선수 (요구 연봉 어림, 연장은 합의한 연봉)</dt><dd>{money(next, keeping)}</dd>
+            <dt>계약이 남은 선수{team.dead?.some((d) => d.pay[1] != null) ? ' (방출한 선수 포함)' : ''}</dt><dd>{money(next, staying)}</dd>
+            <dt>붙잡을 선수 (부를 연봉 어림, 연장은 합의한 연봉)</dt><dd>{money(next, keeping)}</dd>
             <dt>합계</dt><dd><b className={after > budget ? 'bad' : ''}>{money(next, after)}</b> (캡의 {pct(after)} · 구단주가 허락하는 선 {pct(budget)})</dd>
             {undecided.length > 0 && <><dt>프런트가 정할 선수</dt><dd>{undecided.length}명 · 요구 연봉 어림 {money(next, undecided.reduce((s, p) => s + askNextOf(p), 0))}</dd></>}
           </dl>
           {after > budget && <p className="trade-rule"><Icon name="alert" />구단주가 허락하는 연봉 총액을 넘습니다. 넘는 만큼은 재계약하지 못하고 선수가 시장으로 나갑니다.</p>}
         </Panel>
       )}
+      {twoLeft.length > 0 && (
+        <Panel title={`계약이 두 시즌 남은 선수 ${twoLeft.length}명`}>
+          <div className="resign-list">
+            {twoLeft.map((p) => {
+              const e = p.contract.ext;
+              const start = c.season + p.contract.years;
+              return (
+                <div key={p.id} className={`resign-row ${e ? 'keep' : 'front'}`}>
+                  <div className="resign-who">
+                    <PosBadge pos={p.pos} />
+                    <div>
+                      <button type="button" className="name-link" onClick={() => act('openPlayer', p.id)}>{nameOf(p, nameStyle)}</button>
+                      <div className="sub muted">{p.age}세 · 지금 {money(c.season, p.contract.salary)} · {seasonLabel(start - 1)}까지</div>
+                    </div>
+                    <Attr v={ovrOf(p)} />
+                  </div>
+                  <div className="resign-facts">
+                    {e ? <span><span className="muted">연장 합의</span> <b className="good">{e.years}년 {money(start, e.salary)}</b></span>
+                      : <span title="두 시즌 뒤의 기량과 나이로 본 리그의 어림에 웃돈을 얹은 값"><span className="muted">연장 요구</span> <b>{money(start, extensionAsk(p))}</b></span>}
+                  </div>
+                  <div className="resign-act">
+                    {e ? <span className="hint">{seasonLabel(start)}부터 이 조건으로 이어집니다.</span> : talkedTo(c, p.id) && talk !== p.id ? <span className="hint">이번 시즌에 연장을 거절했습니다</span> : talkButton(p)}
+                  </div>
+                  {talk === p.id && <ExtensionMaker c={c} p={p} act={act} nameStyle={nameStyle} close={() => setTalk(null)} />}
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      )}
       <ul className="hint-list">
         <li>파이널이 끝나면 곧바로 오프시즌이 열려 여기서 정한 대로 재계약합니다. 정하지 않은 선수는 프런트가 팀 안의 자리와 연봉 총액을 보고 정합니다.</li>
-        <li>요구 연봉은 시즌이 끝날 때의 기량과 나이로 다시 매기고, 그대로 줍니다. 여기 보이는 것은 리그의 어림입니다 (젊은 선수는 오르고, 서른이 넘은 선수는 내린다). 연수는 감독이 정합니다 (나이에 따라 최대 5년, 서른넷부터는 1년).</li>
+        <li>요구 연봉은 시즌이 끝날 때의 기량과 나이로 다시 매깁니다. 여기 보이는 것은 리그의 어림입니다 (젊은 선수는 오르고, 서른이 넘은 선수는 내린다). 연수는 감독이 정합니다 (나이에 따라 최대 5년, 서른넷부터는 1년).</li>
+        <li>붙잡을 때 요구의 {pct(NEGO.low)}~{pct(NEGO.high)}를 부를 수 있습니다. 낮춰 부르면 선수가 거절할 수 있습니다: 제한적 FA는 다른 구단의 오퍼시트를 맞춰 요구의 {pct(NEGO.sheet)}를 주게 되고, 아니면 시장으로 나갑니다. 높여 부르면 덜 떠납니다. 이기는 팀, 이름난 구단, 뛸 자리가 있으면 덜 거절합니다.</li>
         <li>남을 마음은 지금 성적으로 본 어림입니다. 제한적 FA가 아니면 붙잡아도 이만큼의 확률로만 남습니다.</li>
-        <li>시즌 중에 선수가 계약 연장을 요청해 오기도 합니다. 합의하면 시장에 나가지 않고 남지만, 요구 연봉 어림에 웃돈(10%)을 얹어 줍니다. 곧 클 선수라면 싸게, 곧 꺾일 선수라면 비싸게 붙잡는 셈입니다.</li>
+        <li>계약이 한두 시즌 남은 선수에게는 시즌 중에 연장을 먼저 꺼낼 수 있습니다 (신인 계약은 마지막 시즌만, 한 선수에게 한 시즌에 한 번). 선수는 계약이 끝날 때의 요구 연봉 어림에 웃돈(마지막 시즌 {pct(NEGO.premium[0] - 1)}, 두 시즌 남으면 {pct(NEGO.premium[1] - 1)})을 얹어 부릅니다. 곧 클 젊은 선수는 시장에서 제 값을 받으려 해 덜 받아들입니다. 선수가 먼저 연장을 요청해 오기도 합니다.</li>
       </ul>
       {c.offseason?.season === c.season && <ResignDone c={c} act={act} nameStyle={nameStyle} />}
     </>
+  );
+}
+
+// 요구 연봉(연장은 선수가 부른 값)에 대한 비율의 고르기 (5% 단위)
+const shareOptions = (lo: number, hi: number, of = '요구의') =>
+  Object.fromEntries(Array.from({ length: Math.round((hi - lo) / NEGO.step) + 1 }, (_, i) => lo + i * NEGO.step).map((s) => [s.toFixed(2), `${of} ${Math.round(s * 100)}%`]));
+
+const TALK_PROBLEM: Record<TalkProblem, string> = {
+  closed: '지금은 연장을 꺼낼 수 없습니다.',
+  tried: '이번 시즌에 이미 꺼냈습니다.',
+  budget: '연장한 연봉이면 연봉 총액이 구단주가 허락하는 선을 넘습니다.',
+};
+
+// 감독이 먼저 꺼내는 연장: 부를 연봉(선수가 부른 값의 85~110%)과 연수. 꺼낸 뒤에는 결과를 보인다
+function ExtensionMaker({ c, p, act, nameStyle, close }: { c: NbaCareer; p: NbaPlayer; act: Act; nameStyle: NameStyle; close: () => void }) {
+  const most = extensionMaxYears(p);
+  const start = c.season + p.contract.years; // 연장 계약이 시작하는 시즌
+  const ask = extensionAsk(p);
+  const [share, setShare] = useState(1);
+  const [years, setYears] = useState(most);
+  const salary = extensionOffer(p, share);
+  const done = talkedTo(c, p.id);
+  const why = done ? null : talkProblem(c, p, salary);
+  const chance = extensionOdds(c, p, share);
+  const name = nameOf(p, nameStyle);
+  const e = p.contract.ext;
+  return (
+    <div className="ext-maker">
+      {done ? (
+        <>
+          {e ? <p className="good"><b>{josa(name, '과', '와')} {e.years}년 연장에 합의했습니다.</b> {seasonLabel(start)}부터 연봉 {money(start, e.salary)}입니다.</p>
+            : <p className="bad"><b>{josa(name, '은', '는')} 거절했습니다.</b> "시장의 평가를 받아 보겠습니다." 이번 시즌에는 다시 꺼낼 수 없습니다.</p>}
+          <button type="button" className="btn small ghost" onClick={close}>닫기</button>
+        </>
+      ) : (
+        <>
+          <p className="muted">{josa(name, '이', '가')} 부르는 연봉 <b>{money(start, ask)}</b> · {seasonLabel(start)}부터 최대 {most}년 (리그의 어림에 웃돈 {pct(NEGO.premium[Math.min(p.contract.years, NEGO.premium.length) - 1] - 1)})</p>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Select options={shareOptions(NEGO.extLow, NEGO.extHigh, '부른 값의')} value={share.toFixed(2)} onChange={(v) => setShare(Number(v))} />
+            <Select options={Object.fromEntries(Array.from({ length: most }, (_, i) => [String(i + 1), `${i + 1}년`]))} value={Math.min(years, most)} onChange={(v) => setYears(Number(v))} />
+          </div>
+          <dl className="deal-facts">
+            <dt>부를 연봉</dt><dd><b>{years}년 {money(start, salary)}</b></dd>
+            <dt>받아들일 어림</dt><dd><b className={chance >= 0.6 ? 'good' : chance < 0.35 ? 'bad' : ''}>약 {pct(chance)}</b> <span className="muted">(구단의 매력, 사기, 앞으로 클 몫)</span></dd>
+          </dl>
+          {why && <p className="trade-rule"><Icon name="alert" />{TALK_PROBLEM[why]}</p>}
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn primary" disabled={!!why} onClick={() => act('talkExtension', p.id, share, years)}>연장 제안하기</button>
+            <button type="button" className="btn ghost" onClick={close}>닫기</button>
+          </div>
+          <p className="hint">합의하면 지금 계약이 끝난 뒤 이 조건으로 이어지고, 트레이드되어도 계약이 따라갑니다. 거절하면 서운해하고(낮춰 불렀으면 더), 이번 시즌에는 다시 꺼낼 수 없습니다.</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -188,7 +307,7 @@ function ResignDone({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: 
   const me = c.userTeamId!;
   const log = c.offseason;
   const moves = (log?.moves ?? []).filter((m) => (m.kind === 'resign' && m.to === me) || (m.kind === 'leave' && m.from === me));
-  const why = { team: '구단이 붙잡지 않았다', player: '다른 구단을 찾아 떠났다', budget: '구단주가 허락하는 연봉 총액을 넘었다' } as const;
+  const why = { team: '구단이 붙잡지 않았다', player: '다른 구단을 찾아 떠났다', budget: '구단주가 허락하는 연봉 총액을 넘었다', pay: '부른 연봉을 받아들이지 않았다' } as const;
   return (
     <Panel title={log ? `지난 ${log.season}년 여름의 재계약` : '재계약'}>
       {moves.length ? (
@@ -197,7 +316,7 @@ function ResignDone({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: 
             <li key={m.id}>
               <PosBadge pos={m.pos} /> <button type="button" className="name-link" onClick={() => act('openPlayer', m.id)}>{nameStyle === 'en' && m.en ? m.en : m.name}</button>{' '}
               <span className="muted">{m.age}세 · 종합 {m.ovr}</span>{' — '}
-              {m.kind === 'resign' ? <b className="good">{m.extended ? '연장' : '재계약'} {m.contract ? `${m.contract.years}년 ${money(log!.season, m.contract.salary)}` : ''}</b> : <span className="bad">떠남 · {why[m.reason ?? 'team']}</span>}
+              {m.kind === 'resign' ? <b className="good">{m.extended ? '연장' : m.sheet ? '오퍼시트를 맞춰 재계약' : '재계약'} {m.contract ? `${m.contract.years}년 ${money(log!.season, m.contract.salary)}` : ''}</b> : <span className="bad">떠남 · {why[m.reason ?? 'team']}</span>}
             </li>
           ))}
         </ul>
@@ -226,6 +345,7 @@ function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
   const [pick, setPick] = useState<string | null>(null);
   const [closing, setClosing] = useState<'go' | 'front' | null>(null);
   const live = c.phase === 'market' && !!c.market && !c.market.done;
+  const inSeason = !live && signOpen(c); // 정규 시즌: 남은 자유계약 선수를 데려온다
   const season = firstSeason(c);
   const all = (live ? marketReady(c) : c.freeAgents.filter((p) => p.arrives == null || p.arrives <= c.season + 1)).sort((a, b) => marketValue(b) - marketValue(a));
   const list = all.filter((p) => inFilter(p, filter));
@@ -235,7 +355,9 @@ function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
   const picked = pick ? all.find((p) => p.id === pick) : undefined;
   return (
     <>
-      {!live && <MarketDone c={c} act={act} nameStyle={nameStyle} />}
+      {!live && !inSeason && <MarketDone c={c} act={act} nameStyle={nameStyle} />}
+      {inSeason && <RosterRoom c={c} team={team} act={act} nameStyle={nameStyle} />}
+      {inSeason && picked && <SignMaker key={picked.id} c={c} p={picked} act={act} nameStyle={nameStyle} close={() => setPick(null)} />}
       {live && <MarketRoom c={c} offers={offers} />}
       {live && (
         <Panel title={`낸 제안 ${offers.length}건`}>
@@ -271,9 +393,10 @@ function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
       )}
       {live && picked && <OfferMaker key={picked.id} c={c} p={picked} team={team} winPct={winPct} act={act} nameStyle={nameStyle} close={() => setPick(null)} />}
       <Panel title={live ? `자유계약 선수 ${all.length}명` : `지금 자유계약 선수 ${all.length}명`} flush action={<Seg label="포지션" options={POS_FILTER} value={filter} onChange={(v) => { setFilter(v); setShown(40); }} />}>
-        <div className="table-wrap"><table className={`data fa-list ${live ? 'pickable' : ''}`}>
+        <div className="table-wrap"><table className={`data fa-list ${live || inSeason ? 'pickable' : ''}`}>
           <thead><tr>
-            {!phone && <th className="l">포지션</th>}<th className="l name">선수</th>{!phone && <th>나이</th>}<th>종합</th><th>요구 연봉</th>
+            {!phone && <th className="l">포지션</th>}<th className="l name">선수</th>{!phone && <th>나이</th>}<th>종합</th>{(!inSeason || !phone) && <th>요구 연봉</th>}
+            {inSeason && <th title="시장에 남은 선수는 다른 제안이 없어 요구의 60%(최저 연봉 아래로는 아니다)에 1년 계약을 받아들인다">시즌 중 연봉</th>}
             {live && !phone && <th title="선수가 보는 우리 구단의 매력: 지난 시즌 성적, 구단 수준, 뛸 자리">우리 매력</th>}
             {live && <th>제안</th>}
           </tr></thead>
@@ -282,7 +405,7 @@ function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
               const o = offers.find((x) => x.id === p.id);
               const [label, tone] = appealLabel(appeal(team, winPct, p));
               return (
-                <tr key={p.id} className={`${o ? 'on' : ''} ${pick === p.id ? 'sel' : ''}`} onClick={live ? () => setPick(p.id) : undefined}>
+                <tr key={p.id} className={`${o ? 'on' : ''} ${pick === p.id ? 'sel' : ''}`} onClick={live || inSeason ? () => setPick(p.id) : undefined}>
                   {!phone && <td className="l"><PosBadge pos={p.pos} /></td>}
                   <td className="l name">
                     <button type="button" className="name-link" onClick={(e) => { e.stopPropagation(); act('openPlayer', p.id); }}>{nameOf(p, nameStyle)}</button>
@@ -291,7 +414,8 @@ function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
                   </td>
                   {!phone && <td>{p.age}</td>}
                   <td><Attr v={ovrOf(p)} /></td>
-                  <td>{money(season, askOf(p))}</td>
+                  {(!inSeason || !phone) && <td>{money(season, askOf(p))}</td>}
+                  {inSeason && <td>{money(season, inSeasonAsk(p))}</td>}
                   {live && !phone && <td className={tone}>{label}</td>}
                   {live && <td>{o ? <b>{o.years}년 {money(season, o.salary)}</b> : <span className="faint">—</span>}</td>}
                 </tr>
@@ -302,12 +426,88 @@ function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
         {list.length > shown && <p className="pad"><button className="btn small ghost" onClick={() => setShown(shown + 40)}>더 보기 ({list.length - shown}명 남음)</button></p>}
         {!list.length && <p className="muted pad">자유계약 선수가 없습니다.</p>}
       </Panel>
+      {inSeason && <ul className="hint-list">
+        <li>정규 시즌 동안 시장에 남은 자유계약 선수를 이번 시즌이 끝날 때까지(1년) 데려올 수 있습니다. 다른 제안이 없어 요구의 {pct(0.6)}를 받아들이고, 최저 연봉({money(season, PAY.min)}) 아래로는 받지 않습니다.</li>
+        <li>최저 연봉의 {MARKET.small}배가 넘는 계약은 캡 여유 안에서, 연봉 총액이 구단주가 허락하는 선 안에서만 합니다. 최저 연봉 계약은 언제나 됩니다. 다친 선수는 데려오지 않습니다.</li>
+        <li>로스터가 차 있으면 먼저 방출합니다. 방출한 선수의 남은 연봉은 계약이 끝날 때까지 연봉 총액에 남고, 그 선수는 이번 시즌에 다시 데려오지 못합니다.</li>
+      </ul>}
       {live && <ul className="hint-list">
         <li>선수는 받은 제안 가운데 연봉과 구단의 매력(지난 시즌 성적, 구단 수준, 뛸 자리)을 함께 보고 가장 나은 곳을 고릅니다. 가치가 높은 선수부터 차례로 정합니다.</li>
         <li>캡 여유만큼, 그리고 캡을 넘겨도 중간 규모 예외({money(season, marketRoom(c).mle)}, 나눠 써도 된다)만큼 큰 제안을 낼 수 있습니다. 최저 연봉의 {MARKET.small}배({money(season, PAY.min * MARKET.small)})까지는 캡과 상관없이 냅니다.</li>
         <li>로스터가 차 있어도 {MARKET.extra}명까지 더 제안할 수 있습니다. 시장이 끝나고 로스터가 넘치면 개막 전에 프런트가 가치가 낮은 선수부터 내보내고, 모자라면 최저 연봉으로 채웁니다.</li>
       </ul>}
     </>
+  );
+}
+
+// ---------- 시즌 중의 영입과 방출 ----------
+
+const SIGN_PROBLEM: Record<SignProblem, string> = {
+  closed: '지금은 데려올 수 없습니다.',
+  roster: '로스터가 찼습니다. 먼저 방출하세요.',
+  room: `최저 연봉의 ${MARKET.small}배가 넘는 계약은 캡 여유 안에서만 할 수 있습니다.`,
+  budget: '연봉 총액이 구단주가 허락하는 선을 넘습니다.',
+  injured: '다친 선수는 데려오지 않습니다.',
+  released: '이번 시즌에 우리가 방출한 선수입니다.',
+};
+
+// 로스터와 연봉 총액, 그리고 방출 (고른 선수의 남는 연봉을 보이고, 한 번 더 확인한 뒤 내보낸다)
+function RosterRoom({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act: Act; nameStyle: NameStyle }) {
+  const [id, setId] = useState('');
+  const [sure, setSure] = useState(false);
+  const rules = seasonRules(c.season);
+  const pay = payroll(team);
+  const list = [...team.players].sort((a, b) => ovrOf(a) - ovrOf(b));
+  const p = list.find((x) => x.id === id);
+  const why = p ? releaseProblem(c, p) : null;
+  const left = p ? deadOf(p) : [];
+  return (
+    <Panel title={`로스터 ${team.players.length}명 (최소 ${rules.rosterMin} · 최대 ${rules.rosterMax})`}>
+      <dl className="deal-facts">
+        <dt>연봉 총액</dt><dd>{money(c.season, pay)} (캡의 {pct(pay)}) · 캡 여유 {money(c.season, Math.max(0, 1 - pay))}</dd>
+        <dt>구단주가 허락하는 선</dt><dd>{money(c.season, budgetOf(team))} (캡의 {pct(budgetOf(team))})</dd>
+      </dl>
+      <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+        <Select options={{ '': '방출할 선수 고르기', ...Object.fromEntries(list.map((x) => [x.id, `${nameOf(x, nameStyle)} · 종합 ${ovrOf(x)} · ${money(c.season, x.contract.salary)} ${x.contract.years}년`])) }}
+          value={id} onChange={(v) => { setId(v); setSure(false); }} />
+        {p && !sure && <button type="button" className="btn ghost" disabled={!!why} onClick={() => setSure(true)}>방출</button>}
+      </div>
+      {p && (
+        <p className="muted" style={{ marginTop: 6 }}>
+          남는 연봉: {left.map((x, i) => `${seasonLabel(c.season + i)} ${money(c.season + i, x)}`).join(' · ')}{p.contract.ext ? ' (연장 계약 포함)' : ''}
+        </p>
+      )}
+      {why === 'roster' && <p className="trade-rule"><Icon name="alert" />로스터가 최소 인원({rules.rosterMin}명)이라 방출할 수 없습니다.</p>}
+      {p && sure && (
+        <div className="trade-answer">
+          <p>{josa(nameOf(p, nameStyle), '을', '를')} 방출합니다. 남은 연봉은 계약이 끝날 때까지 연봉 총액에 남고, 이번 시즌에는 다시 데려오지 못합니다. 되돌릴 수 없습니다.</p>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn primary" onClick={() => { act('release', p.id); setId(''); setSure(false); }}>방출하기</button>
+            <button type="button" className="btn ghost" onClick={() => setSure(false)}>취소</button>
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// 시즌 중에 데려올 선수: 이번 시즌 1년 계약. 할 수 없으면 까닭을 보인다
+function SignMaker({ c, p, act, nameStyle, close }: { c: NbaCareer; p: NbaPlayer; act: Act; nameStyle: NameStyle; close: () => void }) {
+  const why = signProblem(c, p);
+  const s = inSeasonAsk(p);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, []);
+  return (
+    <div ref={box}>
+      <Panel title={`영입: ${nameOf(p, nameStyle)}`} className="offer-maker" action={<button type="button" className="btn small ghost" onClick={close}>닫기</button>}>
+        <p className="muted">{POS[p.pos]} · {p.age}세 · 종합 {ovrOf(p)} · 시장에서 부르던 연봉 {money(c.season, askOf(p))}{p.career.length ? ` · 지난 소속 ${teamName(c, p.career.at(-1)!.teamId)}` : ''}</p>
+        <dl className="deal-facts"><dt>계약</dt><dd><b>{seasonLabel(c.season)} 시즌이 끝날 때까지 (1년) · {money(c.season, s)}</b></dd></dl>
+        {why && <p className="trade-rule"><Icon name="alert" />{SIGN_PROBLEM[why]}</p>}
+        <div className="row" style={{ marginTop: 10, gap: 8 }}>
+          <button type="button" className="btn primary" disabled={!!why} onClick={() => { act('signFree', p.id); close(); }}>영입하기</button>
+        </div>
+      </Panel>
+    </div>
   );
 }
 

@@ -3,7 +3,8 @@
 //   1) 사람 감독 여섯 구단 × 두 시즌, 고르기는 무작위: 두 사건이 나오고 주인공이 조건에 맞는다.
 //      연장: 계약의 마지막 해, 종합 상위 8명, 연장해도 연봉 총액이 구단주가 허락하는 선 안.
 //      트레이드 요구: 마감 5일 전까지, 경력 3년 이상, 신인 계약이 아니다, 사기가 낮거나 지는 팀의 상위 3명(27세 이상)
-//   2) 연장에 합의한 선수는 시즌이 끝나면 합의한 연봉·연수로 남는다 (제한적 FA가 아니어도). 합의한 선수의 재계약은 화면에서 바꾸지 못한다.
+//   2) 연장에 합의한 선수는 계약에 연장이 붙고(contract.ext), 시즌이 끝나면 합의한 연봉·연수로 남는다 (제한적 FA가 아니어도. 시즌 중에 트레이드되었으면 간 구단에).
+//      합의한 선수의 재계약은 화면에서 바꾸지 못한다.
 //      낮춰 부른 연봉이 받아들여지는 비율이 화면에 보인 확률과 맞는다. 연장 값의 바탕인 '시즌 끝 요구 연봉 어림'(askNextOf)이
 //      AI 리그의 계약 마지막 해 상위 8명에서 실제와 평균으로 맞는다 (나이대마다)
 //   3) 트레이드 약속: 마감이 지나도 남아 있으면 어긴 것이다 (그 선수 사기 −20, 나머지 −2). 트레이드하면 지킨 것이다
@@ -14,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { answerTrade, budgetOf, createNbaCareer, makeTrade, playDay, setResign, tradeDay, tradeDesk, tradeOpen, userManager, type LeagueContext } from '../../src/game/nba/league.ts';
 import { DEAL, describeEvent, extensionTerms, moraleOf, resolveEvent, safeChoice } from '../../src/game/nba/people.ts';
 import { gamesPlayed, goalStatus, gradeOf, OWNER, resultOf } from '../../src/game/nba/owner.ts';
-import { askNextOf, askOf, maxYears, payroll } from '../../src/game/nba/contracts.ts';
+import { askNextOf, askOf, payroll } from '../../src/game/nba/contracts.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
 import { makeRng } from '../../src/game/rng.ts';
 import type { NbaCareer, NbaPlayer } from '../../src/game/nba/types.ts';
@@ -31,10 +32,10 @@ const healthyRank = (ps: NbaPlayer[]) => ps.filter((p) => !p.injuredDays).sort((
 
 interface Agreed { id: string; name: string; salary: number; years: number; season: number }
 interface Stats {
-  ext: number; req: number; bad: string[]; agreed: Agreed[]; honored: number; gone: number; locked: number;
+  ext: number; req: number; bad: string[]; agreed: Agreed[]; honored: number; gone: number; traded: number; locked: number;
   counter: { shown: number; won: boolean }[]; promises: number; broken: number; brokenDrop: number[]; teamDrop: number[]; value: number[]; calls: number; pledges: number;
 }
-const stats: Stats = { ext: 0, req: 0, bad: [], agreed: [], honored: 0, gone: 0, locked: 0, counter: [], promises: 0, broken: 0, brokenDrop: [], teamDrop: [], value: [], calls: 0, pledges: 0 };
+const stats: Stats = { ext: 0, req: 0, bad: [], agreed: [], honored: 0, gone: 0, traded: 0, locked: 0, counter: [], promises: 0, broken: 0, brokenDrop: [], teamDrop: [], value: [], calls: 0, pledges: 0 };
 const trustOf = (c: NbaCareer) => c.trust ?? OWNER.start;
 // 평가의 신임 변화가 결산과 약속에 맞는가 (평가 전의 신임 = trust - change)
 const reviewFits = (r: NonNullable<NbaCareer['reviews']>[number], pledged: boolean) => {
@@ -68,13 +69,13 @@ function run(seed: number, id: string) {
           if (a.contract.years !== 1 || rank < 0 || rank >= DEAL.top || payroll(team) - a.contract.salary + t.salary > budgetOf(team) + 1e-9) stats.bad.push(`연장 ${a.name}: 계약 ${a.contract.years}년, ${rank + 1}위`);
           const shown = pick === 1 ? Number(/약 (\d+)%/.exec(view.options[1].hint)?.[1] ?? NaN) / 100 : 0;
           resolveEvent(c, pick);
-          const d = c.resign?.season === c.season ? c.resign.plan[a.id] : undefined;
-          if (pick === 1) stats.counter.push({ shown, won: !!d?.agreed });
-          if ((pick === 0 || (pick === 1 && d?.agreed)) && !d?.agreed) stats.bad.push(`연장 ${a.name}: 합의했는데 계획에 없다`);
-          if (pick === 2 && d?.agreed) stats.bad.push(`연장 ${a.name}: 미뤘는데 합의되었다`);
-          if (d?.agreed) {
-            pending.push({ id: a.id, name: a.name, salary: d.salary!, years: d.years, season: c.season });
-            if (!setResign(c, a.id, false) && c.resign!.plan[a.id].agreed) stats.locked++;
+          const e = a.contract.ext;
+          if (pick === 1) stats.counter.push({ shown, won: !!e });
+          if (pick === 0 && !e) stats.bad.push(`연장 ${a.name}: 합의했는데 계약에 없다`);
+          if (pick === 2 && e) stats.bad.push(`연장 ${a.name}: 미뤘는데 합의되었다`);
+          if (e) {
+            pending.push({ id: a.id, name: a.name, salary: e.salary, years: e.years, season: c.season });
+            if (!setResign(c, a.id, false) && a.contract.ext === e && !c.resign?.plan[a.id]) stats.locked++;
           }
         } else {
           stats.req++;
@@ -116,11 +117,11 @@ function run(seed: number, id: string) {
     const moves = c.offseason?.season === season + 1 ? c.offseason.moves : [];
     for (const g of pending) {
       const m = moves.find((x) => x.id === g.id && (x.kind === 'resign' || x.kind === 'leave' || x.kind === 'retire'));
-      if (!m || m.kind === 'retire' || (m.kind === 'leave' && m.from !== id)) { stats.gone++; continue; } // 시즌 중에 트레이드되었거나 은퇴했다
-      const p = c.teams[id].players.find((x) => x.id === g.id);
-      const age = p?.age ?? m.age;
-      if (m.kind === 'resign' && m.to === id && m.extended && m.contract && Math.abs(m.contract.salary - g.salary) < 1e-9 && m.contract.years === Math.min(g.years, maxYears(age))) {
+      if (!m || m.kind === 'retire') { stats.gone++; continue; } // 은퇴했거나 방출되었다
+      // 시즌 중에 트레이드되었어도 연장은 선수의 계약에 붙어 간 구단에서 그대로 된다
+      if (m.kind === 'resign' && m.extended && m.contract && Math.abs(m.contract.salary - g.salary) < 1e-9 && m.contract.years === g.years) {
         stats.honored++;
+        if (m.to !== id) stats.traded++;
       } else stats.bad.push(`연장 ${g.name}: 오프시즌에 ${m.kind} ${m.contract ? `${m.contract.years}년 ${fx(m.contract.salary, 4)}` : ''} (합의 ${g.years}년 ${fx(g.salary, 4)})`);
     }
     stats.agreed.push(...pending);
@@ -137,7 +138,7 @@ const seasons = TEAMS.length * 2;
 check(stats.ext >= seasons / 2, `계약 연장 요청이 나온다 (${seasons}시즌에 ${stats.ext}번)`);
 check(stats.req >= 1, `트레이드 요구가 나온다 (${seasons}시즌에 ${stats.req}번)`);
 check(stats.bad.length === 0, `주인공이 조건에 맞고, 고른 대로 적힌다 (어긋남 ${stats.bad.length}${stats.bad.length ? `: ${stats.bad.slice(0, 3).join(' / ')}` : ''})`);
-check(stats.agreed.length > 0 && stats.honored === stats.agreed.length - stats.gone, `합의한 연장 ${stats.agreed.length}건: 시즌이 끝나고 합의한 연봉·연수로 남았다 ${stats.honored}건 (시즌 중에 떠남·은퇴 ${stats.gone}건)`);
+check(stats.agreed.length > 0 && stats.honored === stats.agreed.length - stats.gone, `합의한 연장 ${stats.agreed.length}건: 시즌이 끝나고 합의한 연봉·연수로 남았다 ${stats.honored}건 (그 가운데 트레이드된 구단에서 ${stats.traded}건, 은퇴 ${stats.gone}건)`);
 check(stats.locked === stats.agreed.length, `합의한 선수의 재계약은 계약 화면에서 바꾸지 못한다 (${stats.locked}/${stats.agreed.length})`);
 const shown = mean(stats.counter.map((x) => x.shown)), won = mean(stats.counter.map((x) => (x.won ? 1 : 0)));
 // 보인 확률과 굴린 확률은 같은 식이다. 표본이 작으니 허용 폭은 이항 분포의 표준편차 2.5배 + 0.05

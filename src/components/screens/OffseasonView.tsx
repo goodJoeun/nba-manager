@@ -75,11 +75,11 @@ function ourRows(c: NbaCareer, log: OffseasonLog): Row[] {
       const r = c.retired.find((x) => x.id === m.id);
       text = r ? `${r.from}~${r.to} · ${r.gp}경기 평균 ${(r.pts / Math.max(1, r.gp)).toFixed(1)}점${r.titles ? ` · 우승 ${r.titles}번` : ''}` : '';
     } else if (m.kind === 'resign') {
-      text = `${deal(season, m.contract)}${m.extended ? ' · 시즌 중 연장' : m.restricted ? ' · 우선 협상' : ''}`;
+      text = `${deal(season, m.contract)}${m.extended ? ' · 시즌 중 연장' : m.sheet ? ' · 오퍼시트를 맞춤' : m.restricted ? ' · 우선 협상' : ''}`;
     } else if (m.kind === 'leave') {
       const s = signed.get(m.id);
       const after = s ? (s.to === me ? `다시 우리 구단과 ${deal(season, s.contract)}` : `${wa(teamName(c, s.to!))} ${deal(season, s.contract)}`) : nowText(c, m.id);
-      text = `${m.reason === 'team' ? '구단이 붙잡지 않았다' : m.reason === 'budget' ? '구단주가 허락하는 연봉 총액을 넘었다' : '다른 구단을 찾아 떠났다'}${after ? ` · ${after}` : ''}`;
+      text = `${m.reason === 'team' ? '구단이 붙잡지 않았다' : m.reason === 'budget' ? '구단주가 허락하는 연봉 총액을 넘었다' : m.reason === 'pay' ? '부른 연봉을 받아들이지 않았다' : '다른 구단을 찾아 떠났다'}${after ? ` · ${after}` : ''}`;
     } else if (m.kind === 'expansion') {
       text = m.to === me ? `${teamName(c, m.from!)}에서${gone(m.id)}` : ro(teamName(c, m.to!));
     } else if (m.kind === 'arrive') {

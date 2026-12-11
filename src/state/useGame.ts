@@ -10,7 +10,10 @@ import { flushSync } from 'react-dom';
 import { createGame } from '@/game/match/engine';
 import { callsOf, recording, replay } from '@/game/match/replay';
 import type { Call } from '@/game/match/replay';
-import { autoLineup, closeMarket, createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, marketOffer, offerTerms, playDay, resumeNbaCareer, setResign, setStarter, takeJob, teamName, userManager, userPairing } from '@/game/nba/league';
+import {
+  autoLineup, closeMarket, createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, marketOffer, offerTerms, playDay, releasePlayer, resumeNbaCareer, setResign, setStarter, signInSeason, takeJob,
+  talkExtension, teamName, userManager, userPairing,
+} from '@/game/nba/league';
 import { gamesPlayed, OWNER } from '@/game/nba/owner';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
@@ -456,7 +459,12 @@ const actions = {
 
   // 계약·FA (계약 화면)
   // 시즌이 끝나면 계약이 끝나는 우리 선수: 붙잡는다(연수)/놓아준다/프런트에 맡긴다(null)
-  resign({ S }: Ctx, id: string, keep: boolean | null, years = 1) { if (setResign(playing(S).career, id, keep, years)) save(S); },
+  resign({ S }: Ctx, id: string, keep: boolean | null, years = 1, share = 1) { if (setResign(playing(S).career, id, keep, years, share)) save(S); },
+  // 감독이 먼저 꺼내는 연장 (share: 선수가 부른 연봉의 몇 배를 부르는가). 결과는 선수의 계약(ext)과 이번 시즌에 꺼낸 선수(c.talks)에 남는다
+  talkExtension({ S }: Ctx, id: string, share: number, years: number) { if (!('problem' in talkExtension(playing(S).career, id, share, years))) save(S); },
+  // 시즌 중의 자유계약 영입과 방출 (계약 화면의 FA 탭)
+  signFree({ S }: Ctx, id: string) { if (!signInSeason(playing(S).career, id)) save(S); },
+  release({ S }: Ctx, id: string) { if (releasePlayer(playing(S).career, id)) save(S); },
   // FA 시장의 제안 (salary가 null이면 거둔다). 낼 수 없는 제안은 화면이 먼저 막는다 (league.ts marketProblem)
   marketOffer({ S }: Ctx, id: string, salary: number | null, years = 1) { if (!marketOffer(playing(S).career, id, salary, years)) save(S); },
   // 시장을 마친다 (delegate: 프런트에 맡긴다). 오프시즌의 나머지가 지나가 새 시즌이 열린다

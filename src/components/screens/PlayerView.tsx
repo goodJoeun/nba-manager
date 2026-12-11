@@ -103,7 +103,7 @@ export default function PlayerView({ S, act }: ViewProps) {
           <div>컨디션 {Math.round(p.condition)}<CondBar value={p.condition} /></div>
           {mine && <div title="60이 보통입니다. 기대와 견준 승패, 출전 시간, 훈련 강도, 감독의 결정에 따라 오르내리고, 경기력에 영향을 줍니다.">사기 {Math.round(moraleOf(p))}<b className={moraleTone(moraleOf(p))}>{moraleLabel(moraleOf(p))}</b></div>}
           {mine && p.extraDev ? <div title="감독의 결정(개인 훈련·멘토 등)으로 이번 시즌 육성 배율에 더한 몫. 시즌이 끝날 때 성장에 쓰입니다.">결정의 몫<b className="good">성장 +{Math.round(p.extraDev * 100)}%</b></div> : null}
-          <div>연봉<b>{money(c.season, p.contract.salary)}</b><span className="muted">{p.contract.years > 0 ? `${p.contract.years}년 남음${p.contract.rookie ? ' · 신인 계약' : ''}` : '계약 없음'}</span></div>
+          <div>연봉<b>{money(c.season, p.contract.salary)}</b><span className="muted">{p.contract.years > 0 ? `${p.contract.years}년 남음${p.contract.rookie ? ' · 신인 계약' : ''}` : '계약 없음'}{p.contract.ext ? ` · 연장 ${p.contract.ext.years}년 ${money(c.season + p.contract.years, p.contract.ext.salary)}` : ''}</span></div>
         </div>
       </div>
 

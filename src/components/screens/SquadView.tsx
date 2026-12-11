@@ -67,7 +67,7 @@ export function RosterTable({ c, team, act, nameStyle }: { c: NbaCareer; team: N
               {view === 'stats' ? (
                 <><td>{p.stats.gp}</td><td>{mpg(p.stats)}</td><td><b>{avg(p.stats, 'pts')}</b></td><td>{rpg(p.stats)}</td><td>{avg(p.stats, 'ast')}</td></>
               ) : view === 'contract' ? (
-                <><td>{money(c.season, p.contract.salary)}</td><td>{p.contract.years}{p.contract.rookie ? ' (신인)' : ''}</td></>
+                <><td>{money(c.season, p.contract.salary)}</td><td title={p.contract.ext ? `시즌 중에 합의한 연장: 이 계약이 끝나면 ${p.contract.ext.years}년 더` : undefined}>{p.contract.years}{p.contract.rookie ? ' (신인)' : ''}{p.contract.ext ? ` +${p.contract.ext.years}` : ''}</td></>
               ) : view === 'ball' ? (
                 <><td>{starters.includes(p) ? <b>{POS[starters.indexOf(p) + 1]}</b> : <span className="faint">—</span>}</td>
                   <td className="l">{BALL_TYPE_LABEL[ballType(p)]}{slim && <div className="sub muted">오프볼 {'하중상'[offBallGrade(p)]}</div>}</td>{!slim && <td className="l">{'하중상'[offBallGrade(p)]}</td>}

@@ -10,7 +10,7 @@ import { flushSync } from 'react-dom';
 import { createGame } from '@/game/match/engine';
 import { callsOf, recording, replay } from '@/game/match/replay';
 import type { Call } from '@/game/match/replay';
-import { closeMarket, createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, marketOffer, offerTerms, playDay, resumeNbaCareer, setResign, takeJob, teamName, userManager, userPairing } from '@/game/nba/league';
+import { autoLineup, closeMarket, createNbaCareer, declineOffer, draftChoose, liveGame, makeTrade, marketOffer, offerTerms, playDay, resumeNbaCareer, setResign, setStarter, takeJob, teamName, userManager, userPairing } from '@/game/nba/league';
 import { gamesPlayed, OWNER } from '@/game/nba/owner';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
@@ -520,6 +520,9 @@ const actions = {
     save(S);
   },
   setTraining({ S }: Ctx, intensity: TrainingIntensity) { userTeamOf(S).training = intensity; save(S); },
+  // 선발 자리(0~4)에 선수를 세운다 (다른 자리의 선발이면 자리를 바꾼다). autoLineup: 코치진에게 맡긴다
+  setStarter({ S }: Ctx, slot: number, id: string) { if (setStarter(playing(S).career, slot, id)) save(S); },
+  autoLineup({ S }: Ctx) { if (autoLineup(playing(S).career)) save(S); },
 
   // 경기 중
   play({ S, rerender }: Ctx) {

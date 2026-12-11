@@ -16,6 +16,16 @@ export const BALL = {
   unknown: [0.25, 0.62] as [number, number], // 값이 없는 선수 (생성 선수): 리그의 중간
 };
 export const BALL_TYPE_LABEL: Record<BallType, string> = { solo: '독점형', lead: '주도형', both: '양립형', quick: '간결형', off: '오프볼형' };
+// 유형의 뜻 (화면의 설명)
+export const BALL_TYPE_INFO: Record<BallType, string> = {
+  solo: '공을 오래 쥐고 스스로 만들어야 제 기량이 나온다. 같은 코트에 공을 쥐려는 선수가 많으면 가장 많이 깎인다.',
+  lead: '공을 쥐고 공격을 이끈다. 주도형·독점형이 셋 모이면 저마다 덜 쏘아 합이 줄어든다.',
+  both: '공을 쥐어도, 동료에게 맡겨도 기량이 난다.',
+  quick: '짧게 받아 처리한다. 주도형 옆에서 효율이 오른다.',
+  off: '공 없이 움직여 받아 넣는다. 공을 쥐려는 동료가 있어야 산다.',
+};
+export const OFF_BALL_INFO = ['공이 없을 때 기량이 많이 줄어든다', '공이 없을 때 기량이 조금 줄어든다', '공이 없어도 기량이 남는다 (받아 쏘기·컷·풋백)'];
+export const BALL_STATE_SHORT: Record<BallState, string> = { lack: '부족', ok: '알맞음', tight: '조금 많음', crowded: '너무 많음' };
 export const BALL_STATE_TEXT: Record<BallState, string> = {
   lack: '공격을 주도할 선수가 부족하다',
   ok: '볼 점유가 알맞다',
@@ -28,6 +38,7 @@ export const ballType = (p: Pick<NbaPlayer, 'ball'>): BallType => BALL.types.fin
 // 오프볼 가치의 등급: 2 상, 1 중, 0 하
 export const offBallGrade = (p: Pick<NbaPlayer, 'ball'>) => { const v = ballOf(p)[1]; return v >= BALL.offBall[0] ? 2 : v >= BALL.offBall[1] ? 1 : 0; };
 export const ballLabel = (p: Pick<NbaPlayer, 'ball'>) => `${BALL_TYPE_LABEL[ballType(p)]} · 오프볼 ${'하중상'[offBallGrade(p)]}`;
+export const ballInfo = (p: Pick<NbaPlayer, 'ball'>) => `${BALL_TYPE_LABEL[ballType(p)]}: ${BALL_TYPE_INFO[ballType(p)]} 오프볼 ${'하중상'[offBallGrade(p)]}: ${OFF_BALL_INFO[offBallGrade(p)]}.`;
 
 // 코트 위 다섯(선발)의 짜임
 export function lineupBall(five: Pick<NbaPlayer, 'ball'>[]) {

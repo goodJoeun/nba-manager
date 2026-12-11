@@ -407,7 +407,8 @@ export function executeTrade(c: NbaCareer, deal: Deal, window: TradeWindow, view
   }
   for (const i of [0, 1] as const) {
     const team = deal.teams[i];
-    if (team.lineup && team.lineup.some((id) => id && !team.players.some((p) => p.id === id))) team.lineup = undefined;
+    // 감독이 정한 선발에서 떠난 선수의 자리만 비운다 (그 자리는 경기마다 종합과 포지션으로 채운다)
+    if (team.lineup) { team.lineup = team.lineup.map((id) => (id && team.players.some((p) => p.id === id) ? id : null)); if (team.lineup.every((id) => !id)) delete team.lineup; }
     while (team.players.length > limits[i]) {
       const cut = [...team.players].sort((x, y) => total(views[i].player(x)) - total(views[i].player(y)))[0];
       waive(team, cut);

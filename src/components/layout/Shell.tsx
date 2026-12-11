@@ -37,7 +37,7 @@ const NAV: { key: ScreenKey; label: string; icon: IconName }[] = [
 const TAB_KEYS: ScreenKey[] = ['home', 'squad', 'schedule', 'standings'];
 const TABS = NAV.filter((n) => TAB_KEYS.includes(n.key));
 const MORE: { key: ScreenKey; note: string }[] = [
-  { key: 'tactics', note: '공격·수비 전술과 훈련 강도' },
+  { key: 'tactics', note: '선발, 공격·수비 전술과 훈련 강도' },
   { key: 'draft', note: '드래프트 대상자와 지명' },
   { key: 'trade', note: '다른 구단에 트레이드 제안' },
   { key: 'contract', note: '연봉표·재계약·FA 시장' },

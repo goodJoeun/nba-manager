@@ -1,32 +1,35 @@
 // 선수단: 우리 구단의 로스터 표 (능력·계약·이번 시즌 기록). 다른 구단의 로스터(TeamView)도 같은 표를 쓴다
 import { useState } from 'react';
-import { teamName, teamStrength } from '@/game/nba/league';
+import { startersOf, teamName, teamStrength } from '@/game/nba/league';
 import { ovrOf, perGame, rebounds } from '@/game/nba/player';
-import { ballLabel } from '@/game/nba/ball';
+import { BALL_TYPE_INFO, BALL_TYPE_LABEL, ballInfo, ballOf, ballType, offBallGrade } from '@/game/nba/ball';
 import { payroll } from '@/game/nba/contracts';
 import { seasonRules } from '@/game/nba/rules';
 import { moraleLabel, moraleOf, moraleTone, outLabel, TRAITS, traitOf } from '@/game/nba/people';
 import type { NbaCareer, NbaPlayer, NbaTeam } from '@/game/nba/types';
 import type { Act, NameStyle } from '@/state/useGame';
-import { Attr, Icon, PageTitle, Panel, PosBadge, Seg, SortTh, usePhone } from '@/components/shared/ui';
+import { Attr, Icon, PageTitle, Panel, POS, PosBadge, Seg, SortTh, usePhone } from '@/components/shared/ui';
 import type { SortDir, ViewProps } from '@/components/shared/ui';
 import { Crest } from '@/components/shared/crest';
 import { avg, money, mpg, nameOf, rpg } from '@/components/shared/nba';
 
-type SortKey = 'pos' | 'name' | 'age' | 'ovr' | 'salary' | 'years' | 'gp' | 'min' | 'pts' | 'reb' | 'ast' | 'morale' | 'trait';
+type SortKey = 'pos' | 'name' | 'age' | 'ovr' | 'salary' | 'years' | 'gp' | 'min' | 'pts' | 'reb' | 'ast' | 'morale' | 'trait' | 'hold' | 'offBall';
 const VALUE: Record<SortKey, (p: NbaPlayer) => number | string> = {
   pos: (p) => p.pos, name: (p) => p.name, age: (p) => p.age, ovr: (p) => ovrOf(p), salary: (p) => p.contract.salary, years: (p) => p.contract.years,
   gp: (p) => p.stats.gp, min: (p) => perGame(p.stats, 'sec'), pts: (p) => perGame(p.stats, 'pts'), reb: (p) => (p.stats.gp ? rebounds(p.stats) / p.stats.gp : 0), ast: (p) => perGame(p.stats, 'ast'),
   morale: (p) => moraleOf(p), trait: (p) => TRAITS[traitOf(p)].label,
+  hold: (p) => ballOf(p)[0], offBall: (p) => ballOf(p)[1],
 };
-const VIEWS = { stats: '기록', contract: '계약', people: '사기·성격' };
-const OTHER_VIEWS = { stats: '기록', contract: '계약', people: '성격' }; // 다른 구단의 사기는 보이지 않는다 (우리 구단만 오르내린다)
+const VIEWS = { stats: '기록', contract: '계약', people: '사기·성격', ball: '공 쓰임' };
+const OTHER_VIEWS = { stats: '기록', contract: '계약', people: '성격', ball: '공 쓰임' }; // 다른 구단의 사기는 보이지 않는다 (우리 구단만 오르내린다)
 
 export function RosterTable({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act: Act; nameStyle: NameStyle }) {
   const phone = usePhone();
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'ovr', dir: 'desc' });
   const [view, setView] = useState<keyof typeof VIEWS>('stats');
   const mine = team.id === c.userTeamId;
+  const starters = startersOf(c, team);
+  const slim = phone && view === 'ball'; // 휴대폰의 공 쓰임 보기: 나이를 빼고 포지션을 이름 앞에 붙여 유형이 화면 폭에 들게 한다
   const rows = [...team.players].sort((a, b) => {
     const x = VALUE[sort.key](a), y = VALUE[sort.key](b);
     const d = typeof x === 'string' ? x.localeCompare(y as string, 'ko') : (x as number) - (y as number);
@@ -44,26 +47,31 @@ export function RosterTable({ c, team, act, nameStyle }: { c: NbaCareer; team: N
       </div>
       <div className="table-wrap"><table className="data">
         <thead><tr>
-          {th('pos', '포지션', 'l')}{th('name', '이름', 'l name')}{th('age', '나이')}{th('ovr', '종합')}
+          {!slim && th('pos', '포지션', 'l')}{th('name', '이름', 'l name')}{!slim && th('age', '나이')}{th('ovr', '종합')}
           {view === 'stats' ? <>{th('gp', '경기')}{th('min', '분')}{th('pts', '득점')}{th('reb', '리바')}{th('ast', '어시')}</>
-            : view === 'contract' ? <>{th('salary', '연봉')}{th('years', '남은 해')}{!phone && <th className="l">유형</th>}</>
+            : view === 'contract' ? <>{th('salary', '연봉')}{th('years', '남은 해')}</>
+            : view === 'ball' ? <><th title="오늘 경기가 있다면 선발로 나설 자리">주전</th>{th('hold', '유형', 'l')}{!slim && th('offBall', '오프볼', 'l')}{!phone && <th className="l">뜻</th>}</>
             : <>{mine && th('morale', '사기')}{th('trait', '성격', 'l')}{!phone && <th className="l">성격의 영향</th>}</>}
         </tr></thead>
         <tbody>
           {rows.map((p) => (
             <tr key={p.id} className="click" onClick={() => act('openPlayer', p.id)}>
-              <td className="l"><PosBadge pos={p.pos} /></td>
+              {!slim && <td className="l"><PosBadge pos={p.pos} /></td>}
               <td className="l name">
-                <button type="button" className="name-link">{nameOf(p, nameStyle)}</button>
+                {slim && <><PosBadge pos={p.pos} /> </>}<button type="button" className="name-link">{nameOf(p, nameStyle)}</button>
                 {p.injuredDays > 0 && <span className="pill bad" style={{ marginLeft: 6 }}>{outLabel(p)}</span>}
                 {p.exp === 0 && <span className="pill" style={{ marginLeft: 6 }}>신인</span>}
               </td>
-              <td>{p.age}</td>
+              {!slim && <td>{p.age}</td>}
               <td><Attr v={ovrOf(p)} /></td>
               {view === 'stats' ? (
                 <><td>{p.stats.gp}</td><td>{mpg(p.stats)}</td><td><b>{avg(p.stats, 'pts')}</b></td><td>{rpg(p.stats)}</td><td>{avg(p.stats, 'ast')}</td></>
               ) : view === 'contract' ? (
-                <><td>{money(c.season, p.contract.salary)}</td><td>{p.contract.years}{p.contract.rookie ? ' (신인)' : ''}</td>{!phone && <td className="l muted">{ballLabel(p)}</td>}</>
+                <><td>{money(c.season, p.contract.salary)}</td><td>{p.contract.years}{p.contract.rookie ? ' (신인)' : ''}</td></>
+              ) : view === 'ball' ? (
+                <><td>{starters.includes(p) ? <b>{POS[starters.indexOf(p) + 1]}</b> : <span className="faint">—</span>}</td>
+                  <td className="l">{BALL_TYPE_LABEL[ballType(p)]}{slim && <div className="sub muted">오프볼 {'하중상'[offBallGrade(p)]}</div>}</td>{!slim && <td className="l">{'하중상'[offBallGrade(p)]}</td>}
+                  {!phone && <td className="l muted"><span className="ball-mean" title={ballInfo(p)}>{BALL_TYPE_INFO[ballType(p)]}</span></td>}</>
               ) : (
                 <>{mine && <td><span className={moraleTone(moraleOf(p)) || 'muted'}>{moraleLabel(moraleOf(p))}</span> <span className="faint">{Math.round(moraleOf(p))}</span></td>}
                   <td className="l">{TRAITS[traitOf(p)].label}</td>{!phone && <td className="l muted">{TRAITS[traitOf(p)].info}</td>}</>

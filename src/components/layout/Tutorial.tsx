@@ -20,7 +20,7 @@ const STEPS = (team: string): Step[] => [
   { target: '[data-tour="continue"]', title: '다음 경기까지', body: '우리 구단의 다음 경기까지 날을 보냅니다. 단축키는 스페이스입니다. "일주일", "정규 시즌 끝까지"로 여러 날을 한꺼번에 보낼 수도 있습니다. 플레이오프가 열리거나 드래프트에서 우리 차례가 오면 멈춥니다. 선수단에 감독이 결정할 일이 생기면(면담 요청, 통증, 지각 …) 멈추고 "결정 필요"로 바뀝니다.' },
   { target: '[data-tour="inbox"]', title: '받은 소식', body: '경기 결과와 박스스코어, 부상, 트레이드, 시즌 결산이 쌓입니다. 읽지 않은 소식은 숫자로 표시됩니다.' },
   { target: '[data-tour="squad"]', title: '선수단', body: '선수들의 종합·계약·이번 시즌 기록을 봅니다. 이름을 누르면 선수 정보가 열립니다.' },
-  { target: '[data-tour="tactics"]', title: '전술·훈련', body: '공격·수비 방식과 공격 템포, 훈련 강도를 정합니다. 처음에는 코치진에게 맡겨도 됩니다.', optional: true },
+  { target: '[data-tour="tactics"]', title: '전술·훈련', body: '선발 다섯과 그 다섯의 공 쓰임, 공격·수비 방식과 공격 템포, 훈련 강도를 정합니다. 처음에는 코치진에게 맡겨도 됩니다.', optional: true },
   { target: '[data-tour="standings"]', title: '순위·플레이오프', body: '콘퍼런스 순위와 플레이오프 대진을 봅니다.' },
   { target: '[data-tour="draft"]', title: '드래프트', body: '파이널이 끝나면 드래프트가 열립니다. 실제 역사의 선수들이 나오지만, 누가 몇 순위로 뽑힐지는 이 세계의 성적과 스카우트의 눈이 정합니다.', optional: true },
   { target: '[data-tour="more"]', title: '더보기', body: '전술·훈련, 드래프트, 트레이드, 오프시즌, 다른 구단, 리그 리더, 기록실은 여기에 모여 있습니다.', optional: true },

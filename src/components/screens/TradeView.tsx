@@ -3,7 +3,8 @@
 // 열리는 때는 새 시즌 개막 전부터 트레이드 마감 전까지. 규칙(연봉 맞추기·로스터 한도·스테피언 규칙 …)에 어긋나면 제안하기 전에 알린다.
 // 만들고 있는 제안은 S.trade에 두어, 선수 정보를 보고 돌아와도 남는다.
 import { useMemo, useState } from 'react';
-import { answerTrade, teamName, tradeDay, tradeDesk, tradeOpen, userManager } from '@/game/nba/league';
+import { answerTrade, startersOf, teamName, tradeDay, tradeDesk, tradeOpen, userManager } from '@/game/nba/league';
+import { BALL_STATE_SHORT, BALL_TYPE_LABEL, ballInfo, ballType, lineupBall } from '@/game/nba/ball';
 import type { Held, TradeAnswer, TradeOffer } from '@/game/nba/league';
 import { picksOf, TRADE } from '@/game/nba/trade';
 import { parsePick } from '@/game/nba/draft';
@@ -162,7 +163,7 @@ function AssetTable({ c, team, picks, offer, side, held, act, toggle, nameStyle,
   return (
     <>
       <div className="table-wrap"><table className="data trade">
-        <thead><tr><th className="check" aria-label="고르기" />{!phone && <th className="l">포지션</th>}<th className="l name">선수</th>{!phone && <th>나이</th>}<th>종합</th>{!phone && <th>연봉</th>}</tr></thead>
+        <thead><tr><th className="check" aria-label="고르기" />{!phone && <th className="l">포지션</th>}<th className="l name">선수</th>{!phone && <th>나이</th>}{!phone && <th className="l" title="공을 쓰는 방식 (선수 정보의 공 쓰임)">유형</th>}<th>종합</th>{!phone && <th>연봉</th>}</tr></thead>
         <tbody>
           {rows.map((p) => {
             const on = chosen.includes(p.id);
@@ -176,9 +177,10 @@ function AssetTable({ c, team, picks, offer, side, held, act, toggle, nameStyle,
                   <button type="button" className="name-link" onClick={(e) => { e.stopPropagation(); act('openPlayer', p.id); }}>{nameOf(p, nameStyle)}</button>
                   {p.injuredDays > 0 && <span className="pill bad" style={{ marginLeft: 6 }}>{outLabel(p)}</span>}
                   {h && <span className="pill" style={{ marginLeft: 6 }}>{HELD_PILL[h.why]}</span>}
-                  {phone && <div className="sub muted">{POS[p.pos]} · {p.age}세 · {contractText(c, p)}</div>}
+                  {phone && <div className="sub muted">{POS[p.pos]} · {p.age}세 · {BALL_TYPE_LABEL[ballType(p)]} · {contractText(c, p)}</div>}
                 </td>
                 {!phone && <td>{p.age}</td>}
+                {!phone && <td className="l muted" title={ballInfo(p)}>{BALL_TYPE_LABEL[ballType(p)]}</td>}
                 <td><Attr v={ovrOf(p)} /></td>
                 {!phone && <td className="muted">{contractText(c, p)}</td>}
               </tr>
@@ -215,6 +217,12 @@ function DealPanel({ c, offer, answer, mode, held, asked, nameStyle, propose, cl
     ...answer.deal.picks[i].map((k) => `${pickLabel(c, k, answer.deal.teams[i].id)} 지명권`),
   ];
   const nothing = !items(0).length && !items(1).length;
+  // 트레이드 뒤 우리 주전 다섯과 그 공 쓰임 (전술·훈련의 '선발'과 같은 방식으로 고른다)
+  const gone = new Set([...answer.deal.players[0], ...answer.waived[0]].map((p) => p.id));
+  const now = startersOf(c, me);
+  const next = startersOf(c, { ...me, players: [...me.players.filter((p) => !gone.has(p.id)), ...answer.deal.players[1].filter((p) => !answer.waived[0].includes(p))] });
+  const ballNow = now.length === 5 ? lineupBall(now) : null, ballNext = next.length === 5 ? lineupBall(next) : null;
+  const newStarters = next.filter((p) => !now.some((x) => x.id === p.id));
   return (
     <Panel title="이 제안" action={<span className="hint">{josa(themName, '은', '는')} AI 구단끼리와 같은 눈으로 판단합니다</span>}>
       {nothing ? <p className="muted">위에서 보낼 것과 받을 것을 고르세요. 선수 이름을 누르면 선수 정보를 봅니다.</p> : (
@@ -231,6 +239,7 @@ function DealPanel({ c, offer, answer, mode, held, asked, nameStyle, propose, cl
             <dt>연봉</dt><dd>보냄 {money(c.season, out)} · 받음 {money(c.season, inc)}</dd>
             <dt>우리 연봉 총액</dt><dd>{money(c.season, payroll(me))} → <b>{money(c.season, after)}</b> (캡의 {Math.round(after * 100)}%)</dd>
             <dt>로스터</dt><dd>우리 {me.players.length}명 → {size(0)}명 · {themName} {them.players.length}명 → {size(1)}명</dd>
+            {ballNow && ballNext && newStarters.length > 0 && <><dt>우리 주전</dt><dd>{newStarters.map((p) => nameOf(p, nameStyle)).join(', ')} 들어옴 · 공 쓰임 {BALL_STATE_SHORT[ballNow.state]} → <b className={ballNext.state === 'ok' ? 'good' : ballNext.state === 'crowded' ? 'bad' : ''}>{BALL_STATE_SHORT[ballNext.state]}</b></dd></>}
           </dl>
           {([0, 1] as const).filter((i) => answer.waived[i].length).map((i) => (
             <p key={i} className="hint">로스터가 넘쳐 {i === 0 ? '우리 구단은' : josa(themName, '은', '는')} {josa(answer.waived[i].map((p) => nameOf(p, nameStyle)).join(', '), '을', '를')} 내보냅니다.</p>

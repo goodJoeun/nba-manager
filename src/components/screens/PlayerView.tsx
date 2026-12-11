@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { teamName, tradeOpen } from '@/game/nba/league';
 import { ovrOf, rebounds } from '@/game/nba/player';
 import { moraleLabel, moraleOf, moraleTone, outLabel, TRAITS, traitOf } from '@/game/nba/people';
-import { ballLabel } from '@/game/nba/ball';
+import { BALL_TYPE_INFO, BALL_TYPE_LABEL, ballInfo, ballLabel, ballType, offBallGrade, OFF_BALL_INFO } from '@/game/nba/ball';
 import { upside } from '@/game/nba/contracts';
 import { seasonLabel } from '@/game/nba/calendar';
 import type { NbaCareer, NbaPlayer, StatTotals } from '@/game/nba/types';
@@ -93,7 +93,7 @@ export default function PlayerView({ S, act }: ViewProps) {
             <span>{p.exp ? `${p.exp + 1}년차` : '신인'}</span>
             {p.injuredDays > 0 && <span className="pill bad">{outLabel(p)}</span>}
           </div>
-          <div className="row"><span className="pill club">{ballLabel(p)}</span><span className="pill" title={TRAITS[traitOf(p)].info}>{TRAITS[traitOf(p)].label}</span><span className="muted">{S.nameStyle === 'en' ? p.name : p.en}</span></div>
+          <div className="row"><span className="pill club" title={ballInfo(p)}>{ballLabel(p)}</span><span className="pill" title={TRAITS[traitOf(p)].info}>{TRAITS[traitOf(p)].label}</span><span className="muted">{S.nameStyle === 'en' ? p.name : p.en}</span></div>
           {p.draft && <div className="row muted">{p.draft.year} 드래프트 {p.draft.round}라운드 {p.draft.pick}순위 · {teamName(c, p.draft.teamId)}</div>}
         </div>
         <div className="ratings-sum">
@@ -120,6 +120,13 @@ export default function PlayerView({ S, act }: ViewProps) {
               ))}
             </div>
             <p className="hint">색이 푸를수록 뛰어납니다. 능력치는 시즌이 끝날 때 나이·출전 시간·훈련 강도·코치진에 따라 한꺼번에 오르내립니다.</p>
+          </Panel>
+          <Panel title="공 쓰임">
+            <dl className="ball-legend-1">
+              <dt>{BALL_TYPE_LABEL[ballType(p)]}</dt><dd>{BALL_TYPE_INFO[ballType(p)]}</dd>
+              <dt>오프볼 {'하중상'[offBallGrade(p)]}</dt><dd>{OFF_BALL_INFO[offBallGrade(p)]}.</dd>
+            </dl>
+            <p className="hint">전성기의 기록에서 매긴 공 쓰는 방식입니다. 주전 다섯의 짜임은 전술·훈련의 '선발'에서 봅니다.</p>
           </Panel>
           {p.honors && p.honors.length > 0 && (
             <Panel title="수상">

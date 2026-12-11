@@ -266,14 +266,22 @@ export function topSeedLocked(c: NbaCareer): Set<string> {
   return ids;
 }
 
-// 출전 순서: 다섯 자리의 합이 가장 좋은 주전 조합 + 나머지는 점수 순. 다친 선수와 쉬는 선수는 뺀다 (모자라면 쉬는 선수, 그다음 다친 선수도 뛴다)
+// 출전 순서: 다섯 자리의 합이 가장 좋은 주전 조합 + 나머지는 점수 순. 다친 선수와 쉬는 선수는 뺀다 (모자라면 쉬는 선수, 그다음 다친 선수도 뛴다).
+// 감독이 정한 선발(team.lineup, 화면의 '선발')이 있으면 그 자리는 그 선수가 뛴다. 그 선수가 다쳤거나 쉬거나 팀을 떠났으면 그 자리만 위처럼 채운다
+// (다친 선수의 지정은 남아 있어 나으면 다시 선발로 돌아온다). AI 구단은 선발을 정하지 않는다
 export function rotationOf(c: NbaCareer, team: NbaTeam, ctx: LeagueContext, rest: Set<string> = new Set()): NbaPlayer[] {
   const m = managerOf(ctx, team.id);
   const healthy = team.players.filter((p) => !p.injuredDays && !rest.has(p.id));
   const pool = healthy.length >= 5 ? healthy : [...healthy, ...team.players.filter((p) => !healthy.includes(p)).sort((a, b) => a.injuredDays - b.injuredDays)].slice(0, Math.max(5, healthy.length));
   const score = new Map(pool.map((p) => [p, m.rotation(c, team, p)]));
   const fit = (p: NbaPlayer, pos: number) => score.get(p)! * (1 - 0.08 * Math.abs(p.pos - pos));
-  const candidates = [1, 2, 3, 4, 5].map((pos) => [...pool].sort((a, b) => fit(b, pos) - fit(a, pos)).slice(0, 4));
+  const fixed: (NbaPlayer | null)[] = [];
+  for (let i = 0; i < 5; i++) {
+    const p = team.lineup?.[i] ? healthy.find((x) => x.id === team.lineup![i]) : undefined;
+    fixed.push(p && !fixed.includes(p) ? p : null); // 같은 선수가 두 자리에 적혀 있으면 앞자리만
+  }
+  const free = pool.filter((p) => !fixed.includes(p));
+  const candidates = [1, 2, 3, 4, 5].map((pos) => (fixed[pos - 1] ? [fixed[pos - 1]!] : [...free].sort((a, b) => fit(b, pos) - fit(a, pos)).slice(0, 4)));
   let best: NbaPlayer[] = [];
   let bestScore = -Infinity;
   const search = (slot: number, chosen: NbaPlayer[], s: number) => {
@@ -287,6 +295,32 @@ export function rotationOf(c: NbaCareer, team: NbaTeam, ctx: LeagueContext, rest
   if (best.length < 5) best = [...pool].sort((a, b) => score.get(b)! - score.get(a)!).slice(0, 5);
   const bench = pool.filter((p) => !best.includes(p)).sort((a, b) => score.get(b)! - score.get(a)!);
   return [...best, ...bench];
+}
+
+// 오늘 경기가 있다면 나설 주전 다섯 (쉬게 할 선수는 경기 날 정하므로 빼지 않는다). 화면이 선발과 그 짜임을 보이는 데 쓴다
+export const startersOf = (c: NbaCareer, team: NbaTeam) => rotationOf(c, team, {}).slice(0, 5);
+
+// 화면의 감독이 선발 자리(slot 0~4: PG·SG·SF·PF·C)에 선수를 세운다. 이미 다른 자리의 선발이면 두 선수가 자리를 바꾼다.
+// 나머지 자리는 지금의 주전을 그대로 지정한다 (다친 선수의 지정은 남긴다). 다친 선수는 세우지 못한다
+export function setStarter(c: NbaCareer, slot: number, id: string) {
+  const team = c.userTeamId ? c.teams[c.userTeamId] : null;
+  const p = team?.players.find((x) => x.id === id);
+  if (!team || !p || p.injuredDays || slot < 0 || slot > 4 || !Number.isInteger(slot)) return false;
+  const onRoster = (x: string | null | undefined) => !!x && team.players.some((q) => q.id === x);
+  const now = startersOf(c, team).map((x) => x.id);
+  const lineup = now.map((cur, i) => (onRoster(team.lineup?.[i]) ? team.lineup![i]! : cur));
+  const from = lineup.indexOf(id);
+  if (from >= 0 && from !== slot) lineup[from] = lineup[slot];
+  lineup[slot] = id;
+  team.lineup = lineup.map((x, i) => (lineup.indexOf(x) === i ? x : null)); // 건강한 선수가 다섯이 안 되는 날에도 한 선수가 두 자리에 서지 않게
+  return true;
+}
+// 선발을 코치진에게 맡긴다 (경기마다 종합과 포지션으로 정한다)
+export function autoLineup(c: NbaCareer) {
+  const team = c.userTeamId ? c.teams[c.userTeamId] : null;
+  if (!team?.lineup) return false;
+  delete team.lineup;
+  return true;
 }
 
 const engineTeam = (c: NbaCareer, team: NbaTeam, ctx: LeagueContext, rest?: Set<string>): EngineTeam => {

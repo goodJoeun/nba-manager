@@ -4,6 +4,7 @@ import { teamName } from '@/game/nba/league';
 import { onTheClock, publicView } from '@/game/nba/draft';
 import { DRAFT_CLASSES } from '@/game/nba/data/draft-classes';
 import { nbaOverall } from '@/game/nba/player';
+import { BALL_TYPE_LABEL, ballInfo, ballLabel, ballType } from '@/game/nba/ball';
 import { seasonLabel } from '@/game/nba/calendar';
 import type { NbaCareer, Prospect } from '@/game/nba/types';
 import { myPick } from '@/state/useGame';
@@ -43,7 +44,7 @@ function DraftRoom({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: N
           <Panel title="대상자" flush action={phone ? undefined : <Seg label="포지션" options={POS_FILTER} value={pos} onChange={setPos} />}>
             {phone && <div className="pad"><Seg label="포지션" options={POS_FILTER} value={pos} onChange={setPos} /></div>}
             <div className="table-wrap"><table className="data draft-pool">
-              <thead><tr>{mine && <th className="l" />}{!phone && <th className="l">포지션</th>}<th className="l name">이름</th>{!phone && <th>나이</th>}<th title="지금의 종합">종합</th><th title="우리 스카우트가 본 전성기 수준">{phone ? '평가' : '스카우트 평가'}</th>{!phone && <th title="리그의 평판이 본 전성기 수준">평판</th>}</tr></thead>
+              <thead><tr>{mine && <th className="l" />}{!phone && <th className="l">포지션</th>}<th className="l name">이름</th>{!phone && <th>나이</th>}{!phone && <th className="l" title="전성기에 공을 쓰는 방식 (선수 정보의 공 쓰임)">유형</th>}<th title="지금의 종합">종합</th><th title="우리 스카우트가 본 전성기 수준">{phone ? '평가' : '스카우트 평가'}</th>{!phone && <th title="리그의 평판이 본 전성기 수준">평판</th>}</tr></thead>
               <tbody>
                 {pool.map((x) => (
                   <tr key={x.spec.id}>
@@ -51,10 +52,11 @@ function DraftRoom({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: N
                     {!phone && <td className="l"><PosBadge pos={x.spec.pos} /></td>}
                     <td className="l name">
                       {phone && <><PosBadge pos={x.spec.pos} /> </>}<b>{prospectName(x, nameStyle)}</b>
-                      {phone && <small className="muted"> {x.spec.age}세</small>}
+                      {phone && <small className="muted"> {x.spec.age}세 · {BALL_TYPE_LABEL[ballType(x.spec)]}</small>}
                       {x.spec.arrives && x.spec.arrives > d.year && <span className="pill" style={{ marginLeft: 6 }} title="지명해도 해외에 남았다가 이 해에 합류합니다">{x.spec.arrives}년 합류</span>}
                     </td>
                     {!phone && <td>{x.spec.age}</td>}
+                    {!phone && <td className="l muted" title={ballInfo(x.spec)}>{ballLabel(x.spec)}</td>}
                     <td><Attr v={x.ovr} /></td>
                     <td><Attr v={x.seenPeak[me] ?? 0} /></td>
                     {!phone && <td className="muted">{publicView(x.spec, DRAFT_CLASSES[d.year]?.prospects.length ?? 60, c.board?.year === d.year ? c.board.offsets : {})}</td>}
@@ -112,13 +114,13 @@ export default function DraftView({ S, act }: ViewProps) {
           <Panel title={`${nextYear} 드래프트 대상자 (평판 순)`} flush>
             {top.length ? (
               <div className="table-wrap"><table className="data">
-                <thead><tr><th className="l">포지션</th><th className="l name">이름</th><th>나이</th><th title="리그의 평판이 본 전성기 수준">평판</th></tr></thead>
+                <thead><tr><th className="l">포지션</th><th className="l name">이름</th><th>나이</th><th className="l" title="전성기에 공을 쓰는 방식">유형</th><th title="리그의 평판이 본 전성기 수준">평판</th></tr></thead>
                 <tbody>
                   {top.map(({ spec, view }) => (
                     <tr key={spec.id}>
                       <td className="l"><PosBadge pos={spec.pos} /></td>
                       <td className="l name">{S.nameStyle === 'en' ? spec.name.en : spec.name.kr || spec.name.en}</td>
-                      <td>{spec.age}</td><td><b>{view}</b></td>
+                      <td>{spec.age}</td><td className="l muted" title={ballInfo(spec)}>{BALL_TYPE_LABEL[ballType(spec)]}</td><td><b>{view}</b></td>
                     </tr>
                   ))}
                 </tbody>

@@ -1265,6 +1265,29 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .offer-fields label.inline { display: flex; align-items: center; gap: 10px; }
 .offer-fields input[type=range] { width: 100%; }
 .pay-book td.pay-ext { font-style: italic; color: var(--good); }
+
+/* 선발과 주전 다섯의 공 쓰임 (전술·훈련의 '선발') */
+.ball-scale { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-bottom: 10px; }
+.ball-scale span { padding: 5px 2px; border-radius: 4px; background: var(--panel-3); color: var(--faint); font-size: 11.5px; font-weight: 700; text-align: center; white-space: nowrap; }
+.ball-scale span.on { color: #fff; }
+.ball-scale span.on.ok { background: var(--good); }
+.ball-scale span.on.lack, .ball-scale span.on.tight { background: var(--warn); color: #1a1a1a; }
+.ball-scale span.on.crowded { background: var(--bad); }
+.ball-state { margin-bottom: 8px; }
+.ball-five li { display: flex; justify-content: space-between; gap: 8px; }
+.ball-legend { margin-top: 8px; font-size: 12.5px; }
+.ball-legend summary { cursor: pointer; color: var(--muted); font-weight: 700; }
+.ball-legend dl { display: grid; gap: 4px; margin-top: 6px; }
+.ball-legend dl > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 8px; }
+.ball-legend dt { font-weight: 700; }
+.ball-legend dd { margin: 0; color: var(--muted); }
+.ball-legend-1 { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px 10px; margin-bottom: 8px; font-size: 13px; }
+.ball-legend-1 dt { font-weight: 700; }
+.ball-legend-1 dd { margin: 0; color: var(--muted); }
+.bench-row.lineup-bench { grid-template-columns: 32px minmax(0, 1fr) 58px 34px auto; }
+/* 선수단 '공 쓰임' 보기의 뜻: 길면 말줄임, 전체는 마우스를 올려 본다 */
+.ball-mean { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bench-row.lineup-bench > .faint:last-child { text-align: right; }
 @media (max-width: 860px) {
   .pay-book th, .pay-book td { padding-left: 6px; padding-right: 6px; }
   .resign-row { grid-template-columns: 1fr; }

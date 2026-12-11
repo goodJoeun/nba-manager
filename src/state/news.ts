@@ -375,7 +375,7 @@ function midNews(c: NbaCareer): NewsDraft | null {
 }
 
 // 시즌이 끝난 뒤의 평가 (해임이면 받은 제안까지)
-const GRADE_SHORT: Record<number, string> = { 2: '크게 넘어섬', 1: '넘어섬', 0: '목표 달성', [-1]: '조금 못 미침', [-2]: '크게 못 미침' };
+export const GRADE_SHORT: Record<number, string> = { 2: '크게 넘어섬', 1: '넘어섬', 0: '목표 달성', [-1]: '조금 못 미침', [-2]: '크게 못 미침' };
 export function reviewNews(c: NbaCareer, r: OwnerReview): NewsDraft {
   const lines = [VERDICT[r.grade], `구단주의 신임: ${signed(r.change)} → ${r.trust} (${trustLabel(r.trust)})`];
   if (r.pledge) lines.splice(1, 0, r.pledge === 'kept' ? '시즌 중에 구단주에게 한 약속을 지켰습니다.' : `시즌 중에 목표를 약속했지만 지키지 못해 신임이 ${-OWNER.pledge.miss} 더 깎였습니다.`);
@@ -444,6 +444,7 @@ export function seasonNews(c: NbaCareer, s: SeasonSummary): NewsDraft {
       `${HONOR.mvp}: ${name(s.awards.mvp)} · ${HONOR.finalsMvp}: ${name(s.awards.finalsMvp)}`,
       `${HONOR.roy}: ${name(s.awards.roy)} · ${HONOR.dpoy}: ${name(s.awards.dpoy)}`,
       ...s.awards.allNba.map((t, i) => `${HONOR.allNba[i]}: ${t.map(name).join(', ')}`),
+      ...(c.finished && s.season === c.lastSeason ? [`마지막 시즌이 끝났습니다. 기록실의 결산에서 ${c.history.length}시즌의 감독 생활과 실제 역사와 달라진 것을 돌아볼 수 있습니다.`] : []),
     ],
   };
 }

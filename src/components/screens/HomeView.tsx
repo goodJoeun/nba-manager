@@ -49,6 +49,13 @@ export default function HomeView({ S, act }: ViewProps) {
           <button className="btn primary small" onClick={() => act('screen', 'draft')}>드래프트로</button>
         </div>
       )}
+      {c.finished && (
+        <div className="notice good">
+          <Icon name="records" />
+          <span><b>{c.ended === 'quit' ? '감독 생활을 마쳤습니다' : `${seasonLabel(c.lastSeason)} 시즌으로 게임이 끝났습니다`}</b> · 기록실의 결산에서 {c.history.length}시즌을 돌아볼 수 있습니다.</span>
+          <button className="btn primary small" onClick={() => act('recordsTab', 'summary')}>결산 보기</button>
+        </div>
+      )}
       {c.phase === 'market' && (
         <div className="notice">
           <Icon name="alert" />

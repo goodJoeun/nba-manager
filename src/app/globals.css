@@ -660,6 +660,14 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 .attr-vs small { min-width: 24px; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 p.pad { padding: 12px 14px; }
 
+/* 기록실: 두 칸(좁은 화면에서는 한 칸), 패널 안의 작은 제목, 표 위의 고르기 */
+.rec-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.rec-2.pad { padding: 12px 14px; }
+@media (max-width: 1180px) { .rec-2 { grid-template-columns: minmax(0, 1fr); } }
+.rec-sub { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.rec-bar { padding: 12px 14px 0; }
+.rec-notice { margin-bottom: 14px; }
+
 /* 선수 평점, 경기 종료 창의 승부처 */
 .rating { display: inline-block; min-width: 32px; padding: 1px 6px; border-radius: 4px; background: var(--panel-2); font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 .rating.hi { background: color-mix(in srgb, var(--good) 22%, transparent); color: var(--good); }

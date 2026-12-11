@@ -46,6 +46,7 @@ export const SLOTS = [1, 2, 3];
 
 export interface SlotInfo { slot: number; teamId: string; season: number; team: string; when: string; done: boolean }
 export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft' | 'offseason' | 'trade' | 'contract';
+export type RecordsTab = 'seasons' | 'leaders' | 'draft' | 'teams' | 'legends' | 'summary'; // 기록실의 보기
 export type NameStyle = 'kr' | 'en';
 // 여러 날을 한꺼번에 보낼 때 어디서 멈추는가. 플레이오프가 열릴 때, 드래프트에서 내 차례일 때, 새 시즌이 열릴 때는 언제나 멈춘다.
 // gameDay: 우리 경기가 있는 날의 아침 (그날을 보내지 않고 멈춘다. 직접 지휘하러 갈 때)
@@ -71,6 +72,7 @@ export interface GameState {
   prefs: MatchPrefs;
   trade: TradeOffer | null; // 트레이드 화면에서 만들고 있는 제안 (선수 정보를 보고 돌아와도 남는다. 저장하지 않는다)
   lastEvent: EventOutcome | null; // 방금 고른 사건의 결과 (그날 결정 창에 보여 준다. 저장하지 않는다)
+  recordsTab: RecordsTab | null; recordsYear: number | null; // 기록실에서 보던 보기와 드래프트 해 (다른 화면에서 결산·드래프트로 바로 열 수 있게. 저장하지 않는다)
 }
 export type PlayingState = GameState & { career: NbaCareer };
 
@@ -109,7 +111,7 @@ const initialState = (): GameState => {
     screen: 'home', startSeed: randomSeed(),
     nameStyle: readJson<NameStyle>(KEY.names, 'kr') === 'en' ? 'en' : 'kr',
     inbox: [], messageId: null, playerId: null, teamId: null,
-    sim: null, notice: null, match: null, prefs: loadPrefs(), trade: null, lastEvent: null,
+    sim: null, notice: null, match: null, prefs: loadPrefs(), trade: null, lastEvent: null, recordsTab: null, recordsYear: null,
   };
 };
 
@@ -417,6 +419,8 @@ const actions = {
   // 화면
   screen({ S }: Ctx, key: ScreenKey) { S.screen = key; S.teamId = null; S.playerId = null; S.messageId = null; },
   openPlayer({ S }: Ctx, id: string | null) { S.playerId = id; },
+  // 기록실의 한 보기를 연다 (year: 드래프트 보기의 해)
+  recordsTab({ S }: Ctx, tab: RecordsTab, year?: number) { S.screen = 'records'; S.playerId = null; S.teamId = null; S.messageId = null; S.recordsTab = tab; if (year != null) S.recordsYear = year; },
   openTeam({ S }: Ctx, id: string | null) { if (id) S.playerId = null; S.teamId = id === playing(S).career.userTeamId ? null : id; if (id === playing(S).career.userTeamId) S.screen = 'squad'; },
   openMessage({ S }: Ctx, id: number | null) {
     S.messageId = id;

@@ -1231,10 +1231,13 @@ function closeSeasonDraft(c: NbaCareer, rng: Rng) {
     if (x.spec.arrives && x.spec.arrives > year) p.arrives = x.spec.arrives;
     c.freeAgents.push(p);
   }
-  c.history.at(-1)!.draft = state.picks.filter((x) => x.slot.round === 1).map((x) => {
+  const line = (x: typeof state.picks[number]) => {
     const spec = cls.prospects.find((s) => s.id === x.prospectId)!;
     return { pick: x.slot.overall, teamId: x.slot.teamId, ...(x.slot.originalTeamId !== x.slot.teamId ? { from: x.slot.originalTeamId } : {}), id: spec.id, name: spec.name.kr || spec.name.en, realPick: spec.real?.pick };
-  });
+  };
+  const summary = c.history.at(-1)!;
+  summary.draft = state.picks.filter((x) => x.slot.round === 1).map(line);
+  summary.later = state.picks.filter((x) => x.slot.round > 1).map((x) => ({ ...line(x), round: x.slot.round }));
   c.draft = undefined;
 }
 

@@ -47,7 +47,9 @@ function MessageBody({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
       {m.kind === 'offseason' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'offseason')}><Icon name="cycle" />오프시즌 보기</button></p>}
       {m.kind === 'offer' && m.offerId != null && <OfferActions c={c} o={m.season === c.season ? c.offers?.find((o) => o.id === m.offerId) : undefined} act={act} />}
       {m.kind === 'trade' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'trade')}><Icon name="swap" />트레이드 보기</button></p>}
-      {m.kind === 'season' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'records')}>기록실 보기</button></p>}
+      {m.kind === 'season' && (c.finished && m.season === c.lastSeason
+        ? <p className="msg-go"><button className="btn small primary" onClick={() => act('recordsTab', 'summary')}>결산 보기</button></p>
+        : <p className="msg-go"><button className="btn small" onClick={() => act('recordsTab', 'seasons')}>기록실 보기</button></p>)}
       {m.kind === 'injury' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'squad')}><Icon name="squad" />선수단 보기</button></p>}
     </>
   );

@@ -242,6 +242,7 @@ export interface SeasonSummary {
   awards: SeasonAwards;
   names: Record<string, string>; // 위 기록에 나오는 선수 id -> 이름
   draft?: { pick: number; teamId: string; from?: string; id: string; name: string; realPick?: number }[]; // 그해 드래프트 1라운드 (from: 트레이드로 받은 지명권이면 원래 구단)
+  later?: { pick: number; round: number; teamId: string; from?: string; id: string; name: string; realPick?: number }[]; // 2라운드부터 (기록실의 드래프트. 한 경기도 뛰지 못하고 리그를 떠난 선수도 남는다. 이 필드보다 먼저 치른 드래프트는 없다)
 }
 
 export interface RetiredPlayer {

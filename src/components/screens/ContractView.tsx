@@ -6,7 +6,7 @@ import {
   budgetOf, expiring, leaveChance, MARKET, marketOdds, marketProblem, marketReady, marketRoom, resignOpen, restrictedFa, teamName,
 } from '@/game/nba/league';
 import type { MarketProblem } from '@/game/nba/league';
-import { appeal, askOf, marketValue, maxYears, PAY, payroll } from '@/game/nba/contracts';
+import { appeal, askNextOf, askOf, marketValue, maxYears, PAY, payroll } from '@/game/nba/contracts';
 import { capOf, seasonRules } from '@/game/nba/rules';
 import { seasonLabel } from '@/game/nba/calendar';
 import { ovrOf } from '@/game/nba/player';
@@ -50,7 +50,10 @@ function PayBook({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act
   const seasons = [0, 1, 2, 3].slice(0, phone ? 2 : 4).map((i) => first + i);
   const rows = [...team.players].sort((a, b) => b.contract.salary - a.contract.salary);
   const paid = (p: NbaPlayer, s: number) => s - first < p.contract.years;
-  const total = (s: number) => rows.reduce((t, p) => t + (paid(p, s) ? p.contract.salary : 0), 0);
+  // 시즌 중에 연장에 합의한 선수: 지금 계약이 끝난 뒤 합의한 연봉과 연수 (people.ts의 계약 연장 요청)
+  const plan = c.phase !== 'market' && c.resign?.season === c.season ? c.resign.plan : {};
+  const ext = (p: NbaPlayer, s: number) => { const d = plan[p.id]; const i = s - first - p.contract.years; return d?.agreed && i >= 0 && i < d.years ? d.salary ?? 0 : null; };
+  const total = (s: number) => rows.reduce((t, p) => t + (paid(p, s) ? p.contract.salary : ext(p, s) ?? 0), 0);
   return (
     <>
       <Panel title="연봉표" flush action={<span className="hint">금액은 그 시즌의 캡으로 셈합니다</span>}>
@@ -70,11 +73,16 @@ function PayBook({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act
                 </td>
                 {!phone && <td>{p.age}</td>}
                 <td><Attr v={ovrOf(p)} /></td>
-                {seasons.map((s) => (
-                  <td key={s} className={paid(p, s) ? (s - first === p.contract.years - 1 ? 'pay-last' : '') : 'faint'} title={paid(p, s) && s - first === p.contract.years - 1 ? '계약의 마지막 시즌' : undefined}>
-                    {paid(p, s) ? money(s, p.contract.salary) : '—'}
-                  </td>
-                ))}
+                {seasons.map((s) => {
+                  const e = paid(p, s) ? null : ext(p, s);
+                  if (e != null) return <td key={s} className="pay-ext" title="시즌 중에 합의한 연장 계약">{money(s, e)}</td>;
+                  const last = paid(p, s) && s - first === p.contract.years - 1 && !plan[p.id]?.agreed;
+                  return (
+                    <td key={s} className={paid(p, s) ? (last ? 'pay-last' : '') : 'faint'} title={last ? '계약의 마지막 시즌' : undefined}>
+                      {paid(p, s) ? money(s, p.contract.salary) : '—'}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
@@ -85,7 +93,7 @@ function PayBook({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act
         </table></div>
       </Panel>
       <ul className="hint-list">
-        <li>밑줄 친 칸은 계약의 마지막 시즌입니다. 그 시즌이 끝나면 재계약하거나 자유계약 시장으로 나갑니다.</li>
+        <li>밑줄 친 칸은 계약의 마지막 시즌입니다. 그 시즌이 끝나면 재계약하거나 자유계약 시장으로 나갑니다. 기울인 칸은 시즌 중에 합의한 연장 계약입니다.</li>
         <li>캡을 넘겨도 자기 선수와는 재계약할 수 있습니다 (소프트캡). 연봉 총액은 구단주가 허락하는 선({money(first, budgetOf(team))}, 캡의 {pct(budgetOf(team))})까지 씁니다.</li>
         <li>연봉 총액이 캡의 {pct(PAY.floor)}보다 적으면 개막 때 모자란 만큼을 선수들에게 나눠 줍니다.</li>
       </ul>
@@ -105,9 +113,9 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
   const plan = c.resign?.season === c.season ? c.resign.plan : {};
   const next = c.season + 1;
   const rec = c.standings[team.id];
-  // 다음 시즌 연봉 총액의 어림: 계약이 남은 선수 + 붙잡을 선수의 지금 요구 연봉
+  // 다음 시즌 연봉 총액의 어림: 계약이 남은 선수 + 붙잡을 선수의 시즌 끝 요구 연봉 어림
   const staying = team.players.filter((p) => p.contract.years > 1).reduce((s, p) => s + p.contract.salary, 0);
-  const keeping = list.filter((p) => plan[p.id]?.keep).reduce((s, p) => s + askOf(p), 0);
+  const keeping = list.filter((p) => plan[p.id]?.keep).reduce((s, p) => s + (plan[p.id].agreed ? plan[p.id].salary ?? 0 : askNextOf(p)), 0);
   const undecided = list.filter((p) => !plan[p.id]);
   const budget = budgetOf(team);
   const after = staying + keeping;
@@ -133,19 +141,20 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
                     <Attr v={ovrOf(p)} />
                   </div>
                   <div className="resign-facts">
-                    <span><span className="muted">요구 연봉</span> <b>{money(next, askOf(p))}</b></span>
+                    {d?.agreed ? <span><span className="muted">연장 합의</span> <b className="good">{d.years}년 {money(next, d.salary ?? 0)}</b></span> : <>
+                    <span title="시즌이 끝날 때의 기량과 나이로 다시 매긴다. 이것은 리그의 어림이다"><span className="muted">요구 연봉 어림</span> <b>{money(next, askNextOf(p))}</b></span>
                     <span title={restricted ? '신인 계약이 끝났거나 1987년까지는 구단이 붙잡으면 남습니다 (제한적 FA)' : '팀 성적, 구단 수준, 뛸 자리와 그 시대의 이적 활발함으로 정해집니다'}>
                       <span className="muted">남을 마음</span> <b className={stay >= 0.85 ? 'good' : stay < 0.6 ? 'bad' : ''}>{restricted ? '제한적 FA' : pct(stay)}</b>
-                    </span>
+                    </span></>}
                   </div>
-                  <div className="resign-act">
+                  {d?.agreed ? <div className="resign-act"><span className="hint">시즌 중에 연장에 합의했습니다. 시즌이 끝나면 이 조건으로 남습니다.</span></div> : <div className="resign-act">
                     <Seg label={`${p.name} 재계약`} options={CHOICES} value={choice}
                       onChange={(v) => act('resign', p.id, v === 'front' ? null : v === 'keep', d?.years ?? Math.min(most, 3))} />
                     {choice === 'keep' && (
                       <Select options={Object.fromEntries(Array.from({ length: most }, (_, i) => [String(i + 1), `${i + 1}년`]))} value={Math.min(d!.years, most)}
                         onChange={(v) => act('resign', p.id, true, Number(v))} />
                     )}
-                  </div>
+                  </div>}
                 </div>
               );
             })}
@@ -156,17 +165,18 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
         <Panel title="다음 시즌 연봉 총액 어림">
           <dl className="deal-facts">
             <dt>계약이 남은 선수</dt><dd>{money(next, staying)}</dd>
-            <dt>붙잡을 선수 (요구 연봉)</dt><dd>{money(next, keeping)}</dd>
+            <dt>붙잡을 선수 (요구 연봉 어림, 연장은 합의한 연봉)</dt><dd>{money(next, keeping)}</dd>
             <dt>합계</dt><dd><b className={after > budget ? 'bad' : ''}>{money(next, after)}</b> (캡의 {pct(after)} · 구단주가 허락하는 선 {pct(budget)})</dd>
-            {undecided.length > 0 && <><dt>프런트가 정할 선수</dt><dd>{undecided.length}명 · 요구 연봉 {money(next, undecided.reduce((s, p) => s + askOf(p), 0))}</dd></>}
+            {undecided.length > 0 && <><dt>프런트가 정할 선수</dt><dd>{undecided.length}명 · 요구 연봉 어림 {money(next, undecided.reduce((s, p) => s + askNextOf(p), 0))}</dd></>}
           </dl>
           {after > budget && <p className="trade-rule"><Icon name="alert" />구단주가 허락하는 연봉 총액을 넘습니다. 넘는 만큼은 재계약하지 못하고 선수가 시장으로 나갑니다.</p>}
         </Panel>
       )}
       <ul className="hint-list">
         <li>파이널이 끝나면 곧바로 오프시즌이 열려 여기서 정한 대로 재계약합니다. 정하지 않은 선수는 프런트가 팀 안의 자리와 연봉 총액을 보고 정합니다.</li>
-        <li>요구 연봉은 시즌이 끝날 때의 기량과 나이로 다시 매기고, 그대로 줍니다. 연수는 감독이 정합니다 (나이에 따라 최대 5년, 서른넷부터는 1년).</li>
+        <li>요구 연봉은 시즌이 끝날 때의 기량과 나이로 다시 매기고, 그대로 줍니다. 여기 보이는 것은 리그의 어림입니다 (젊은 선수는 오르고, 서른이 넘은 선수는 내린다). 연수는 감독이 정합니다 (나이에 따라 최대 5년, 서른넷부터는 1년).</li>
         <li>남을 마음은 지금 성적으로 본 어림입니다. 제한적 FA가 아니면 붙잡아도 이만큼의 확률로만 남습니다.</li>
+        <li>시즌 중에 선수가 계약 연장을 요청해 오기도 합니다. 합의하면 시장에 나가지 않고 남지만, 요구 연봉 어림에 웃돈(10%)을 얹어 줍니다. 곧 클 선수라면 싸게, 곧 꺾일 선수라면 비싸게 붙잡는 셈입니다.</li>
       </ul>
       {c.offseason?.season === c.season && <ResignDone c={c} act={act} nameStyle={nameStyle} />}
     </>
@@ -187,7 +197,7 @@ function ResignDone({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: 
             <li key={m.id}>
               <PosBadge pos={m.pos} /> <button type="button" className="name-link" onClick={() => act('openPlayer', m.id)}>{nameStyle === 'en' && m.en ? m.en : m.name}</button>{' '}
               <span className="muted">{m.age}세 · 종합 {m.ovr}</span>{' — '}
-              {m.kind === 'resign' ? <b className="good">재계약 {m.contract ? `${m.contract.years}년 ${money(log!.season, m.contract.salary)}` : ''}</b> : <span className="bad">떠남 · {why[m.reason ?? 'team']}</span>}
+              {m.kind === 'resign' ? <b className="good">{m.extended ? '연장' : '재계약'} {m.contract ? `${m.contract.years}년 ${money(log!.season, m.contract.salary)}` : ''}</b> : <span className="bad">떠남 · {why[m.reason ?? 'team']}</span>}
             </li>
           ))}
         </ul>

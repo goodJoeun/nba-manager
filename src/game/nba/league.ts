@@ -7,8 +7,8 @@ import { makeRng, type Rng } from '../rng.ts';
 import { composites } from '../match/engine.ts';
 import { develop, retireChance } from './aging.ts';
 import { HONOR, seasonAwards } from './awards.ts';
-import { askOf, appeal, marketValue, PAY, payroll, maxYears, rookieContract, upside, yearsFor } from './contracts.ts';
-import { moraleAfterGame, moraleDrift, moraleOffDay, resolveEvent, rollEvent, safeChoice, winExpect } from './people.ts';
+import { askOf, appeal, FREE_AGENCY, leaveChance, marketValue, MOVEMENT, movement, PAY, payroll, maxYears, rookieContract, upside, yearsFor } from './contracts.ts';
+import { keepPromise, moraleAfterGame, moraleDrift, moraleOffDay, resolveEvent, rollEvent, safeChoice, winExpect } from './people.ts';
 import { goalFor, jobOffers, OWNER, reviewSeason } from './owner.ts';
 import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
 import { DRAFT_CLASSES } from './data/draft-classes.ts';
@@ -18,7 +18,7 @@ import { ageUp, closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_
 import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOver, seriesWinner, shuffleTie, winPct, type Club } from './playoffs.ts';
 import { applyNbaRules, learnEra, seasonRules, type LeagueAverages, type SeasonRules } from './rules.ts';
 import { GAMES, makeSchedule } from './schedule.ts';
-import { accepts, aiTradeView, counterOffer, executeTrade, findDeal, judge, makeMarket, picksOf, ruleBreak, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type LegalOpts, type Market, type Side, type TradeView } from './trade.ts';
+import { accepts, aiTradeView, budgetOf, counterOffer, executeTrade, findDeal, judge, makeMarket, picksOf, ruleBreak, teamMode, TRADE, tradeWindow, type Deal, type Judgement, type LegalOpts, type Market, type Side, type TradeView } from './trade.ts';
 import type { BoxTeam, Composites, Defense, EngineTeam, Focus, GameResult } from '../types.ts';
 import type {
   Conference, IncomingOffer, MarketOffer, Move, MoveKind, NbaCareer, NbaPlayer, NbaTeam, Prospect, ProspectSpec, Record82, RetiredPlayer, SeasonSummary, StandingLine, StatTotals, TeamMode, TradeRecord, TradeWindow, TrainingIntensity,
@@ -481,6 +481,7 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
       for (const w of ['midseason', 'deadline'] as const) if (c.dayIndex === Math.round(last * TRADE.windowAt[w])) runTrades(c, ctx, rng, w);
     }
     fillInjured(c, ctx);
+    if (human) keepPromise(c); // 트레이드를 요구한 선수와의 약속: 떠났으면 지켰고, 마감이 지나도 남았으면 어겼다
     if (human && c.phase === 'regular') c.event = rollEvent(c) ?? undefined; // 다음 날 아침 감독에게 올 사건
     if (human) { tendOffers(c, ctx); if (tradeOpen(c)) rollOffers(c, ctx); } // 다음 날 아침 감독에게 올 트레이드 제안
     return today.length;
@@ -866,7 +867,7 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
   }
   for (const p of c.freeAgents) { develop(rng, p, { minutes: 0, intensity: 'normal', staff: 1, extra: p.extraDev }); ageUp(p); }
   // 사기와 결정의 몫은 시즌마다 새로 (people.ts). 감독이 쉬게 한 결장도 여기서 끝난다
-  delete c.event; delete c.offers;
+  delete c.event; delete c.offers; delete c.promise;
   for (const p of [...Object.values(c.teams).flatMap((t) => t.players), ...c.freeAgents]) {
     delete p.morale; delete p.extraDev;
     if (p.absence) { p.injuredDays = 0; delete p.absence; }
@@ -987,13 +988,14 @@ function offseason(c: NbaCareer, ctx: LeagueContext, rng: Rng, summary: SeasonSu
       const ask = askOf(p);
       const restricted = !!p.contract.rookie || next <= FREE_AGENCY.restrictedUntil;
       const d = team.id === human ? plan[p.id] : undefined;
-      const affordable = payroll(team) - p.contract.salary + ask <= budgetOf(team);
+      const agreed = d?.agreed ? d : undefined; // 시즌 중에 연장에 합의했다 (people.ts): 남고, 합의한 연봉으로
+      const affordable = !!agreed || payroll(team) - p.contract.salary + ask <= budgetOf(team);
       const wants = d ? d.keep && affordable : m.keep(c, team, p, ask);
-      const stays = restricted || !rng.chance(leaveChance(team, rec, p, next));
+      const stays = !!agreed || restricted || !rng.chance(leaveChance(team, rec, p, next));
       if (wants && stays) {
-        p.contract = { salary: ask, years: yearsFor(p, rng) };
+        p.contract = { salary: agreed?.salary ?? ask, years: yearsFor(p, rng) };
         if (d) p.contract.years = clamp(Math.round(d.years), 1, maxYears(p.age));
-        moved(c, 'resign', p, { to: team.id, contract: { ...p.contract }, ...(restricted ? { restricted } : {}) });
+        moved(c, 'resign', p, { to: team.id, contract: { ...p.contract }, ...(restricted ? { restricted } : {}), ...(agreed ? { extended: true } : {}) });
       } else {
         team.players.splice(team.players.indexOf(p), 1); p.contract = { salary: ask, years: 0 }; c.freeAgents.push(p);
         moved(c, 'leave', p, { from: team.id, reason: wants ? 'player' : d?.keep ? 'budget' : 'team' });
@@ -1191,12 +1193,9 @@ export function draftChoose(c: NbaCareer, ctx: LeagueContext, prospectId: string
 
 // ---------- 화면의 감독이 정하는 계약 (계약·FA 화면) ----------
 
-// 감독이 지킬 연봉 총액: 구단주가 허락하는 선. AI 구단이 트레이드로 넘기지 않는 선(TRADE.tax)과 같아 운영 상태에 따라 다르다 (우승권은 더 쓴다)
-export const budgetOf = (team: NbaTeam) => TRADE.tax[team.mode ?? 'middle'];
-// 계약이 끝난 선수가 다른 구단을 찾아 떠날 확률 (제한적 FA가 아니면): 팀 성적·구단 수준·뛸 자리(appeal)와 시대의 이적 활발함(movement).
-// rec: 끝난(시즌 중이면 지금까지의) 이 구단 성적
-export const leaveChance = (team: NbaTeam, rec: Record82 | undefined, p: NbaPlayer, next: number) => (1 - clamp(appeal(team, rec ? winPct(rec) : 0.5, p) + 0.15, 0.15, 0.95)) * movement(next);
-export const restrictedFa = (p: NbaPlayer, next: number) => !!p.contract.rookie || next <= FREE_AGENCY.restrictedUntil;
+// 감독이 지킬 연봉 총액(budgetOf, trade.ts)과 계약이 끝난 선수가 떠날 확률(leaveChance, contracts.ts)은 사건(people.ts)도 쓴다
+export { budgetOf, FREE_AGENCY, leaveChance, MOVEMENT, movement };
+export { restrictedFa } from './contracts.ts';
 
 // 이번 시즌이 끝나면 계약이 끝나는 우리 선수 (재계약을 정해 둘 수 있는 때: 시즌 중)
 export const resignOpen = (c: NbaCareer) => !!c.userTeamId && !c.finished && !c.jobs && (c.phase === 'regular' || c.phase === 'playoffs' || c.phase === 'preseason');
@@ -1205,6 +1204,7 @@ export const expiring = (c: NbaCareer) => (c.userTeamId ? c.teams[c.userTeamId].
 export function setResign(c: NbaCareer, id: string, keep: boolean | null, years = 1) {
   if (!resignOpen(c) || !expiring(c).some((p) => p.id === id)) return false;
   const plan = c.resign?.season === c.season ? { ...c.resign.plan } : {};
+  if (plan[id]?.agreed) return false; // 연장에 합의한 선수는 바꾸지 못한다
   if (keep == null) delete plan[id];
   else plan[id] = { keep, years: Math.max(1, Math.round(years)) };
   c.resign = { season: c.season, plan };
@@ -1294,16 +1294,9 @@ export function resumeNbaCareer(c: NbaCareer) {
   return c;
 }
 
-// FA 제도: 1987년 여름(1987-88 시즌을 앞둔 오프시즌)까지는 계약이 끝난 선수도 원 소속 구단이 같은 조건을 내면 붙잡았다 (우선 협상권).
-// 제약 없는 FA는 1988년 단체 협약부터다 (그해 여름 톰 체임버스가 처음으로 옮겼다)
-export const FREE_AGENCY = { restrictedUntil: 1987 };
+// FA 제도(FREE_AGENCY)와 선수가 움직이는 정도(MOVEMENT, movement)는 contracts.ts에 있다
 // 문자열에서 정한 0~1의 값 (난수 흐름을 쓰지 않고 시즌 안에서 같은 답을 내야 할 때)
 const unitHash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 2 ** 32; };
-// 선수가 움직이는 정도 (시대): 제약 없는 FA가 생긴 뒤에도 1990년대 중반까지는 스타가 거의 옮기지 않았다. 실제로 종합 상위 10명 가운데 이듬해 구단이 바뀐 선수는
-// 시즌당 1984~93 0.11명, 1994~2003 0.30명, 2004~13 1.0명, 2014~24 1.5명이다 (docs/PROGRESS.md '리그 전체 검수'). 구단은 버드 예외로 자기 선수를 캡을 넘겨 붙잡았다.
-// 계약이 끝난 선수가 떠날 확률과 AI 구단이 리그의 스타를 트레이드 시장에 내놓을 확률에 곱한다: from년까지 early, to년에 1
-export const MOVEMENT = { early: 0.1, from: 1998, to: 2006, stars: 10 };
-export const movement = (season: number) => MOVEMENT.early + (1 - MOVEMENT.early) * clamp((season - MOVEMENT.from) / (MOVEMENT.to - MOVEMENT.from), 0, 1);
 
 // FA 시장: 가치가 높은 선수부터. 구단마다 감독이 제안하고, 선수는 연봉 × (0.7 + 0.6 × 매력)이 가장 큰 곳을 고른다.
 // 드래프트(3라운드)가 먼저라 로스터가 찬 구단이 많다. 찬 구단도 로스터 한도 + over까지는 더 나은 선수(가장 약한 선수보다 edge 넘게)를 데려오고,

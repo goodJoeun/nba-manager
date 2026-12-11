@@ -9,11 +9,18 @@
 //                고르지 않고 하루를 넘기면(화면 밖의 스크립트) 무난한 쪽(safe)을 고른 것으로 한다.
 //
 // 결정이 성장에 주는 몫은 이번 시즌의 육성 배율에 더해 두었다가(extraDev) 시즌이 끝날 때 성장에 쓴다 (aging.ts devFactor).
+// 4단계의 사건: 계약 연장 요청(합의하면 시즌이 끝날 때 그 조건으로 남는다, league.ts offseason), 트레이드 요구(마감까지 트레이드하겠다고
+// 약속하면 keepPromise가 지켰는지 본다), 구단주의 압박(목표를 약속하면 owner.ts reviewSeason이 지켰는지 본다).
 // 사건을 뽑고 푸는 난수는 리그의 난수 흐름과 따로 시드·시즌·날에서 만든다: 사건이 생겨도 리그의 다른 일은 바뀌지 않는다.
 import { makeRng, type Rng } from '../rng.ts';
 import { ovrOf } from './player.ts';
+import { appeal, askNextOf, leaveChance, maxYears, PAY, payroll, restrictedFa } from './contracts.ts';
+import { winPct } from './playoffs.ts';
+import { capOf } from './rules.ts';
+import { budgetOf, TRADE } from './trade.ts';
+import { gamesPlayed, GOAL_LABEL, goalStatus, OWNER } from './owner.ts';
 import type { TraitKey } from '../types.ts';
-import type { CareerEvent, EventKey, NbaCareer, NbaPlayer, NbaTeam, TrainingIntensity } from './types.ts';
+import type { CareerEvent, EventKey, NbaCareer, NbaPlayer, NbaTeam, Record82, TrainingIntensity } from './types.ts';
 
 export const MORALE = {
   base: 60, // 보통 사기. 이 값일 때 경기력 보정이 0이다
@@ -53,6 +60,7 @@ export const moraleTone = (m: number) => (m >= 68 ? 'good' : m < 52 ? 'bad' : ''
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const jong = (w: string) => { const k = w.charCodeAt(w.length - 1) - 0xac00; return k >= 0 && k < 11172 ? k % 28 : 0; };
 const josa = (w: string, withJong: string, without: string) => `${w}${jong(w) ? withJong : without}`;
+const roOf = (w: string) => (jong(w) && jong(w) !== 8 ? '으로' : '로'); // 붙일 조사만 (ㄹ 받침도 '로')
 
 export function addMorale(p: NbaPlayer, delta: number) {
   p.morale = clamp(moraleOf(p) + delta * (traitOf(p) === 'moody' ? 2 : 1), 0, 100);
@@ -111,11 +119,13 @@ export function moraleOffDay(team: NbaTeam) {
 // ---------- 사건 ----------
 
 interface EventCtx { c: NbaCareer; team: NbaTeam; a: NbaPlayer; b: NbaPlayer | null; rng: Rng; out: string[] }
-interface EventOption { label: string; hint: string; safe?: boolean; apply: (x: EventCtx) => void }
+type Scene = Omit<EventCtx, 'rng' | 'out'>;
+// hint: 함수면 그날의 형편(연봉, 확률)을 넣어 쓴다
+interface EventOption { label: string; hint: string | ((x: Scene) => string); safe?: boolean; apply: (x: EventCtx) => void }
 interface EventDef {
   from: string;
   title: (a: NbaPlayer, b: NbaPlayer | null) => string;
-  body: (x: Omit<EventCtx, 'rng' | 'out'>) => string[];
+  body: (x: Scene) => string[];
   // 이 사건의 주인공이 될 수 있는 선수 (b가 필요한 사건은 pickB도 준다)
   pickA: (team: NbaTeam, c: NbaCareer) => NbaPlayer[];
   pickB?: (team: NbaTeam, a: NbaPlayer) => NbaPlayer[];
@@ -137,6 +147,64 @@ function sitOut(x: EventCtx, p: NbaPlayer, why: 'rest' | 'ban') {
   p.injuredDays = days;
   p.absence = why;
 }
+// ---------- 4단계의 사건: 계약 연장 요청, 트레이드 요구 ----------
+
+export const DEAL = {
+  // 연장을 요청하는 선수는 리그가 어림하는 시즌 끝의 요구 연봉(askNextOf)의 이만큼을 부른다 (시장에 나가지 않는 값).
+  // 어림은 평균으로 맞으니(1.00) 평균 10% 비싸다. 곧 클 선수를 알아보는 감독에게는 싸고, 곧 꺾일 선수에게는 더 비싸다
+  premium: 1.1,
+  counter: 0.97, // 낮춰 부를 때의 연봉 (어림 대비. 선수가 부른 연봉의 88%쯤)
+  top: 8, // 사건의 주인공이 되는 로스터 자리 (종합 순)
+  unhappy: 42, // 사기가 이 아래인 선수는 트레이드를 요구한다
+  losing: 0.4, losingGp: 15, // 또는 이만큼 치르고 승률이 이 아래인 팀의 상위 3명(27세 이상, 경력 3년 이상)
+  notice: 5, // 마감까지 이만큼의 날이 남아야 트레이드를 요구한다 (트레이드할 시간)
+  broken: -20, brokenTeam: -2, // 약속한 날까지 트레이드하지 못했을 때 그 선수와 나머지 선수의 사기
+};
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const round4 = (x: number) => Math.round(x * 10000) / 10000;
+// 금액: 캡 대비 -> 그 시즌의 달러 (components/shared/nba.ts money와 같은 표기)
+const dollars = (season: number, share: number) => { const m = share * capOf(season); return m >= 10 ? `$${m.toFixed(1)}M` : `$${m.toFixed(2)}M`; };
+const planOf = (c: NbaCareer) => (c.resign?.season === c.season ? c.resign.plan : {});
+const recordOf = (c: NbaCareer, team: NbaTeam) => c.standings[team.id] as Record82 | undefined;
+const pctOf = (c: NbaCareer, team: NbaTeam) => { const r = recordOf(c, team); return r && r.w + r.l ? winPct(r) : 0.5; };
+// 트레이드 마감 날 (league.ts tradeDay(c, 'deadline')와 같다. 감독은 그 전날까지 트레이드한다)
+const deadlineOf = (c: NbaCareer) => Math.round(c.schedule.reduce((m, f) => Math.max(m, f.day), 0) * TRADE.windowAt.deadline);
+// 연장 요구: 시즌 끝 요구 연봉 어림의 premium배, 시즌이 끝날 때의 나이로 받을 수 있는 가장 긴 연수 (재계약의 연수 상한과 같다)
+export const extensionTerms = (p: NbaPlayer) => ({ salary: Math.min(PAY.max, round4(askNextOf(p) * DEAL.premium)), years: maxYears(p.age + 1) });
+const counterOf = (p: NbaPlayer) => Math.min(PAY.max, round4(askNextOf(p) * DEAL.counter));
+// 연장해도 연봉 총액이 구단주가 허락하는 선 안이다 (재계약과 같은 셈: 지금 연봉 총액에서 그 선수의 연봉을 바꾼다)
+const fitsBudget = (team: NbaTeam, p: NbaPlayer, salary: number) => payroll(team) - p.contract.salary + salary <= budgetOf(team);
+function agree(c: NbaCareer, p: NbaPlayer, salary: number, years: number) {
+  c.resign = { season: c.season, plan: { ...planOf(c), [p.id]: { keep: true, years, salary, agreed: true } } };
+}
+// 낮춘 연봉을 받아들일 확률: 선수가 보는 구단의 매력(팀 성적·구단 수준·뛸 자리)과 사기
+const counterChance = (c: NbaCareer, team: NbaTeam, p: NbaPlayer) => clamp(0.15 + 0.5 * appeal(team, pctOf(c, team), p) + (moraleOf(p) - MORALE.base) / 100, 0.1, 0.85);
+const losing = (c: NbaCareer, team: NbaTeam) => { const r = recordOf(c, team); return !!r && r.w + r.l >= DEAL.losingGp && winPct(r) < DEAL.losing; };
+// 남아 달라는 설득이 먹힐 확률: 팀 성적, 주전의 리더, 사기
+const stayChance = (c: NbaCareer, team: NbaTeam, p: NbaPlayer) => {
+  const led = starters(team).some((q) => q !== p && traitOf(q) === 'leader');
+  return clamp(0.3 + (pctOf(c, team) - 0.45) + (led ? 0.15 : 0) + (moraleOf(p) - 45) / 100, 0.1, 0.7);
+};
+
+// 구단주의 압박: 신임을 바꾼다 (0~100)
+const addTrust = (c: NbaCareer, d: number) => { c.trust = clamp((c.trust ?? OWNER.start) + d, 0, 100); };
+const youngCore = (team: NbaTeam) => healthyRank(team).slice(0, 8).filter((p) => p.age <= OWNER.call.young).length;
+// 앞날을 위한 시즌이라는 설득이 먹힐 확률: 상위 여덟 명 가운데 젊은 선수가 많을수록
+const pleaChance = (team: NbaTeam) => clamp(0.1 + 0.12 * youngCore(team), 0.1, 0.65);
+
+// 트레이드 약속: 그 선수가 우리 구단을 떠나면 지킨 것이고, 마감 날이 되어도 남아 있으면 어긴 것이다. 하루가 끝날 때마다 본다 (league.ts playDay)
+export function keepPromise(c: NbaCareer) {
+  const pr = c.promise;
+  if (!pr || pr.done || pr.season !== c.season) return;
+  const team = c.userTeamId ? c.teams[c.userTeamId] : null;
+  const p = team?.players.find((x) => x.id === pr.id);
+  if (!team || !p) { pr.done = 'kept'; return; }
+  if (c.phase === 'regular' && c.dayIndex < pr.until) return;
+  pr.done = 'broken';
+  addMorale(p, DEAL.broken);
+  for (const q of team.players) if (q !== p) addMorale(q, DEAL.brokenTeam);
+}
+
 // 구단의 옛 스타 (은퇴한 선수 가운데 이 구단에서 가장 오래 뛴 사람 중 전성기가 가장 높은 사람)
 function legendOf(c: NbaCareer, teamId: string) {
   const ours = c.retired.filter((r) => r.teams.includes(teamId) && r.peakOvr >= 80);
@@ -269,6 +337,94 @@ const EVENTS: Record<EventKey, EventDef> = {
       { label: '따로 불러 사정을 듣는다', hint: '사기가 오릅니다. 다만 다른 선수들이 봐준다고 느낄 수 있습니다.', apply: (x) => { addMorale(x.a, 6); everyone(x, (p) => { if (p !== x.a) addMorale(p, -1); }); x.out.push(`${josa(x.a.name, '은', '는')} 다시는 늦지 않겠다고 약속했습니다.`); } },
     ],
   },
+  extension: {
+    from: '에이전트',
+    title: (a) => `${a.name}의 계약 연장 요청`,
+    body: ({ c, team, a }) => {
+      const t = extensionTerms(a), next = c.season + 1;
+      const stay = restrictedFa(a, next) ? '제한적 FA라 시즌이 끝나고 붙잡아도 남습니다.' : `연장하지 않고 시즌이 끝나 붙잡으면 남을 확률은 지금 성적으로 ${pct(1 - leaveChance(team, recordOf(c, team), a, next))}입니다.`;
+      return [
+        `${a.name}의 에이전트가 찾아왔습니다. "이번 시즌이 끝나면 계약이 끝납니다. 지금 연장해 주면 시장에 나가지 않겠습니다."`,
+        `요구: ${t.years}년, 연봉 ${dollars(next, t.salary)}. 지금 연봉은 ${dollars(c.season, a.contract.salary)}이고, 시즌이 끝나면 부를 연봉을 리그는 ${dollars(next, askNextOf(a))}쯤으로 봅니다. ${stay}`,
+      ];
+    },
+    pickA: (team, c) => healthyRank(team).slice(0, DEAL.top).filter((p) => {
+      const d = planOf(c)[p.id];
+      return p.contract.years === 1 && p.exp >= 1 && !d?.agreed && d?.keep !== false && fitsBudget(team, p, extensionTerms(p).salary);
+    }),
+    options: [
+      { label: '요구대로 연장한다', hint: ({ c, a }) => { const t = extensionTerms(a); return `${t.years}년 ${dollars(c.season + 1, t.salary)}에 합의합니다. 시즌이 끝나면 시장에 나가지 않고 남습니다. 사기가 크게 오릅니다.`; }, apply: (x) => {
+        const t = extensionTerms(x.a);
+        agree(x.c, x.a, t.salary, t.years); addMorale(x.a, 10);
+        x.out.push(`${josa(x.a.name, '과', '와')} ${t.years}년 연장에 합의했습니다. 다음 시즌부터 연봉 ${dollars(x.c.season + 1, t.salary)}입니다.`);
+      } },
+      { label: '연봉을 낮춰 다시 제안한다', hint: ({ c, team, a }) => `${dollars(c.season + 1, counterOf(a))}(부른 연봉의 ${pct(counterOf(a) / extensionTerms(a).salary)})에 같은 연수로 제안합니다. 받아들일 확률은 구단의 매력과 사기로 약 ${pct(counterChance(c, team, a))}입니다. 거절하면 서운해합니다.`, apply: (x) => {
+        const t = extensionTerms(x.a), s = counterOf(x.a);
+        if (x.rng.chance(counterChance(x.c, x.team, x.a))) { agree(x.c, x.a, s, t.years); addMorale(x.a, 4); x.out.push(`${josa(x.a.name, '이', '가')} 받아들였습니다. ${t.years}년, 다음 시즌부터 연봉 ${dollars(x.c.season + 1, s)}입니다.`); }
+        else { addMorale(x.a, -6); x.out.push(`${josa(x.a.name, '은', '는')} 거절했습니다. "시즌이 끝나면 시장의 평가를 받아 보겠습니다."`); }
+      } },
+      { label: '시즌이 끝나고 이야기하자', hint: '지금은 정하지 않습니다. 재계약은 계약·FA 화면에서 정해 두거나 프런트에 맡깁니다. 선수는 조금 서운해합니다.', safe: true, apply: (x) => { addMorale(x.a, -3); x.out.push(`${josa(x.a.name, '은', '는')} 고개를 끄덕였지만 아쉬운 눈치입니다.`); } },
+    ],
+  },
+  tradeRequest: {
+    from: '에이전트',
+    title: (a) => `${a.name}의 트레이드 요구`,
+    body: ({ c, team, a }) => [
+      `${a.name}의 에이전트가 트레이드를 요구했습니다. ${moraleOf(a) >= DEAL.unhappy ? '"우승을 다툴 수 있는 팀에서 뛰고 싶습니다. 이 팀에서는 시간이 없습니다."' : '"선수가 이 팀에서 더는 행복하지 않습니다. 새 출발이 필요합니다."'}`,
+      `트레이드 마감까지 ${deadlineOf(c) - c.dayIndex}일 남았습니다. 계약은 ${a.contract.years}년 남았고 연봉은 ${dollars(c.season, a.contract.salary)}입니다.`,
+    ],
+    pickA: (team, c) => {
+      if (c.dayIndex > deadlineOf(c) - DEAL.notice || c.promise?.season === c.season) return [];
+      const lose = losing(c, team);
+      return healthyRank(team).slice(0, DEAL.top).filter((p, i) => p.exp >= 3 && !p.contract.rookie && (moraleOf(p) < DEAL.unhappy || (lose && i < 3 && p.age >= 27)));
+    },
+    options: [
+      { label: '마감 전까지 트레이드하겠다고 약속한다', hint: ({ c }) => `사기가 오릅니다. 마감(${deadlineOf(c) - c.dayIndex}일 뒤)까지 트레이드하지 못하면 크게 실망하고, 다른 선수들도 감독의 말을 덜 믿게 됩니다.`, apply: (x) => {
+        addMorale(x.a, 8);
+        x.c.promise = { id: x.a.id, name: x.a.name, season: x.c.season, until: deadlineOf(x.c) };
+        x.out.push(`${josa(x.a.name, '은', '는')} 감독의 약속을 믿고 기다리기로 했습니다. 트레이드 화면에서 상대를 찾아보세요.`);
+      } },
+      { label: '남아 달라고 설득한다', hint: ({ c, team, a }) => `받아들이면(약 ${pct(stayChance(c, team, a))}) 요구를 거두고 사기가 오릅니다. 팀 성적이 좋거나 주전에 리더가 있으면 잘 먹힙니다. 아니면 더 서운해합니다.`, apply: (x) => {
+        if (x.rng.chance(stayChance(x.c, x.team, x.a))) { addMorale(x.a, 10); x.out.push(`${josa(x.a.name, '이', '가')} 마음을 돌렸습니다. "한번 더 해 보겠습니다."`); }
+        else { addMorale(x.a, -8); x.out.push(`${josa(x.a.name, '은', '는')} 설득을 듣지 않았습니다.`); }
+      } },
+      { label: '요구를 받아들이지 않는다', hint: '선수의 사기가 떨어집니다. 트레이드는 감독이 원할 때 합니다.', safe: true, apply: (x) => { addMorale(x.a, -10); x.out.push(`${josa(x.a.name, '은', '는')} 굳은 얼굴로 돌아갔습니다.`); } },
+    ],
+  },
+  // 주인공(a)은 형식상 우리 구단의 가장 좋은 선수다. 화면은 이 사건에 선수의 상태를 붙이지 않는다
+  ownerCall: {
+    from: '구단주',
+    title: () => '구단주의 전화',
+    body: ({ c }) => {
+      const r = c.standings[c.userTeamId!], s = goalStatus(c), g = c.goal;
+      if (!r || !s || !g) return ['구단주가 직접 전화를 걸어 왔습니다. "성적이 이래서는 곤란합니다."'];
+      return [
+        `구단주가 직접 전화를 걸어 왔습니다. "${r.w}승 ${r.l}패, 콘퍼런스 ${s.rank}위입니다. 82경기로 치면 ${s.pace}승이에요. 올해 목표는 '${GOAL_LABEL[g.tier]}'${jong(GOAL_LABEL[g.tier]) ? '이었' : '였'}습니다. 어떻게 할 생각입니까?"`,
+        `지금의 신임: ${Math.round(c.trust ?? OWNER.start)}`,
+      ];
+    },
+    pickA: (team, c) => {
+      const s = goalStatus(c), gp = gamesPlayed(c);
+      if (c.ownerCall?.season === c.season || !c.goal || c.goal.tier < 1 || s?.tone !== 'bad' || gp < OWNER.call.from || gp > OWNER.call.to) return [];
+      return healthyRank(team).slice(0, 1);
+    },
+    options: [
+      { label: '목표를 꼭 이루겠다고 약속한다', hint: `신임이 ${OWNER.pledge.now} 오릅니다. 시즌이 끝나 목표에 못 미치면 평가에서 ${-OWNER.pledge.miss}이 더 깎입니다.`, apply: (x) => {
+        addTrust(x.c, OWNER.pledge.now); x.c.ownerCall = { season: x.c.season, pledge: true };
+        x.out.push(`"좋습니다. 그 말을 기억하겠습니다." 신임 +${OWNER.pledge.now}`);
+      } },
+      { label: '앞날을 위한 시즌이라고 설득한다', hint: ({ c, team }) => `받아들이면(약 ${pct(pleaChance(team))}) 목표가 한 단계 낮아집니다('${GOAL_LABEL[Math.max(0, (c.goal?.tier ?? 1) - 1)]}'). 아니면 신임이 5 깎입니다. 상위 여덟 명 가운데 ${OWNER.call.young}세 이하가 많을수록 잘 먹힙니다 (지금 ${youngCore(team)}명).`, apply: (x) => {
+        x.c.ownerCall = { season: x.c.season };
+        if (x.c.goal && x.c.goal.tier > 0 && x.rng.chance(pleaChance(x.team))) { x.c.goal = { ...x.c.goal, tier: x.c.goal.tier - 1 }; addTrust(x.c, -2); x.out.push(`"젊은 선수들을 믿어 보지요." 올해 목표가 '${GOAL_LABEL[x.c.goal.tier]}'${roOf(GOAL_LABEL[x.c.goal.tier])} 바뀌었습니다. 신임 -2`); }
+        else { addTrust(x.c, -5); x.out.push('"변명으로 들립니다." 구단주는 목표를 바꾸지 않았습니다. 신임 -5'); }
+      } },
+      { label: '선수들을 다그치겠다고 한다', hint: '신임이 조금 오르지만, 선수단 전체의 사기가 떨어집니다.', apply: (x) => {
+        x.c.ownerCall = { season: x.c.season }; addTrust(x.c, 2); everyone(x, (p) => addMorale(p, -3));
+        x.out.push('감독이 라커룸에서 목소리를 높였습니다. 선수들의 표정이 굳었습니다. 신임 +2');
+      } },
+      { label: '묵묵히 듣는다', hint: '아무것도 바뀌지 않습니다.', safe: true, apply: (x) => { x.c.ownerCall = { season: x.c.season }; x.out.push('구단주는 할 말을 다 하고 전화를 끊었습니다.'); } },
+    ],
+  },
 };
 
 export const EVENT_KEYS = Object.keys(EVENTS) as EventKey[];
@@ -312,9 +468,10 @@ function partsOf(c: NbaCareer, ev: CareerEvent) {
 export function describeEvent(c: NbaCareer, ev: CareerEvent): EventView | null {
   const x = partsOf(c, ev);
   if (!x) return null;
+  const scene: Scene = { c, team: x.team, a: x.a, b: x.b };
   return {
-    key: ev.key, from: x.def.from, title: x.def.title(x.a, x.b), body: x.def.body({ c, team: x.team, a: x.a, b: x.b }),
-    options: x.def.options.map((o) => ({ label: o.label, hint: o.hint, safe: !!o.safe })),
+    key: ev.key, from: x.def.from, title: x.def.title(x.a, x.b), body: x.def.body(scene),
+    options: x.def.options.map((o) => ({ label: o.label, hint: typeof o.hint === 'function' ? o.hint(scene) : o.hint, safe: !!o.safe })),
   };
 }
 

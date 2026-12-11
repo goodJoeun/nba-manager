@@ -75,7 +75,7 @@ function ourRows(c: NbaCareer, log: OffseasonLog): Row[] {
       const r = c.retired.find((x) => x.id === m.id);
       text = r ? `${r.from}~${r.to} · ${r.gp}경기 평균 ${(r.pts / Math.max(1, r.gp)).toFixed(1)}점${r.titles ? ` · 우승 ${r.titles}번` : ''}` : '';
     } else if (m.kind === 'resign') {
-      text = `${deal(season, m.contract)}${m.restricted ? ' · 우선 협상' : ''}`;
+      text = `${deal(season, m.contract)}${m.extended ? ' · 시즌 중 연장' : m.restricted ? ' · 우선 협상' : ''}`;
     } else if (m.kind === 'leave') {
       const s = signed.get(m.id);
       const after = s ? (s.to === me ? `다시 우리 구단과 ${deal(season, s.contract)}` : `${wa(teamName(c, s.to!))} ${deal(season, s.contract)}`) : nowText(c, m.id);

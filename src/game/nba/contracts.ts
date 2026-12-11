@@ -7,8 +7,9 @@
 //   소프트캡: 자기 선수와의 재계약은 캡을 넘겨도 된다. AI 구단은 사치세 선(taxLine) 아래로만 붙잡는다
 //   트레이드: 트레이드 뒤 캡을 넘는 구단은 보낸 연봉의 125% + 캡의 1%까지만 받는다 (salaryFits). 선수의 가치는 아래 playerWorth
 import { ovrOf } from './player.ts';
+import { winPct } from './playoffs.ts';
 import type { Rng } from '../rng.ts';
-import type { Contract, NbaPlayer, NbaTeam, TeamMode, TradeWindow } from './types.ts';
+import type { Contract, NbaPlayer, NbaTeam, Record82, TeamMode, TradeWindow } from './types.ts';
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 
@@ -65,6 +66,19 @@ export function appeal(team: NbaTeam, winPct: number, p: NbaPlayer) {
   const role = better < 5 ? 0.25 : better < 8 ? 0.1 : -0.1;
   return 0.5 + APPEAL.win * (winPct - 0.5) + 0.25 * ((team.prestige - 50) / 50) + role;
 }
+
+// FA 제도: 1987년 여름(1987-88 시즌을 앞둔 오프시즌)까지는 계약이 끝난 선수도 원 소속 구단이 같은 조건을 내면 붙잡았다 (우선 협상권).
+// 제약 없는 FA는 1988년 단체 협약부터다 (그해 여름 톰 체임버스가 처음으로 옮겼다)
+export const FREE_AGENCY = { restrictedUntil: 1987 };
+// 선수가 움직이는 정도 (시대): 제약 없는 FA가 생긴 뒤에도 1990년대 중반까지는 스타가 거의 옮기지 않았다. 실제로 종합 상위 10명 가운데 이듬해 구단이 바뀐 선수는
+// 시즌당 1984~93 0.11명, 1994~2003 0.30명, 2004~13 1.0명, 2014~24 1.5명이다 (docs/PROGRESS.md '리그 전체 검수'). 구단은 버드 예외로 자기 선수를 캡을 넘겨 붙잡았다.
+// 계약이 끝난 선수가 떠날 확률과 AI 구단이 리그의 스타를 트레이드 시장에 내놓을 확률에 곱한다: from년까지 early, to년에 1
+export const MOVEMENT = { early: 0.1, from: 1998, to: 2006, stars: 10 };
+export const movement = (season: number) => MOVEMENT.early + (1 - MOVEMENT.early) * clamp((season - MOVEMENT.from) / (MOVEMENT.to - MOVEMENT.from), 0, 1);
+// 계약이 끝난 선수가 다른 구단을 찾아 떠날 확률 (제한적 FA가 아니면): 팀 성적·구단 수준·뛸 자리(appeal)와 시대의 이적 활발함(movement).
+// rec: 끝난(시즌 중이면 지금까지의) 이 구단 성적
+export const leaveChance = (team: NbaTeam, rec: Record82 | undefined, p: NbaPlayer, next: number) => (1 - clamp(appeal(team, rec ? winPct(rec) : 0.5, p) + 0.15, 0.15, 0.95)) * movement(next);
+export const restrictedFa = (p: NbaPlayer, next: number) => !!p.contract.rookie || next <= FREE_AGENCY.restrictedUntil;
 
 // 트레이드의 연봉 맞추기 (실제 규칙의 간단한 판): 트레이드 뒤 연봉 총액이 캡 아래면 얼마든 받고, 넘으면 보낸 연봉의 match배 + extra까지만 받는다
 export const TRADE_CAP = { match: 1.25, extra: 0.01 };
@@ -138,6 +152,16 @@ export function outlook(x: Profile, t: number, peak?: number): number {
   // 지명 순위보다 훨씬 잘하는 젊은 선수(신인 때 이미 92인 3순위)를 직선 그대로 늘이면 몇 해 만에 10씩 떨어진다고 본다.
   // 이미 그 수준에 이르렀다는 뜻이니 덜 클 뿐 떨어지지는 않는다고 본다 (나이로 보는 변화가 0 아래면 그만큼까지)
   return x.ovr + Math.max(d, Math.min(base, 0));
+}
+// 시즌이 끝날 때 부를 연봉의 어림 (리그의 눈: 한 해 뒤의 종합은 outlook, 나이는 한 살 많다). 시즌 중의 재계약 화면과 연장 요청(people.ts)이 쓴다.
+// AI 리그 둘 × 8시즌, 계약 마지막 해의 상위 8명 905명: 실제 요구 연봉 / 어림 = 1.00 (나이대별 0.99~1.02, 흔들림 0.14~0.25).
+// 지금의 요구 연봉(askOf)으로 보면 0.84다 (29~32세 0.72, 33세부터 0.64): 서른이 넘은 선수는 시즌이 끝나면 덜 부른다
+export function askNextOf(p: NbaPlayer) {
+  const ovr = outlook(profileOf(p), 1), age = p.age + 1;
+  const w = age < OUTLOOK.peakAge ? seenWeight(p.exp + 1) : 0;
+  const ahead = GROW_AHEAD[age] ?? 0;
+  const up = w > 0 ? (1 - w) * ahead + w * (p.curve.peak - 1.5 - ovr) : ahead;
+  return fairPay(ovr + up * 0.6 - Math.max(0, age - 30) * 0.8, age);
 }
 // t년 뒤에도 리그에 남아 있을 확률
 export function stayOf(x: Profile, t: number) {

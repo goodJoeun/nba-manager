@@ -1264,6 +1264,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .offer-fields label { display: grid; gap: 6px; }
 .offer-fields label.inline { display: flex; align-items: center; gap: 10px; }
 .offer-fields input[type=range] { width: 100%; }
+.pay-book td.pay-ext { font-style: italic; color: var(--good); }
 @media (max-width: 860px) {
   .pay-book th, .pay-book td { padding-left: 6px; padding-right: 6px; }
   .resign-row { grid-template-columns: 1fr; }

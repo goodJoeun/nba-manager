@@ -13,7 +13,7 @@ import { nameOf } from '@/components/shared/nba';
 // 결정에 얽힌 선수의 지금 상태: 창을 닫고 선수단을 찾아보지 않아도 판단할 수 있게 한 줄씩 보여 준다
 export function EventPeople({ S }: { S: PlayingState }) {
   const c = S.career, ev = c.event;
-  if (!ev || !c.userTeamId) return null;
+  if (!ev || !c.userTeamId || ev.key === 'ownerCall') return null; // 구단주의 전화는 선수의 일이 아니다
   const roster = c.teams[c.userTeamId].players;
   const rank = [...roster].sort((a, b) => ovrOf(b) - ovrOf(a));
   const people = [ev.a, ev.b].flatMap((id) => roster.filter((p) => p.id === id));

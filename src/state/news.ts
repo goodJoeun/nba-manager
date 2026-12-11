@@ -10,6 +10,7 @@ import { ovrOf } from '@/game/nba/player';
 import { dateLabel, ROUND_NAME, seasonLabel } from '@/game/nba/calendar';
 import { HONOR } from '@/game/nba/awards';
 import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
+import { DEAL } from '@/game/nba/people';
 import type { EventOutcome } from '@/game/nba/people';
 
 export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer' | 'owner' | 'contract';
@@ -42,6 +43,7 @@ export interface Snapshot {
   roster: Map<string, { name: string; injured: number; pos: number; age: number; ovr: number }>;
   trades: number; history: number; draftIndex: number; finished: boolean; offers: number;
   goal: string; gp: number; // 구단주의 목표(시즌·구단·등급)와 우리 구단이 치른 경기 수
+  promise: string; // 트레이드를 요구한 선수와의 약속과 그 결과 (people.ts keepPromise)
 }
 
 const userOf = (c: NbaCareer) => c.teams[c.userTeamId!];
@@ -50,10 +52,11 @@ export function snapshot(c: NbaCareer): Snapshot {
     season: c.season, phase: c.phase, round: c.playoffs?.round ?? 0, dayIndex: c.dayIndex,
     roster: new Map(userOf(c).players.map((p) => [p.id, { name: p.name, injured: p.injuredDays, pos: p.pos, age: p.age, ovr: ovrOf(p) }])),
     trades: c.trades?.length ?? 0, history: c.history.length, draftIndex: c.draft?.index ?? 0, finished: !!c.finished, offers: c.offers?.length ?? 0,
-    goal: goalKey(c), gp: gamesPlayed(c),
+    goal: goalKey(c), gp: gamesPlayed(c), promise: promiseKey(c),
   };
 }
 const goalKey = (c: NbaCareer) => (c.goal ? `${c.goal.season}:${c.goal.team}:${c.goal.tier}` : '');
+const promiseKey = (c: NbaCareer) => (c.promise ? `${c.promise.season}:${c.promise.id}:${c.promise.done ?? ''}` : '');
 
 const note = (p: NbaPlayer, extra?: string): NewsPlayer => ({ id: p.id, name: p.name, pos: p.pos, age: p.age, ovr: ovrOf(p), note: extra });
 const names = (c: NbaCareer, ids: string[], rec: TradeRecord) => ids.map((id) => rec.names[id] ?? id).join(', ');
@@ -185,6 +188,8 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
   }
   // 구단주의 중간 점검 (정규 시즌의 반을 치렀다)
   if (before.season === c.season && before.gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { const n = midNews(c); if (n) out.push(n); }
+  // 트레이드를 요구한 선수와의 약속을 지켰는가
+  if (c.promise?.done && c.promise.season === c.season && promiseKey(c) !== before.promise) out.push(promiseNews(c));
   // 시즌 결산 (파이널이 끝났다)과 구단주의 평가
   if (c.history.length > before.history) {
     const s = c.history[c.history.length - 1];
@@ -268,8 +273,20 @@ function resignNews(c: NbaCareer): NewsDraft | null {
     summary: open.length
       ? `${open.length}명을 아직 정하지 않았습니다. 시즌이 끝나면 바로 재계약을 하니, 계약 화면에서 미리 정하세요. 정하지 않은 선수는 프런트가 정합니다.`
       : '모두 정해 두었습니다. 시즌이 끝나면 정한 대로 합니다.',
-    players: list.map((p) => note(p, plan[p.id] ? (plan[p.id].keep ? `붙잡는다 · ${plan[p.id].years}년` : '놓아준다') : '정하지 않음')),
+    players: list.map((p) => { const d = plan[p.id]; return note(p, d ? (d.agreed ? `연장 합의 · ${d.years}년 ${money(c.season + 1, d.salary ?? 0)}` : d.keep ? `붙잡는다 · ${d.years}년` : '놓아준다') : '정하지 않음'); }),
   } as NewsDraft;
+}
+
+// 트레이드를 요구한 선수에게 마감까지 트레이드하겠다고 한 약속의 결과
+function promiseNews(c: NbaCareer): NewsDraft {
+  const pr = c.promise!;
+  const kept = pr.done === 'kept';
+  return {
+    when: dateLabel(c.season, Math.max(0, c.dayIndex - 1)), kind: 'event', from: '라커룸',
+    title: `${josa(pr.name, '과', '와')}의 약속을 ${kept ? '지켰습니다' : '지키지 못했습니다'}`,
+    summary: kept ? `${josa(pr.name, '은', '는')} 바라던 대로 팀을 떠났습니다.` : `트레이드 마감이 지났습니다. ${josa(pr.name, '은', '는')} 크게 실망했고, 다른 선수들도 감독의 말을 덜 믿게 되었습니다.`,
+    lines: kept ? ['트레이드를 요구한 선수에게 마감 전까지 트레이드하겠다고 약속했고, 지켰습니다.'] : [`${pr.name} 사기 ${DEAL.broken}`, `다른 선수들 사기 ${DEAL.brokenTeam}`],
+  };
 }
 
 // 드래프트가 끝나 FA 시장이 열렸다
@@ -358,6 +375,7 @@ function midNews(c: NbaCareer): NewsDraft | null {
 const GRADE_SHORT: Record<number, string> = { 2: '크게 넘어섬', 1: '넘어섬', 0: '목표 달성', [-1]: '조금 못 미침', [-2]: '크게 못 미침' };
 export function reviewNews(c: NbaCareer, r: OwnerReview): NewsDraft {
   const lines = [VERDICT[r.grade], `구단주의 신임: ${signed(r.change)} → ${r.trust} (${trustLabel(r.trust)})`];
+  if (r.pledge) lines.splice(1, 0, r.pledge === 'kept' ? '시즌 중에 구단주에게 한 약속을 지켰습니다.' : `시즌 중에 목표를 약속했지만 지키지 못해 신임이 ${-OWNER.pledge.miss} 더 깎였습니다.`);
   if (r.fired) lines.push(`${ownerOf(c, r.team)}가 감독을 해임했습니다.`, `${(c.jobs?.offers ?? []).map((id) => teamName(c, id)).join(', ')}에서 감독 자리를 제안했습니다. 한 곳을 고르면 그 구단의 감독으로 이번 드래프트부터 맡고, 고르지 않으면 감독 생활을 끝냅니다.`);
   else if (c.firing && r.trust + OWNER.change[-2] <= 0) lines.push('신임이 바닥에 가깝습니다. 다음 시즌에 목표에 크게 못 미치면 해임될 수 있습니다.');
   else if (!c.firing && r.trust === 0) lines.push("신임이 바닥났지만 '해임 없음'으로 시작한 게임이라 자리는 지킵니다.");

@@ -96,7 +96,11 @@ function season(c: NbaCareer, m: Manager, onDay?: () => void) {
       const trust = Math.max(0, Math.min(100, before + OWNER.change[grade]));
       if (r.team !== team || r.goal !== g!.tier || r.result !== result || r.grade !== grade || r.trust !== trust || r.change !== trust - before) issues.push(`${team} ${year}: 평가가 결산과 다르다`);
       if (result >= g!.tier) hits++;
-      if (c.jobs) { firedTimes++; if (!r.fired) issues.push(`${team} ${year}: 해임 표시 없이 제안이 왔다`); day(c, userManager); }
+      if (c.jobs) {
+        firedTimes++; if (!r.fired) issues.push(`${team} ${year}: 해임 표시 없이 제안이 왔다`);
+        day(c, userManager); // 첫 제안을 받는다. 새 구단의 감독으로 오프시즌(드래프트·시장)을 마치고 새 시즌이 열릴 때까지 보낸다
+        while (c.season === year && !c.finished) day(c, userManager);
+      }
     }
   }
   console.log(`  평가 ${reviews}번, 목표 달성 ${hits}번 (${fx(hits / Math.max(1, reviews))}), 해임 ${firedTimes}번`);

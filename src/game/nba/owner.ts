@@ -29,6 +29,10 @@ export const OWNER = {
   jobs: 3, pool: 0.4, // 해임되면 기대치 하위 40%의 구단 가운데 셋이 제안한다
   half: 41, // 이만큼 치르면 구단주가 중간 점검 연락을 한다
   judgeAfter: 10, // 이만큼 치른 뒤부터 목표까지의 형편을 가늠한다
+  // 구단주의 압박 (people.ts의 사건): 성적을 묻는 목표에 못 미치는 형편이면 이만큼 치른 사이에 한 번 연락한다.
+  // 목표를 약속하면 신임이 now만큼 오르고, 시즌이 끝나 목표에 못 미치면 평가에서 miss만큼 더 깎인다. 설득은 상위 여덟 명 가운데 young세 이하가 많을수록 먹힌다
+  call: { from: 20, to: 70, young: 24 },
+  pledge: { now: 3, miss: -8 },
 };
 
 export const VERDICT: Record<number, string> = {
@@ -86,8 +90,10 @@ export function reviewSeason(c: NbaCareer, s: SeasonSummary): OwnerReview | null
   const result = resultOf(line);
   const grade = gradeOf(goal.tier, result, line.wins);
   const before = c.trust ?? OWNER.start;
-  const trust = clamp(before + OWNER.change[grade], 0, 100);
+  const pledged = c.ownerCall?.season === s.season && !!c.ownerCall.pledge; // 시즌 중에 목표를 약속했다
+  const trust = clamp(before + OWNER.change[grade] + (pledged && grade < 0 ? OWNER.pledge.miss : 0), 0, 100);
   const review: OwnerReview = { season: s.season, team: id, goal: goal.tier, result, wins: line.wins, losses: line.losses, grade, change: trust - before, trust };
+  if (pledged) review.pledge = grade < 0 ? 'broken' : 'kept';
   if (c.firing && trust <= 0) review.fired = true;
   c.trust = trust;
   (c.reviews ??= []).push(review);

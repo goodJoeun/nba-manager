@@ -58,6 +58,9 @@ export const TRADE = {
   counter: { steps: 4, beam: 16 }, // 역제안: 고치는 수와 이어 가는 갈래 (counterOffer). 3·4보다 평균 비용이 25~35% 작고 한 건에 10~20ms
 };
 
+// 화면의 감독이 지킬 연봉 총액: 구단주가 허락하는 선. AI 구단이 트레이드로 넘기지 않는 선(tax)과 같아 운영 상태에 따라 다르다 (우승권은 더 쓴다)
+export const budgetOf = (team: NbaTeam) => TRADE.tax[team.mode ?? 'middle'];
+
 // ---------- 운영 상태 ----------
 
 const strengthOf = (team: NbaTeam) => mean(team.players.map(ovrOf).sort((a, b) => b - a).slice(0, 8));

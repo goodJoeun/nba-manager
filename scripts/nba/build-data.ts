@@ -18,7 +18,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readCsv } from './csv.ts';
-import { DATA_DIR, FIRST_POOL, LAST_POOL } from './extract.ts';
+import { DATA_DIR, FIRST_POOL, LAST_POOL, LATE_MIN_MINUTES } from './extract.ts';
 import { derive, toLine, type Derived, type SeasonLine, type StatKey } from './stats.ts';
 import { ARCHETYPE, RATING_KEYS } from '../../src/game/team/generate.ts';
 import { composites, TUNING } from '../../src/game/match/engine.ts';
@@ -202,6 +202,16 @@ const FRESH_FROM = 2025; // 이 해부터의 지명자는 NBA 기록이 없거�
 const FIT_YEARS = [1976, 2014]; // 순위 -> 기대치를 맞출 때 쓰는 지명 연도 (커리어가 끝났거나 전성기를 지난 선수)
 // 아직 뛰는 선수(마지막 시즌이 activeFrom 이후): until세 전이면 전성기를 내다본다. 한 시즌 출전 minutes분 이상인 시즌이 seasons개면 기록만 믿는다
 const PROJECT = { activeFrom: 2025, until: 27, minutes: 500, seasons: 4, damp: 0.95, minDecline: 31 }; // damp: 처음 2~4시즌으로 내다본 전성기가 실제보다 평균 1 안팎 낮아(--backtest) 거의 그대로 더한다
+// 내다본 전성기의 흩어짐(outlook): 내다본 값 하나는 기대값이라, 그대로 쓰면 최근 풀에서 스타가 실제의 절반만 나온다. 그래서 그때 비슷한 처지였던
+// 선수들(from~to년 지명, 처음 k시즌까지만 있다고 친 것)이 그 뒤 실제로 얼마나 컸는지의 분포를 함께 적고, 이 세계의 값은 세계마다 그 안에서 고른다 (src/game/nba/pool.ts).
+// 스물일곱을 넘겨 더 내다보지 않는 선수도 until세까지는 몇 해 더 좋은 시즌이 남아 있다 (그때까지 80~85였던 선수의 전성기는 27세에서 평균 2.1, 28세에서 1.1, 29세에서 0.8 더 오른다).
+// 처지: 나이, 출전이 충분했던 시즌의 수, 내다본 전성기, 내다본 전성기와 이미 보여 준 수준의 차이. scale로 나눈 거리가 가까운 near명을 쓴다
+const OUTLOOK = {
+  from: 1996, to: 2014, until: 31, near: 80,
+  scale: { age: 1.5, big: 1, peak: 6, gap: 3 },
+  at: [0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98], // 적는 분위. 게임은 사이를 직선으로 잇는다 (pool.ts OUTLOOK_AT과 같아야 한다)
+  byPick: 0.35, // 아직 기록이 없는 지명자: 지명 순위의 로그가 이만큼 안인 선수들의 실제 전성기를 그대로 쓴다
+};
 const GROWTH_PAIR_MP = 800; // 나이별 성장을 잴 때 두 시즌 모두 이만큼은 뛴 선수만 본다
 // 성장 비중: 자기 전성기 모양 쪽으로 자라는 몫(own)과 모두 같은 비중(GROW_W)의 몫. own이 1이면 전성기 모양만 따른다.
 // 전성기가 실제보다 높게 정해진 세계(±2, 기대치)에서도 한두 능력치만 치솟지 않게 조금 섞는다.
@@ -232,20 +242,24 @@ export const seasonsOf = new Map<string, SeasonLine[]>();
 for (const line of readCsv(join(DATA_DIR, 'seasons.csv')).map(toLine)) {
   (seasonsOf.get(line.id) ?? seasonsOf.set(line.id, []).get(line.id)!).push(line);
 }
+// 요즘 데뷔해 아직 자리를 잡지 않은 미지명 선수 (extract.ts LATE_PACE로 든 선수). 풀에는 들지만, 모두의 평균으로 정하는 기준
+// (몸무게·리그 자유투·나이별 성장·볼 점유의 평균)에는 넣지 않는다. 넣으면 해마다 바뀌는 이 몇 명 때문에 옛 선수들의 능력치까지 1씩 움직인다
+const newcomers = new Set(players.filter((p) => !p.draft && p.set !== 'roster1984' && Number(p.set.replace('draft', '')) > 1990
+  && (seasonsOf.get(p.id) ?? []).reduce((s, x) => s + (x.mp ?? 0), 0) < LATE_MIN_MINUTES).map((p) => p.id));
 const league = new Map<string, { mean: number; sd: number }>();
 for (const r of readCsv(join(DATA_DIR, 'league.csv'))) league.set(`${r.season}|${r.pos}|${r.stat}`, { mean: Number(r.mean), sd: Number(r.sd) });
 // 시즌마다 리그 자유투 성공률 (모든 선수의 합)
 const leagueFt = new Map<number, number>();
 {
   const t = new Map<number, [number, number]>();
-  for (const list of seasonsOf.values()) for (const s of list) { const x = t.get(s.season) ?? [0, 0]; x[0] += s.ftm ?? 0; x[1] += s.fta ?? 0; t.set(s.season, x); }
+  for (const [id, list] of seasonsOf) if (!newcomers.has(id)) for (const s of list) { const x = t.get(s.season) ?? [0, 0]; x[0] += s.ftm ?? 0; x[1] += s.fta ?? 0; t.set(s.season, x); }
   for (const [y, [m, a]] of t) if (a) leagueFt.set(y, m / a);
 }
 // 시즌마다 리그 자유투 시도 비율 (야투 대비, 모든 선수의 합)
 const leagueFtr = new Map<number, number>();
 {
   const t = new Map<number, [number, number]>();
-  for (const list of seasonsOf.values()) for (const s of list) { const x = t.get(s.season) ?? [0, 0]; x[0] += s.fta ?? 0; x[1] += (s.fg2a ?? 0) + (s.fg3a ?? 0); t.set(s.season, x); }
+  for (const [id, list] of seasonsOf) if (!newcomers.has(id)) for (const s of list) { const x = t.get(s.season) ?? [0, 0]; x[0] += s.fta ?? 0; x[1] += (s.fg2a ?? 0) + (s.fg3a ?? 0); t.set(s.season, x); }
   for (const [y, [a, f]] of t) if (f) leagueFtr.set(y, a / f);
 }
 const awardsOf = new Map<string, { season: number; award: string; value: number }[]>();
@@ -257,7 +271,7 @@ const overrides: Record<string, Override> = JSON.parse(readFileSync(join(DATA_DI
 // 몸무게: 키에 비해 얼마나 무거운가 (같은 시대 선수로 직선을 맞춘 나머지의 z점수). 선수들이 해마다 무거워져 시대를 나눠 맞춘다
 const ERA_OF = (p: PlayerRow) => { const y = p.set === 'roster1984' ? 1984 : Number(p.set.replace('draft', '')); return y <= 1990 ? 0 : y <= 2005 ? 1 : 2; };
 const fits = [0, 1, 2].map((era) => {
-  const bodies = players.filter((p) => p.ht && p.wt && ERA_OF(p) === era);
+  const bodies = players.filter((p) => p.ht && p.wt && ERA_OF(p) === era && !newcomers.has(p.id));
   const mx = mean(bodies.map((p) => p.ht!)), my = mean(bodies.map((p) => p.wt!));
   const b = bodies.reduce((s, p) => s + (p.ht! - mx) * (p.wt! - my), 0) / bodies.reduce((s, p) => s + (p.ht! - mx) ** 2, 0);
   const a = my - b * mx;
@@ -569,6 +583,8 @@ interface Built {
   p: PlayerRow; pos: number; age: number; level: number; ratings: Ratings; tweaks: Partial<Ratings>;
   target: number; peak: number; peakAge: number; declineAge: number; ceiling?: number; shortfall?: 'injury' | 'other';
   estimated?: boolean; arrives?: number; trait?: TraitKey; consistency: number; retire?: number; projected?: boolean;
+  outlook?: number[]; // 이 세계의 전성기를 고를 분포 (OUTLOOK.at의 분위마다의 전성기). 아직 다 크지 않은 선수만
+  hope?: number; // 로터리 지명자에게 걸렸던 기대 (지명 순위의 기대 전성기). outlook에서 크게 못 미친 값이 나오면 ceiling이 된다
   shotsRaw: number; shots: number; mp: number;
   stealsRaw: number; steals: number; stlMp: number;
   threesRaw: number; threes: number; modelOdds: number; nowOdds: number; fga: number; fg3a: number;
@@ -581,6 +597,7 @@ interface Built {
 function growthByAge() {
   const sum = new Map<number, { s: number; n: number }>();
   for (const p of players) {
+    if (newcomers.has(p.id)) continue;
     const list = seasonsOf.get(p.id) ?? [];
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1], b = list[i];
@@ -608,6 +625,37 @@ function project(p: PlayerRow, c: { peak: number; peakAge: number; declineAge: n
   const w = Math.min(1, list.filter((s) => (s.mp ?? 0) >= PROJECT.minutes).length / PROJECT.seasons);
   const peak = Math.max(c.peak, w * (recent + ahead) + (1 - w) * Math.max(recent + ahead, pickPeak));
   return { peak: Math.min(99, peak), peakAge: Math.max(c.peakAge, PROJECT.until), declineAge: Math.max(c.declineAge, PROJECT.minDecline), projected: true };
+}
+
+// 비슷한 처지였던 선수들의 그 뒤 (OUTLOOK). error = 실제 전성기 - 그때 내다본 전성기
+interface Case { id: string; year: number; age: number; big: number; peak: number; gap: number; error: number }
+const bigSeasons = (id: string) => (seasonsOf.get(id) ?? []).filter((s) => (s.mp ?? 0) >= PROJECT.minutes).length;
+function pastCases(curves: Map<string, ReturnType<typeof curveOf>>, growth: Map<number, number>, expPeak: (pick: number) => number): Case[] {
+  const cases: Case[] = [];
+  for (const p of players) {
+    const year = Number(p.set.replace('draft', ''));
+    const full = seasonsOf.get(p.id) ?? [], real = curves.get(p.id);
+    if (!(year >= OUTLOOK.from && year <= OUTLOOK.to) || !real) continue;
+    for (let k = 1; k <= full.length && full[k - 1].age! < OUTLOOK.until; k++) {
+      seasonsOf.set(p.id, full.slice(0, k));
+      const part = curveOf(p, 0);
+      const proj = part ? project(p, part, growth, expPeak(p.draft?.pick ?? 60)) : null;
+      if (part && proj) cases.push({ id: p.id, year, age: full[k - 1].age!, big: bigSeasons(p.id), peak: proj.peak, gap: proj.peak - part.peak, error: real.peak - proj.peak });
+    }
+    seasonsOf.set(p.id, full);
+  }
+  return cases;
+}
+const quantilesOf = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return OUTLOOK.at.map((q) => { const i = q * (s.length - 1), k = Math.floor(i); return s[k] + (s[Math.min(s.length - 1, k + 1)] - s[k]) * (i - k); });
+};
+// 이미 보여 준 수준(floor) 아래로는 내려가지 않는다
+function outlookOf(cases: Case[], c: Omit<Case, 'id' | 'year' | 'error'>, floor: number): number[] {
+  const S = OUTLOOK.scale;
+  const far = (x: Case) => ((x.age - c.age) / S.age) ** 2 + ((x.big - c.big) / S.big) ** 2 + ((x.peak - c.peak) / S.peak) ** 2 + ((x.gap - c.gap) / S.gap) ** 2;
+  const near = cases.map((x) => ({ x, d: far(x) })).sort((a, b) => a.d - b.d).slice(0, OUTLOOK.near);
+  return quantilesOf(near.map(({ x }) => x.error)).map((e) => Math.round(clamp(c.peak + e, floor, 99)));
 }
 
 // 성장 비중: 가장 좋았던 세 시즌의 개성으로 전성기 종합(peak)에 맞춘 능력치를 풀고, 들어올 때의 능력치(now)에서 그쪽으로의 차이를 비중으로 쓴다.
@@ -657,6 +705,10 @@ function main() {
   const expPeak = fitByPick(drafted.map((p) => ({ pick: p.draft!.pick, v: curves.get(p.id)!.peak })));
   const expRookie = fitByPick(drafted.map((p) => ({ pick: p.draft!.pick, v: rookieOvr(p)! })));
   const growth = growthByAge();
+  const cases = pastCases(curves, growth, expPeak);
+  // 아직 기록이 없는 지명자의 분포: 비슷한 순위로 뽑힌 선수들의 실제 전성기 (NBA에서 못 뛴 선수는 추정값)
+  const byPick = (pick: number) => quantilesOf(players.filter((p) => p.draft && p.set === `draft${p.draft.year}` && p.draft.year >= OUTLOOK.from && p.draft.year <= OUTLOOK.to
+    && Math.abs(Math.log(p.draft.pick / pick)) <= OUTLOOK.byPick).map((p) => curves.get(p.id)?.peak ?? Math.max(ESTIMATE.minPeak, expPeak(p.draft!.pick) + ESTIMATE.peak))).map(Math.round);
 
   for (const p of players) {
     const o = overrides[p.id] ?? {};
@@ -721,9 +773,16 @@ function main() {
       fga: usgWindow.reduce((s, x) => s + x.w * ((x.s.fg2a ?? 0) + (x.s.fg3a ?? 0)), 0), fg3a: usgWindow.reduce((s, x) => s + x.w * (x.s.fg3a ?? 0), 0),
       grow,
     };
+    const lastAge = seasons.at(-1)?.age;
+    if (!isRoster(p) && o.peak == null) {
+      const shown = curve?.peak ?? 0;
+      if (projection && lastAge! < OUTLOOK.until) b.outlook = outlookOf(cases, { age: lastAge!, big: bigSeasons(p.id), peak: projection.peak, gap: projection.peak - shown }, shown);
+      else if (estimated && fresh && p.draft) b.outlook = byPick(p.draft.pick);
+      if (b.outlook?.every((x) => x === b.outlook![0])) delete b.outlook; // 이미 다 큰 선수
+      if (b.outlook && p.draft && p.draft.pick <= 14) b.hope = Math.round(expPeak(p.draft.pick));
+    }
     if (!isRoster(p) && p.draft && p.debut != null && p.debut > p.draft.year) b.arrives = p.debut;
     // 실제로 은퇴한 나이 (마지막 시즌이 끝난 선수만): 이 세계의 은퇴를 실제 쪽으로 조금 끌어당긴다 (src/game/nba/aging.ts)
-    const lastAge = seasons.at(-1)?.age;
     if (p.last != null && p.last < PROJECT.activeFrom && lastAge != null) b.retire = lastAge;
 
     // 기대에 못 미친 로터리 지명자
@@ -791,14 +850,14 @@ function main() {
 
   // 볼 점유 필요도와 오프볼 가치 (BALL): 기록이 없는 선수는 같은 포지션 선수들의 평균
   const ball: Record<string, [number, number]> = existsSync(BALL) ? JSON.parse(readFileSync(BALL, 'utf8')) : {};
-  const known = built.filter((b) => ball[b.p.id]);
+  const known = built.filter((b) => ball[b.p.id] && !newcomers.has(b.p.id));
   for (const b of built) {
     const same = known.filter((x) => x.pos === b.pos).map((x) => ball[x.p.id]);
     const r2 = (x: number) => Math.round(100 * x) / 100;
     b.ball = overrides[b.p.id]?.ball ?? ball[b.p.id] ?? (same.length ? [r2(mean(same.map((v) => v[0]))), r2(mean(same.map((v) => v[1])))] : undefined);
   }
 
-  if (process.argv.includes('--backtest')) backtest(curves, growth, expPeak);
+  if (process.argv.includes('--backtest')) backtest(curves, growth, expPeak, cases);
 
   writeRosters(built.filter((b) => isRoster(b.p)));
   writeDraftClasses(built.filter((b) => !isRoster(b.p)));
@@ -806,7 +865,9 @@ function main() {
 }
 
 // 전성기 내다보기의 검증: 2006~2014년 지명자를 처음 k시즌까지만 있다고 치고 내다본 전성기를 실제 전성기와 견준다
-function backtest(curves: Map<string, ReturnType<typeof curveOf>>, growth: Map<number, number>, expPeak: (pick: number) => number) {
+// 그리고 분포(outlook)의 검증: 2004~2014년의 시즌마다 그때까지의 기록만 있다고 치고, 여섯 해 안에 지명된 선수들의 분포를 만들어(같은 해 지명자의 사례는 뺀다)
+// 거기서 나오는 스타의 수를 실제로 된 스타의 수와 견준다
+function backtest(curves: Map<string, ReturnType<typeof curveOf>>, growth: Map<number, number>, expPeak: (pick: number) => number, cases: Case[]) {
   console.log('[나이별 한 해 성장] ' + [...growth].sort((a, b) => a[0] - b[0]).map(([a, d]) => `${a}세 ${d.toFixed(1)}`).join(' · '));
   for (const k of [1, 2, 3, 4]) {
     const errs: number[] = [];
@@ -824,6 +885,30 @@ function backtest(curves: Map<string, ReturnType<typeof curveOf>>, growth: Map<n
     const m = mean(errs), sd = Math.sqrt(mean(errs.map((e) => (e - m) ** 2)));
     console.log(`  처음 ${k}시즌으로 내다본 전성기 - 실제: 평균 ${m.toFixed(1)} · 표준편차 ${sd.toFixed(1)} (${errs.length}명)`);
   }
+  const at = OUTLOOK.at, marks = [90, 85, 80, 75];
+  const sum = { real: marks.map(() => 0), one: marks.map(() => 0), spread: marks.map(() => 0) };
+  let n = 0, inside = 0, below = 0, above = 0;
+  for (let now = 2004; now <= 2014; now++) for (const p of players) {
+    const year = Number(p.set.replace('draft', ''));
+    const full = seasonsOf.get(p.id) ?? [], real = curves.get(p.id);
+    if (!(year > now - 6 && year <= now) || !real) continue;
+    const seen = full.filter((s) => s.season <= now);
+    if (!seen.length || seen.at(-1)!.season < now || seen.at(-1)!.age! >= OUTLOOK.until) continue;
+    seasonsOf.set(p.id, seen);
+    const part = curveOf(p, 0), proj = part ? project(p, part, growth, expPeak(p.draft?.pick ?? 60)) : null;
+    const c = { age: seen.at(-1)!.age!, big: bigSeasons(p.id), peak: proj?.peak ?? 0, gap: (proj?.peak ?? 0) - (part?.peak ?? 0) };
+    seasonsOf.set(p.id, full);
+    if (!part || !proj) continue;
+    const q = outlookOf(cases.filter((x) => x.year !== year), c, part.peak);
+    const value = (u: number) => { let i = 0; while (i < at.length - 2 && u > at[i + 1]) i++; return Math.round(q[i] + ((q[i + 1] - q[i]) * (clamp(u, at[0], at[at.length - 1]) - at[i])) / (at[i + 1] - at[i])); };
+    const draws = Array.from({ length: 100 }, (_, i) => value((i + 0.5) / 100));
+    marks.forEach((m, i) => { sum.real[i] += +(Math.round(real.peak) >= m); sum.one[i] += +(Math.round(proj.peak) >= m); sum.spread[i] += draws.filter((x) => x >= m).length / 100; });
+    n++; const r = Math.round(real.peak); if (r < q[1]) below++; else if (r > q[5]) above++; else inside++;
+  }
+  const row = (xs: number[]) => marks.map((m, i) => `${m}+ ${(xs[i] / 11).toFixed(1)}`).join(' · ');
+  console.log(`  분포(outlook)의 검증: 2004~2014년에 각각 서서 본 여섯 해 치 젊은 선수 (모두 ${n}명). 전성기가 높은 선수 수 (한 해에 서서 본 평균)`);
+  console.log(`    실제            ${row(sum.real)}\n    내다본 값 하나   ${row(sum.one)}\n    분포에서 고르면   ${row(sum.spread)}`);
+  console.log(`    실제 전성기가 분포의 10~90% 안 ${(100 * inside / n).toFixed(0)}% (아래 ${(100 * below / n).toFixed(0)}%, 위 ${(100 * above / n).toFixed(0)}%)`);
 }
 
 // ---------- 파일 쓰기 ----------
@@ -854,6 +939,8 @@ function extras(b: Built, roster: boolean) {
   if (b.grow) e.push(`grow: [${b.grow.join(', ')}]`);
   if (b.ball) e.push(`ball: [${b.ball.join(', ')}]`);
   if (b.estimated) e.push('estimated: true');
+  if (b.outlook) e.push(`outlook: [${b.outlook.join(', ')}]`);
+  if (b.hope != null) e.push(`hope: ${b.hope}`);
   return e.length ? `, { ${e.join(', ')} }` : '';
 }
 

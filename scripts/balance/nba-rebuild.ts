@@ -86,6 +86,7 @@ function smartManager(history: boolean, trades = true): Manager {
       const view = (x: (typeof pool)[number]) => {
         if (!history) return (scouted[x.spec.id] ?? 0) >= 2 ? x.seenPeak[team.id] : publicView(x.spec, classSize, c.board?.offsets ?? {});
         const s = x.spec;
+        if (s.expected != null) return s.expected; // 아직 역사가 끝나지 않은 선수는 이 세계에서 얼마나 클지 모른다
         const ceiling = Math.max(s.peak, s.ceiling ?? s.peak);
         return s.peak + (ceiling - s.peak) * (s.shortfall === 'injury' ? 0.8 : 0.5);
       };

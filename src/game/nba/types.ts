@@ -124,6 +124,11 @@ export interface ProspectSpec {
   trait?: TraitKey; // 성격 (data-src/overrides.json). 없으면 꾸준함 (people.ts의 traitOf). 고교 판처럼 무작위로 주면 AI 리그의 성장·부상·승부처가 바뀐다
   estimated?: true; // NBA 기록이 없어 지명 순위로 추정한 선수 (지명되고도 NBA에서 뛰지 못한 선수 등)
   retire?: number; // 실제로 은퇴한 시즌의 나이 (은퇴한 선수만). 이 세계의 은퇴를 실제 쪽으로 조금 끌어당긴다 (aging.ts)
+  // 아직 다 크지 않은 실제 선수 (서른까지의 현역): peak는 지금까지의 기록으로 내다본 기대값이고, outlook은 비슷한 처지였던 선수들이
+  // 그 뒤 실제로 닿은 전성기의 분포다 (분위는 pool.ts OUTLOOK.at). 세계마다 그 안에서 하나를 골라 peak로 삼는다 (pool.ts settle)
+  outlook?: number[];
+  hope?: number; // 로터리 지명자에게 걸렸던 기대. 고른 값이 크게 못 미치면 ceiling이 된다
+  expected?: number; // pool.ts가 고른 뒤에 남기는 본디의 기대값 (실제 역사와 견줄 때 쓴다)
   gen?: true; // 이 세계가 만든 선수 (2027년 드래프트부터, pool.ts). 실제 역사가 없다: 선수의 realId·real을 두지 않는다
   mock?: number; // 생성 선수의 예상 지명 순위 (드래프트 평판이 실제 선수의 실제 지명 순위처럼 참고한다. 미지명으로 올 선수는 없다)
   // 성장 비중 (player.ts GROW_KEYS 순서): 들어올 때의 능력치에서 실제 전성기 시즌들의 능력치 모양 쪽으로 자라게 한다 (build-data.ts).

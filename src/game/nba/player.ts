@@ -94,7 +94,7 @@ export function playerFromSpec(spec: ProspectSpec | RosterSpec, o: MakeOptions):
     real: {
       pick: 'real' in spec ? spec.real?.pick : (spec as RosterSpec).draft?.pick,
       teamId: 'real' in spec ? spec.real?.teamId : (spec as RosterSpec).draft?.teamId,
-      peak: spec.peak, ceiling: spec.ceiling, retire: spec.retire,
+      peak: spec.expected ?? spec.peak, ceiling: spec.expected == null ? spec.ceiling : undefined, retire: spec.retire,
     },
     contract: o.contract, since: o.season, stats: emptyStats(), career: [],
   };

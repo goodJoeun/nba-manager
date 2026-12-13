@@ -9,6 +9,9 @@
 //   3) 능력치의 개성·블록·성장 비중·볼 점유·슛 성향은 주 본과, 순위가 비슷한 같은 포지션의 다른 선수(부 본)를 섞는다 (MIX.other).
 //      실제 선수를 이름만 바꿔 되살리지 않는다
 //   4) 이름은 실제 선수들의 이름과 성을 따로 골라 잇는다 (영문과 한글을 함께 가져온다). 실제 선수와 같은 이름, 이 세계에서 이미 쓴 이름은 다시 고른다
+// 실제 풀에서도 아직 다 크지 않은 선수(서른까지의 현역, 2015년 지명자부터)의 끝은 이 세계가 정한다 (settle): 데이터의 전성기는 지금까지의 기록으로
+// 내다본 기대값이라 그대로 쓰면 스타가 실제의 절반만 나온다. 비슷한 처지였던 선수들이 그 뒤 실제로 얼마나 컸는지의 분포(outlook)에서 세계마다 하나를 고른다.
+// 전성기 나이와 하락 나이도 그만큼 컸던 실제 선수의 것을 쓴다 (내다본 값은 모두 27세·31세라, 후보 선수까지 오래 버텨 리그가 부풀었다).
 // 예상 지명 순위(mock)는 주 본의 실제 지명 순위다. 실제 선수의 실제 지명 순위처럼 드래프트 평판이 참고한다 (draft.ts byPickOf)
 import { makeRng, type Rng } from '../rng.ts';
 import { RATING_KEYS } from '../team/generate.ts';
@@ -27,6 +30,15 @@ export const POOL = {
   other: [0.2, 0.4] as [number, number], // 부 본을 섞는 몫 (이 사이에서 고른다)
   noise: { level: 1.5, peak: 1, tweak: 1.5 }, // 주 본에서 흔드는 정도 (표준편차). 전성기를 크게 흔들면 위쪽 꼬리가 실제보다 두꺼워진다 (이 세계에서 선수가 들어올 때 draft.ts rollPeak가 한 번 더 흔든다)
   firstFrom: 1995, // 이름은 이 해부터의 드래프트 풀에서 (요즘 이름), 성은 모든 실제 선수에서
+};
+
+// 아직 다 크지 않은 실제 선수의 전성기를 고르는 법
+export const OUTLOOK = {
+  at: [0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98], // outlook에 적힌 값들의 분위 (scripts/nba/build-data.ts OUTLOOK.at과 같다)
+  short: 7, // 로터리 지명자가 기대(hope)에 이보다 더 못 미치면 다른 해의 '기대에 못 미친 선수'처럼 기대치를 적는다 (build-data.ts CEILING_GAP과 같다)
+  injury: 0.5, // 그 까닭이 부상인 몫 (1996~2016년 지명자의 실제 몫. 까닭이 이미 드러난 선수는 그대로 둔다)
+  curves: [2000, 2014] as [number, number], // 전성기 나이·하락 나이를 빌려 오는 실제 드래프트의 해 (커리어가 거의 드러난 해)
+  now: 2026, // 데이터가 아는 마지막 시즌: 그때까지 뛰고 있는 선수다
 };
 
 interface Template { spec: ProspectSpec; year: number }
@@ -76,9 +88,34 @@ function names() {
 const pickOne = <T>(rng: Rng, xs: T[]) => xs[Math.floor(rng.next() * xs.length)];
 const mix = (a: number | undefined, b: number | undefined, w: number, none = 0) => (a ?? none) * (1 - w) + (b ?? none) * w;
 
+// 나이 곡선의 본: 커리어가 드러난 실제 선수의 [드래프트 나이, 전성기, 전성기 나이, 하락 나이]
+let curveCache: [number, number, number, number][] | null = null;
+const knownCurves = () => (curveCache ??= Array.from({ length: OUTLOOK.curves[1] - OUTLOOK.curves[0] + 1 }, (_, i) => DRAFT_CLASSES[OUTLOOK.curves[0] + i].prospects).flat()
+  .filter((s) => !s.outlook && !s.estimated).map((s) => [s.age, s.peak, s.peakAge, s.declineAge]));
+
+// 아직 역사가 끝나지 않은 실제 선수의 이 세계에서의 전성기. 끝난 선수는 그대로 둔다
+function settle(rng: Rng, spec: ProspectSpec, year: number): ProspectSpec {
+  if (!spec.outlook) return spec;
+  const at = OUTLOOK.at, u = clamp(rng.next(), at[0], at[at.length - 1]);
+  let i = 0;
+  while (i < at.length - 2 && u > at[i + 1]) i++;
+  const peak = Math.round(spec.outlook[i] + ((spec.outlook[i + 1] - spec.outlook[i]) * (u - at[i])) / (at[i + 1] - at[i]));
+  const injury = rng.chance(OUTLOOK.injury);
+  const out: ProspectSpec = { ...spec, peak, expected: spec.peak };
+  delete out.ceiling; delete out.shortfall;
+  if (spec.hope != null && peak < spec.hope - OUTLOOK.short) { out.ceiling = spec.hope; out.shortfall = spec.shortfall ?? (injury ? 'injury' : 'other'); }
+  // 나이 곡선: 드래프트 나이와 전성기가 가장 비슷한 선수들 가운데 하나에게서. 다만 지금도 뛰고 있으니 하락은 지금 나이부터이고, 더 클 선수의 전성기는 아직 오지 않았다
+  const near = knownCurves().map((k) => ({ k, d: Math.abs(k[0] - spec.age) + Math.abs(k[1] - peak) / 2 })).sort((a, b) => a.d - b.d).slice(0, 25);
+  const [, , peakAge, declineAge] = pickOne(rng, near).k;
+  const age = spec.age + OUTLOOK.now - year;
+  out.peakAge = peak > spec.outlook[0] ? Math.max(peakAge, Math.min(age, 28)) : peakAge;
+  out.declineAge = Math.max(declineAge, out.peakAge + 1, age);
+  return out;
+}
+
 // 주 본과 부 본으로 한 명을 만든다
 function makeProspect(rng: Rng, id: string, year: number, main: Template, other: Template | undefined, name: { kr: string; en: string }): ProspectSpec {
-  const a = main.spec, b = other?.spec;
+  const a = settle(rng, main.spec, main.year), b = other?.spec;
   const w = b ? POOL.other[0] + rng.next() * (POOL.other[1] - POOL.other[0]) : 0;
   const tweaks: Partial<Ratings> = {};
   for (const k of RATING_KEYS) {
@@ -147,11 +184,22 @@ function generate(seed: number, year: number, used: Set<string>): DraftClass {
 }
 
 const generated = new Map<string, { cls: DraftClass; used: Set<string> }>();
+const settled = new Map<string, DraftClass>();
 
-// 그해의 드래프트 풀: 실제 역사(2026년까지) 또는 이 세계의 생성 풀. 1984년(이미 끝난 채 시작한다)과 그 전은 없다
+// 그해의 드래프트 풀: 실제 역사(2026년까지, 아직 전성기가 오지 않은 선수의 전성기만 세계마다 다르다) 또는 이 세계의 생성 풀.
+// 1984년(이미 끝난 채 시작한다)과 그 전은 없다
 export function draftClass(seed: number, year: number): DraftClass | undefined {
-  if (year <= REAL_LAST_DRAFT) return DRAFT_CLASSES[year];
   const key = `${seed}-${year}`;
+  if (year <= REAL_LAST_DRAFT) {
+    const real = DRAFT_CLASSES[year];
+    if (!real?.prospects.some((s) => s.outlook)) return real;
+    const hit = settled.get(key);
+    if (hit) return hit;
+    const rng = makeRng(seedOf(seed, year));
+    const cls = { ...real, prospects: real.prospects.map((s) => settle(rng, s, year)) };
+    settled.set(key, cls);
+    return cls;
+  }
   const hit = generated.get(key);
   if (hit) return hit.cls;
   const used = new Set(year - 1 > REAL_LAST_DRAFT ? generatedNames(seed, year - 1) : []);

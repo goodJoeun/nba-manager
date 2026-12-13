@@ -4,7 +4,11 @@
 //      같은 시드면 같은 풀(모듈을 새로 읽어 다시 만든다), 다른 시드면 다른 풀.
 //      수준의 분포가 본으로 쓴 실제 드래프트(2005~2020년)와 같다: 순위 구간별 전성기 평균 ±1.5, 해마다 전성기 85·80·75 넘는 선수 수 ±25%,
 //      풀의 크기·나이·포지션·해외에 남는 선수·기대에 못 미친 선수. 실제 선수의 개성을 그대로 베낀 선수가 없다 (같은 포지션의 가장 가까운 실제 선수와 능력치 개성의 거리)
+//      실제 풀은 사람이 그대로이고, 아직 다 크지 않은 선수의 전성기만 세계마다 다르다 (pool.ts settle): 이미 보여 준 수준 아래로 내려가지 않고,
+//      2021~2026년 풀의 스타 수(시드 백 개 평균)가 커리어가 드러난 2005~2018년 풀의 70% 넘는다 (내다본 값 하나를 그대로 쓰면 47%였다)
 //   2) 시카고를 맡은 감독(손을 놓는다)으로 2026-27 파이널까지 돌리면 결산에서 멈추고, 이어서 하면 2027년 드래프트부터 생성 선수가 뽑힌다
+//      전환기(2026~2032 시즌, 실제 역사의 끝 무렵 들어온 선수들이 리그의 한가운데인 때)에 리그가 얇아지지 않는다:
+//      리그 수준이 실제 역사 마지막 해의 ±0.6 안(구간 평균), 종합 85 넘는 선수가 실제 구간의 70% 넘는다
 //   3) 이어서 마지막 시즌까지 돌린 세계가 실제 역사 구간만큼 건강하다 (실제 구간 2010~2025 시즌과 생성 구간 2033~마지막 시즌을 견준다):
 //      리그 수준(구단별 상위 8명, 로스터 상위 184명)의 1984-85 개막에서의 변화가 실제 역사 마지막 해(real-level.ts)의 ±1 안 (구간 평균. 시즌마다는 ±1.5),
 //      종합 85 넘는 선수 수 ±35%, 로스터의 평균 나이 ±1세, 최다승 55~68·최하위 15~28 (구간 평균), 득점 1위의 평균 득점 ±3,
@@ -35,7 +39,26 @@ const sg = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
 
 // ---------- 1) 생성 풀 ----------
 {
-  check(REAL_LAST_DRAFT === 2026 && draftClass(SEED, 2026) === DRAFT_CLASSES[2026] && !draftClass(SEED, 1984), `실제 드래프트는 ${REAL_LAST_DRAFT}년까지 그대로, 1984년(이미 끝난 채 시작)은 없다`);
+  check(REAL_LAST_DRAFT === 2026 && draftClass(SEED, 2005) === DRAFT_CLASSES[2005] && draftClass(SEED, 2026)!.prospects.every((p, i) => p.id === DRAFT_CLASSES[2026].prospects[i].id) && !draftClass(SEED, 1984), `실제 드래프트는 ${REAL_LAST_DRAFT}년까지 같은 사람들, 1984년(이미 끝난 채 시작)은 없다`);
+  // 아직 다 크지 않은 선수: 세계마다 전성기가 다르다
+  {
+    const years = [2021, 2022, 2023, 2024, 2025, 2026], N = 100;
+    const open = years.flatMap((y) => DRAFT_CLASSES[y].prospects.filter((p) => p.outlook));
+    let star = 0, good = 0, bad = 0;
+    for (let seed = 1; seed <= N; seed++) for (const y of years) draftClass(seed, y)!.prospects.forEach((p, i) => {
+      const raw = DRAFT_CLASSES[y].prospects[i];
+      if (p.peak >= 85) star++;
+      if (p.peak >= 80) good++;
+      if (raw.outlook ? p.peak < raw.outlook[0] || p.peak > raw.outlook.at(-1)! || p.expected !== raw.peak || p.declineAge <= p.peakAge || (p.ceiling != null && p.ceiling <= p.peak) : p !== raw) bad++;
+    });
+    const done = Array.from({ length: 14 }, (_, i) => DRAFT_CLASSES[2005 + i].prospects).flat();
+    const per = (n: number) => n / N / years.length, was = (k: number) => done.filter((p) => p.peak >= k).length / 14;
+    const one = years.flatMap((y) => DRAFT_CLASSES[y].prospects).filter((p) => p.peak >= 85).length / years.length;
+    check(!bad && open.length > 250 && draftClass(1, 2025)!.prospects.some((p, i) => p.peak !== draftClass(2, 2025)!.prospects[i].peak), `2021~2026년 풀에서 아직 다 크지 않은 선수 ${open.length}명의 전성기는 세계마다 다르고, 적어 둔 분포를 벗어나지 않는다 (어긋난 것 ${bad})`);
+    check(per(star) >= 0.7 * was(85) && per(good) >= 0.7 * was(80) && per(star) <= 1.2 * was(85), `2021~2026년 풀의 스타 수가 2005~2018년 풀의 70% 넘는다: 해마다 85+ ${per(star).toFixed(2)}/${was(85).toFixed(2)} · 80+ ${per(good).toFixed(2)}/${was(80).toFixed(2)} (내다본 값을 그대로 쓰면 85+ ${one.toFixed(2)})`);
+    const undrafted = [2022, 2023, 2024, 2025].map((y) => DRAFT_CLASSES[y].prospects.filter((p) => !p.real).length);
+    check(undrafted.every((n) => n >= 5), `요즘 풀에도 미지명으로 들어온 실제 선수가 있다 (2022~2025년 ${undrafted.join('·')}명)`);
+  }
   const realNames = new Set([...ROSTERS_1984, ...Object.values(DRAFT_CLASSES).flatMap((x) => x.prospects)].map((s) => s.name.en));
   const ref: ProspectSpec[] = [];
   for (let y = POOL.ref[0]; y <= POOL.ref[1]; y++) ref.push(...DRAFT_CLASSES[y].prospects);
@@ -139,12 +162,14 @@ check(c.season === 2027 && c.phase === 'regular' && cls27.prospects.length >= 60
 // ---------- 3) 끝까지 이어서: 실제 역사 구간만큼 건강한가 ----------
 run((x) => x.history.length > 0 && x.history.at(-1)!.season >= END);
 check(c.history.at(-1)!.season === END, `${END}-${String((END + 1) % 100).padStart(2, '0')} 시즌까지 ${c.history.length}시즌 (${((Date.now() - t0) / 1000).toFixed(0)}초)`);
-const REAL: [number, number] = [2010, 2025], GEN: [number, number] = [2033, END];
+const REAL: [number, number] = [2010, 2025], SHIFT: [number, number] = [2026, 2032], GEN: [number, number] = [2033, END];
 const inW = (s: number, w: [number, number]) => s >= w[0] && s <= w[1];
 const op = (w: [number, number]) => openings.filter((o) => inW(o.season, w));
 const hist = (w: [number, number]) => c.history.filter((h) => inW(h.season, w));
 {
   const realTeam = realChange(TEAM_TOP8, 2025), realLeague = realChange(TOP_184, 2025);
+  const s = op(SHIFT), sl = mean(s.map((o) => o.league)), ss = mean(s.map((o) => o.stars)), rs0 = mean(op(REAL).map((o) => o.stars));
+  check(Math.abs(sl - realLeague) <= 0.6 && ss >= 0.7 * rs0, `전환기(${SHIFT.join('~')} 시즌): 리그 수준의 변화 ${sg(sl)} (실제 마지막 해 ${sg(realLeague)}, ±0.6), 종합 85 넘는 선수 ${f1(ss)}명 (실제 구간 ${f1(rs0)}명의 70% 넘게. 시즌마다 ${s.map((o) => o.stars).join(' ')})`);
   const g = op(GEN);
   const team = mean(g.map((o) => o.team)), league = mean(g.map((o) => o.league));
   check(Math.abs(team - realTeam) <= 1 && g.every((o) => Math.abs(o.team - realTeam) <= 1.5), `구단의 전력(상위 8명)의 1984-85에서의 변화: 생성 구간 평균 ${sg(team)} (실제 마지막 해 ${sg(realTeam)}, 시즌마다 ${g.map((o) => sg(o.team)).join(' ')})`);

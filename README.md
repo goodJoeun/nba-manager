@@ -62,5 +62,5 @@ node scripts/check/nba-deal-event-check.ts    # 4단계 사건: 연장 요청·�
 node scripts/check/nba-talks-check.ts         # 4단계 덧붙임: 재계약의 연봉 협상, 먼저 꺼내는 연장, 시즌 중 영입·방출(남은 연봉), 욕심 많은 감독
 node scripts/check/nba-lineup-check.ts        # 선발 지정(교체·자리 바꾸기·부상·휴식·트레이드·코치진에게 맡기기)과 AI 리그의 공 쓰임 분포(네 시대, 실제 구단과)
 node scripts/check/nba-records-check.ts       # 기록실과 결산: 실제 역사 자료, 43시즌 끝까지, 수상 합계, 드래프트, 감독 생활, 실제와 견주기 (4분쯤)
-node scripts/check/nba-pool-check.ts          # 2027년부터의 생성 선수 풀과 이어서 하기: 풀의 분포, 결산에서 멈춤, 2045-46까지 리그의 건강 (6분쯤)
+node scripts/check/nba-pool-check.ts          # 2027년부터의 생성 선수 풀과 이어서 하기: 풀의 분포, 결산에서 멈춤, 전환기의 별, 2045-46까지 리그의 건강 (10분쯤)
 ```

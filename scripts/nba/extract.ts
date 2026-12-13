@@ -22,6 +22,10 @@ export const ROSTER_SIZE = 12;
 // 1991년부터는 미지명(또는 1984년 이전 지명)으로 늦게 데뷔한 선수 가운데 NBA 통산 출전이 이만큼은 되는 선수만 풀에 넣는다
 // (2010년대 이후의 짧은 계약 선수까지 넣으면 풀이 너무 커진다. 1985~1990년 풀은 손 보정을 마친 그대로 둔다)
 export const LATE_MIN_MINUTES = 1500;
+// 요즘 데뷔해 그만큼 뛸 시간이 아직 없었던 미지명 선수는 [데뷔 뒤 흐른 시즌, 지금까지의 출전 시간]의 속도로 고른다.
+// 2003~2018년에 데뷔한 미지명 선수로 맞췄다: 이 문턱을 넘은 선수의 수가 나중에 1500분을 넘긴 선수의 수(해마다 8명쯤)와 같다.
+// 그대로 1500분으로 거르면 2023년부터의 풀에 미지명 선수가 해마다 5, 4, 0, 0명뿐이라 리그가 얇아졌다. 지난 시즌부터는 뛰지 않은 선수는 빼놓는다
+export const LATE_PACE: [number, number][] = [[0, 0], [1, 300], [2, 650], [3, 1000], [4, 1150], [5, 1300], [6, LATE_MIN_MINUTES]];
 
 // 원본 약칭 -> 게임 구단 id (src/game/nba/data/franchises.ts). 연고지를 옮기거나 이름을 바꿔도 구단 id는 그대로다.
 // 1988~2002년의 샬럿 호니츠(CHH)는 뉴올리언스로 옮겨 간 구단(지금의 펠리컨스)으로, 2004년 창단한 샬럿 밥캐츠(지금의 호니츠)는 CHA로 본다
@@ -107,6 +111,15 @@ function main() {
     }
   }
 
+  // 원본의 마지막 시즌과, 그 시즌이 얼마나 치러졌는가 (시즌 중에 받은 원본이면 1보다 작다)
+  const lastSeason = Math.max(...all.map((s) => s.season));
+  const played = Math.min(1, Math.max(...all.filter((s) => s.season === lastSeason).map((s) => s.g ?? 0)) / 82);
+  const lateMinutes = (id: string, year: number) => {
+    if (seasonsOf.get(id)!.at(-1)!.season < lastSeason - 1) return LATE_MIN_MINUTES;
+    const t = Math.min(LATE_PACE.length - 1, lastSeason - year + played), i = Math.min(LATE_PACE.length - 2, Math.floor(t));
+    return LATE_PACE[i][1] + (LATE_PACE[i + 1][1] - LATE_PACE[i][1]) * (t - i);
+  };
+
   // 드래프트 풀: 그해 1~3라운드 지명자 전원(NBA에서 못 뛴 선수 포함) + 4라운드 이하에서 NBA에서 뛴 선수
   //            + 지명되지 않고(또는 1984년 이전에 지명되고) 그 시즌에 데뷔한 선수
   for (let year = FIRST_POOL; year <= LAST_POOL; year++) {
@@ -116,7 +129,7 @@ function main() {
     const careerMp = (id: string) => (seasonsOf.get(id) ?? []).reduce((s, x) => s + (x.mp ?? 0), 0);
     const late = [...seasonsOf.keys()].filter((id) => {
       const d = draftOf.get(id);
-      return debut(id) === year && !taken.has(id) && (!d || Number(d.season) < FIRST_POOL) && (year <= 1990 || careerMp(id) >= LATE_MIN_MINUTES);
+      return debut(id) === year && !taken.has(id) && (!d || Number(d.season) < FIRST_POOL) && (year <= 1990 || careerMp(id) >= lateMinutes(id, year));
     });
     for (const r of drafted) {
       const d = debut(r.player_id);

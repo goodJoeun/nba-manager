@@ -2,6 +2,7 @@
 // NBA 1984-85 개막 로스터로 경기 내용이 그럴듯한지 본다: 전술에 따른 점수와 3점 비중, 파울·퇴장, 전력 차에 따른 점수 차,
 // 주전들의 출전 시간과 슛 수, 포지션별 3점 비중. 엔진(src/game/match/)을 고친 뒤 이 결과가 크게 바뀌지 않았는지 본다.
 // 고교 판의 원작 데이터로 보던 확인을 3단계에서 NBA 판 구단으로 옮겼다.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createNbaCareer, rotationOf } from '../../src/game/nba/league.ts';
 import { nbaOverall } from '../../src/game/nba/player.ts';
 import { simulateGame } from '../../src/game/match/engine.ts';

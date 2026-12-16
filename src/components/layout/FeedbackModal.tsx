@@ -4,9 +4,10 @@
 // 버그 제보에는 지금 게임 상태(학교·날짜·화면·브라우저)를 덧붙인다. 이름·주소 같은 개인정보는 넣지 않는다.
 import { useState } from 'react';
 import { ModalBox, Seg } from '@/components/shared/ui';
+import { BRAND } from '@/platform/brand';
 
 export const FEEDBACK_TO = 'euny_sky11@naver.com';
-const GAME = 'NBA 매니저';
+const GAME = BRAND.title;
 
 type Kind = 'idea' | 'bug' | 'etc';
 const KINDS: Record<Kind, string> = { idea: '개선 의견', bug: '버그 제보', etc: '기타' };

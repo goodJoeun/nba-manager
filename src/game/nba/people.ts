@@ -302,7 +302,7 @@ const EVENTS: Record<EventKey, EventDef> = {
   rookie: {
     from: '코치진',
     title: (a) => `신인 ${a.name}의 적응`,
-    body: ({ a }) => [`신인 ${josa(a.name, '이', '가')} NBA의 속도와 몸싸움에 좀처럼 적응하지 못하고 있습니다. 여든두 경기의 일정에 벌써 지친 기색입니다.`],
+    body: ({ a }) => [`신인 ${josa(a.name, '이', '가')} 프로 무대의 속도와 몸싸움에 좀처럼 적응하지 못하고 있습니다. 여든두 경기의 일정에 벌써 지친 기색입니다.`],
     pickA: (team) => healthyRank(team).filter((p) => p.exp === 0),
     options: [
       { label: '베테랑을 멘토로 붙인다', hint: '신인의 사기가 오르고 이번 시즌 성장에 조금 더해집니다. 경력 8년 이상의 베테랑이 있어야 합니다.', apply: (x) => {

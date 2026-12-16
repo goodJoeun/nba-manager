@@ -1,0 +1,141 @@
+// Steam(PC) 판의 셸 (RELEASE_PLAN.md 7절, G단계). `next build`가 낸 out/을 창 하나에 띄운다.
+// - out/은 app:// 주소로 읽는다 (정적 내보내기의 /_next/… 같은 절대 경로가 그대로 맞는다)
+// - 세이브와 세계 팩은 사용자 데이터 폴더의 saves/에 JSON 파일로 둔다. Steam 자동 클라우드가 이 폴더를 맞추게 Steamworks 설정에 적는다
+//   (Windows: %APPDATA%/HOOP GM/saves, macOS: ~/Library/Application Support/HOOP GM/saves)
+// - Steam 연동(steamworks.js)은 설치되어 있고 Steam이 켜져 있을 때만 쓴다. 없으면 조용히 넘어간다 (업적만 빠진다)
+// CommonJS로 쓴 것은 빌드 단계 없이 electron이 바로 읽게 하려는 것이다
+const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const { pathToFileURL } = require('node:url');
+
+const OUT = path.join(__dirname, '..', 'out');
+const SAVES = () => path.join(app.getPath('userData'), 'saves');
+const isDev = process.argv.includes('--dev'); // 개발 서버(localhost:5174)를 띄운다
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+
+// ---------- Steam ----------
+let steam = null;
+function startSteam() {
+  try {
+    const steamworks = require('steamworks.js');
+    const appId = Number(process.env.STEAM_APP_ID || readAppId());
+    steam = appId ? steamworks.init(appId) : steamworks.init();
+    steamworks.electronEnableSteamOverlay?.();
+  } catch (e) {
+    steam = null; // steamworks.js가 없거나 Steam이 꺼져 있다
+  }
+}
+function readAppId() {
+  try { return require('node:fs').readFileSync(path.join(process.cwd(), 'steam_appid.txt'), 'utf8').trim(); } catch { return ''; }
+}
+
+// ---------- 저장소 ----------
+// 키를 파일 이름으로: 영문·숫자·-_.:만 남기고 :는 _로 (pack:custom-x → pack_custom-x.json)
+const fileOf = (key) => path.join(SAVES(), `${String(key).replace(/[^A-Za-z0-9._:-]/g, '_').replace(/:/g, '_')}.json`);
+
+// 읽지 못하거나 깨졌으면 .bak을 읽는다
+ipcMain.handle('store:read', async (_e, key) => {
+  for (const f of [fileOf(key), `${fileOf(key)}.bak`]) {
+    try { const s = await fs.readFile(f, 'utf8'); JSON.parse(s); return s; } catch { /* 다음 것 */ }
+  }
+  return null;
+});
+// 쓰다 끊겨도 앞의 세이브가 남게 임시 파일에 쓰고 바꿔 단다
+ipcMain.handle('store:write', async (_e, key, json) => {
+  try {
+    await fs.mkdir(SAVES(), { recursive: true });
+    const file = fileOf(key), tmp = `${file}.tmp`;
+    await fs.writeFile(tmp, json, 'utf8');
+    // 직전 판 하나를 .bak으로 남긴다 (세이브만. 쓰다 깨진 세이브를 손으로 되살릴 수 있다)
+    if (/^career-/.test(String(key))) await fs.copyFile(file, `${file}.bak`).catch(() => {});
+    await fs.rename(tmp, file);
+    return true;
+  } catch {
+    return false;
+  }
+});
+ipcMain.handle('store:remove', async (_e, key) => { try { await fs.rm(fileOf(key), { force: true }); } catch { /* 없으면 그만이다 */ } });
+
+// ---------- 파일 창 ----------
+ipcMain.handle('file:save', async (e, name, text) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return false;
+  try { await fs.writeFile(r.filePath, text, 'utf8'); return true; } catch { return false; }
+});
+ipcMain.handle('file:open', async (e, extensions) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: '파일', extensions: extensions?.length ? extensions : ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try { return { name: path.basename(r.filePaths[0]), text: await fs.readFile(r.filePaths[0], 'utf8') }; } catch { return null; }
+});
+
+ipcMain.on('app:quit', () => app.quit());
+ipcMain.handle('win:fullscreen', (e, on) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!win) return false;
+  win.setFullScreen(typeof on === 'boolean' ? on : !win.isFullScreen());
+  return win.isFullScreen();
+});
+ipcMain.handle('steam:available', () => !!steam);
+ipcMain.on('steam:unlock', (_e, key) => {
+  try { steam?.achievement.activate(String(key)); } catch { /* 업적이 등록되지 않았다 */ }
+});
+
+// ---------- 창 ----------
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1024, minHeight: 640,
+    backgroundColor: '#090c13', title: 'HOOP GM', autoHideMenuBar: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.once('ready-to-show', () => win.show());
+  // 게임 밖 주소(의견 보내기의 mailto 등)는 운영체제에 넘긴다
+  win.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://') && !url.startsWith('http://localhost')) { e.preventDefault(); void shell.openExternal(url); } });
+  // F11: 전체 화면
+  win.webContents.on('before-input-event', (_e, input) => { if (input.type === 'keyDown' && input.key === 'F11') win.setFullScreen(!win.isFullScreen()); });
+  void win.loadURL(isDev ? 'http://localhost:5174/' : 'app://game/index.html');
+  if (process.env.HOOP_SMOKE) smoke(win);
+}
+
+// 꾸린 판이 뜨는지 확인한다 (HOOP_SMOKE=1, scripts/check/steam-smoke.ts): 표지가 그려지고, 저장소에 쓰고 읽고, 세계 고르기가 열리면 결과를 찍고 끝낸다
+function smoke(win) {
+  const done = (r) => { console.log(`SMOKE ${JSON.stringify(r)}`); app.exit(r.ok ? 0 : 1); };
+  setTimeout(() => done({ ok: false, error: '30초 안에 표지가 뜨지 않았다' }), 30000);
+  win.webContents.on('did-finish-load', async () => {
+    try {
+      const r = await win.webContents.executeJavaScript(`(async () => {
+        const wait = async (f, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const x = f(); if (x) return x; await new Promise((r) => setTimeout(r, 100)); } return null; };
+        const title = await wait(() => document.querySelector('.cover-title')?.textContent);
+        const ok1 = await window.hoopNative.store.write('smoke-test', JSON.stringify({ a: 1 }));
+        const back = JSON.parse(await window.hoopNative.store.read('smoke-test') || 'null');
+        await window.hoopNative.store.remove('smoke-test');
+        [...document.querySelectorAll('.cover-item')].find((b) => b.textContent.includes('새로 시작'))?.click();
+        const worlds = await wait(() => document.querySelectorAll('.world-card').length);
+        return { title, store: ok1 && back?.a === 1, worlds, steam: await window.hoopNative.steam.available() };
+      })()`);
+      done({ ok: !!r.title && r.store && r.worlds > 0, ...r });
+    } catch (e) { done({ ok: false, error: String(e) }); }
+  });
+}
+
+app.whenReady().then(() => {
+  // app://game/<경로> → out/<경로>. 폴더면 index.html, 확장자가 없으면 .html을 붙여 본다 (Next 정적 내보내기의 경로)
+  protocol.handle('app', async (req) => {
+    const { pathname } = new URL(req.url);
+    let rel = decodeURIComponent(pathname).replace(/^\/+/, '');
+    if (!rel || rel.endsWith('/')) rel += 'index.html';
+    let file = path.normalize(path.join(OUT, rel));
+    if (!file.startsWith(OUT)) return new Response('', { status: 403 });
+    try { await fs.access(file); } catch { if (!path.extname(file)) file += '.html'; }
+    return net.fetch(pathToFileURL(file).toString());
+  });
+  startSteam();
+  createWindow();
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

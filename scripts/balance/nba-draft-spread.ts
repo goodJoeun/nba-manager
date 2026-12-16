@@ -6,10 +6,11 @@
 //   실제 1순위가 이 세계에서도 1순위인 비율, 실제 1순위의 이 세계 순위 분포
 //   유명한 선수들이 세계마다 어디서 몇 순위로 뽑혔는지 (늦게 뽑힌 스타는 일찍, 높게 뽑힌 실패작은 늦게 뽑히는지)
 // 드래프트 풀과 순서만 보려는 것이라 감독은 모두 AI다.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { createNbaCareer, simulateSeason } from '../../src/game/nba/league.ts';
-import { FRANCHISE, franchiseNick } from '../../src/game/nba/data/franchises.ts';
+import { FRANCHISE, franchiseNick } from '../../data-real/franchises.ts';
 
 interface Pick { id: string; name: string; year: number; pick: number; round: number; teamId: string; realPick?: number; realTeam?: string; peak?: number; best: number }
 interface Result { seed: number; picks: Pick[]; secs: number }

@@ -3,11 +3,13 @@
 // 성능 재기 (?bench): 이 기기에서 무인 시즌이 얼마나 걸리는지 잰다 (RELEASE_PLAN 7절).
 // 한 시즌을 정규 시즌(개막 전 포함)·플레이오프·오프시즌(드래프트, FA, 은퇴, 다음 개막 준비)으로 나눠 잰다.
 // RELEASE_PLAN 7절의 선: '플레이오프까지'(정규) 15초 안, 오프시즌 3초 안이면 Worker를 미룬다.
-// 세계는 시험판 세계(public/trial/world-2026.json, 30개 구단)가 있으면 그것을, 없으면 1984-85 실제 세계를 쓴다.
+// 세계는 기본 세계(worlds/default.pack.json)다.
 // 게임 로직은 메인 스레드에서 돌되 0.2초마다 화면에 틈을 준다. 게임의 건너뛰기(useGame simulate, 0.04초마다 쉰다)보다
 // 쉬는 틈이 적어 '계산에 드는 시간'에 가깝다. 끝에 세이브 크기와 직렬화 시간도 잰다.
 import { useEffect, useRef, useState } from 'react';
-import { createNbaCareer, playDay, resumeNbaCareer } from '@/game/nba/league';
+import { createNbaCareer, playDay } from '@/game/nba/league';
+import { openWorld as openWorldPack } from '@/game/world/world';
+import { builtinDefault } from '@/state/worlds';
 import { seasonLabel } from '@/game/nba/calendar';
 import type { NbaCareer, SeasonPhase } from '@/game/nba/types';
 
@@ -18,12 +20,10 @@ const partOf = (phase: SeasonPhase): Part => (phase === 'preseason' || phase ===
 const sec = (ms: number) => (ms / 1000).toFixed(1);
 const yieldUi = () => new Promise<void>((r) => setTimeout(r, 0));
 
+// 기본 세계(앱에 실린 가상 세계, 30개 구단, 2026-27)에서 잰다
 async function openWorld(): Promise<{ c: NbaCareer; label: string }> {
-  try {
-    const res = await fetch('trial/world-2026.json');
-    if (res.ok) return { c: resumeNbaCareer((await res.json()) as NbaCareer), label: '시험판 세계 (30개 구단, 2026-27)' };
-  } catch { /* 없으면 실제 세계로 */ }
-  return { c: createNbaCareer({ seed: 1 }), label: '실제 세계 (23개 구단, 1984-85)' };
+  openWorldPack(builtinDefault());
+  return { c: createNbaCareer({ seed: 1 }), label: '기본 세계 (30개 구단, 2026-27)' };
 }
 
 export default function Bench() {

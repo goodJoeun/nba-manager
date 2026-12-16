@@ -3,11 +3,12 @@
 //   우승(파이널 결과), 최다승·최소승, MVP·신인왕, 리그 종합(상위 8명 평균의 구단 평균 / 리그 상위 184명 평균),
 //   시대 양상(포제션·3점 시도 비율·3점 성공률: 이 세계 / 실제), 트레이드 수(그 시즌 개막 전 오프시즌 + 시즌 중 + 마감), 한 시즌에 걸린 시간
 // 끝에는 우승 횟수, 실존 선수의 전성기 도달, 연령별 평균 종합, 명예로운 은퇴 선수, 트레이드(시대별 수, 시즌 중에 팀을 옮긴 선수 수와 실제)를 요약한다.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createNbaCareer, leagueLevel, leagueShape, simulateSeason, teamName, teamStrength } from '../../src/game/nba/league.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
 import { eraOf } from '../../src/game/nba/rules.ts';
 import { REAL_MOVERS } from '../nba/real-movers.ts';
-import { FRANCHISE, franchiseNick } from '../../src/game/nba/data/franchises.ts';
+import { FRANCHISE, franchiseNick } from '../../data-real/franchises.ts';
 import type { NbaCareer, NbaPlayer } from '../../src/game/nba/types.ts';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));

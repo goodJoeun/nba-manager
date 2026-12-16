@@ -5,6 +5,7 @@
 // 슛 욕심과 3점 성향은 리그 평균으로 나눠 수준을 건드리지 않는다 (세계의 페이스·3점 비중은 시대 배우기가 맡는다). 파울 얻어 내기는 실제 수준까지 맞춘다.
 // 사용법: node scripts/nba/calibrate-world.ts [세계 수 10] [마지막 시즌 2025] [--dry: 재기만 한다]
 //   한 번 돌린 뒤 build-data.ts로 데이터를 다시 만들고 되풀이한다 (한 번에 10분쯤). 세계의 시드는 101부터다 (확인 스크립트의 시드와 겹치지 않게)
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { createNbaCareer, playDay } from '../../src/game/nba/league.ts';

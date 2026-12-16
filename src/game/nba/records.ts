@@ -1,17 +1,16 @@
 // 기록실과 결산이 쓰는 셈 (계획서 14절 기록실, 15절 5단계 결산). 상태를 바꾸지 않는다.
 //   - 이 세계의 모든 선수: 뛰는 선수(아직 오지 않은 지명 선수 포함), 자유계약 선수, 은퇴한 선수를 한 꼴로 모은다
-//   - 통산 순위: 이 세계(1984-85부터)의 정규 시즌 기록과 수상. 1984-85 전의 실제 기록은 넣지 않는다
+//   - 통산 순위: 이 세계(시작 시즌부터)의 정규 시즌 기록과 수상. 그 전의 실제 기록은 넣지 않는다
 //   - 드래프트: 해마다 지명된 선수와 실제 지명 순위, 그 뒤의 경력
 //   - 감독 생활: 시즌마다 맡은 구단과 성적, 구단주의 평가
-//   - 실제 역사와 견주기: 같은 시즌들의 우승 구단, 구단별 우승, 실제의 큰 선수들이 이 세계에서 받은 상 (data/history.ts)
+//   - 실제 역사와 견주기: 같은 시즌들의 우승 구단, 구단별 우승, 실제의 큰 선수들이 이 세계에서 받은 상 (팩의 history. 없으면 꺼진다)
 import { HONOR } from './awards.ts';
-import { FRANCHISE, franchiseName } from './data/franchises.ts';
-import { REAL_SEASONS } from './data/history.ts';
+import { franchise, franchiseName, hasFranchise, leagueShort, realHistory } from '../world/world.ts';
 import { ovrOf } from './player.ts';
 import type { NbaCareer, NbaPlayer, OwnerReview, SeasonSummary } from './types.ts';
 
 // 그 시즌의 구단 이름 (연고지를 옮기거나 이름을 바꾼 구단은 그때의 이름)
-export const teamAt = (id: string, season: number) => (FRANCHISE[id] ? franchiseName(FRANCHISE[id], season) : id);
+export const teamAt = (id: string, season: number) => (hasFranchise(id) ? franchiseName(franchise(id), season) : id);
 
 export interface Person {
   id: string; name: string; en: string; realId?: string;
@@ -72,7 +71,7 @@ export function honorCount(honors: string[], kind: HonorKind, upto?: number) {
 
 export const LEADER_KEYS = {
   pts: '득점', reb: '리바운드', ast: '어시스트', gp: '경기', ppg: '평균 득점',
-  title: '우승', mvp: 'MVP', finalsMvp: '파이널 MVP', allNba: '올 NBA',
+  title: '우승', mvp: 'MVP', finalsMvp: '파이널 MVP', get allNba() { return `올 ${leagueShort()}`; },
 } as const;
 export type LeaderKey = keyof typeof LEADER_KEYS;
 export const PPG_MIN_GAMES = 400; // 평균 득점 순위에 드는 최소 경기 (5시즌쯤)
@@ -136,10 +135,10 @@ export function myDraftees(c: NbaCareer, people = everyone(c)) {
 // ---------- 실제 역사와 견주기 ----------
 
 // 이 세계와 실제가 모두 끝낸 시즌
-export const comparedSeasons = (c: NbaCareer) => c.history.filter((h) => REAL_SEASONS[h.season]);
+export const comparedSeasons = (c: NbaCareer) => { const real = realHistory(); return c.history.filter((h) => real[h.season]); };
 
 export function championsVsReal(c: NbaCareer) {
-  const rows = comparedSeasons(c).map((h) => ({ season: h.season, world: h.champion, real: REAL_SEASONS[h.season].champion }));
+  const rows = comparedSeasons(c).map((h) => ({ season: h.season, world: h.champion, real: realHistory()[h.season].champion }));
   const count = (list: string[]) => list.reduce<Record<string, number>>((m, id) => ({ ...m, [id]: (m[id] ?? 0) + 1 }), {});
   const world = count(rows.map((r) => r.world)), real = count(rows.map((r) => r.real));
   const teams = [...new Set([...Object.keys(world), ...Object.keys(real)])]
@@ -152,7 +151,7 @@ export function championsVsReal(c: NbaCareer) {
 export interface Honors { title: number; mvp: number; allNba: number; score: number }
 export function realHonors(realId: string, upto: number): Honors {
   const h: Honors = { title: 0, mvp: 0, allNba: 0, score: 0 };
-  for (const [key, s] of Object.entries(REAL_SEASONS)) {
+  for (const [key, s] of Object.entries(realHistory())) {
     if (Number(key) > upto) continue;
     if (s.titles.includes(realId)) h.title++;
     if (s.mvp === realId) { h.mvp++; h.score += 5; }

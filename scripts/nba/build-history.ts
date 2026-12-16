@@ -1,5 +1,5 @@
 // 사용법: node scripts/nba/build-history.ts
-// 실제 역사의 시즌마다 우승 구단, MVP, 올-NBA, 우승 구단에서 뛴 선수를 src/game/nba/data/history.ts로 쓴다.
+// 실제 역사의 시즌마다 우승 구단, MVP, 올-NBA, 우승 구단에서 뛴 선수를 data-real/history.ts로 쓴다.
 // 기록실의 결산(src/game/nba/records.ts)이 이 세계와 견준다. 시즌은 시작한 해다 (1984 = 1984-85).
 //   - 우승 구단은 데이터에 없어 손으로 적는다 (아래 CHAMPIONS). 2025-26은 뉴욕이 샌안토니오를 4-1로 이겼다 (2026-06-13)
 //   - MVP: data-src/awards.csv에서 그 시즌 득표율이 가장 높은 선수. 올-NBA: allNba1~3
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { readCsv } from './csv.ts';
 
 const DATA = join(import.meta.dirname, '../../data-src');
-const OUT = join(import.meta.dirname, '../../src/game/nba/data/history.ts');
+const OUT = join(import.meta.dirname, '../../data-real/history.ts');
 
 // 우승 구단 (구단 id는 franchises.ts의 것: 오클라호마시티는 SEA)
 const CHAMPIONS: Record<number, string> = {

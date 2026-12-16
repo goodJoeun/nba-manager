@@ -1,17 +1,18 @@
 // 실제 시즌 재현: 그 시즌의 실제 로스터(구단·출전 시간)와 그 시즌의 실제 기량으로 시즌을 돌려, 선수마다의 36분당 기록을 실제와 견준다.
 // 이 세계의 역사(드래프트·트레이드·동료)와 성장 모형을 빼고 '능력치와 숨은 성향이 실제 기록을 만들어 내는가'만 본다 (docs/PROGRESS.md '실제 시즌 재현').
 // 사용법: node scripts/nba/replay-season.ts <시즌, 1990이면 1990-91> [반복 2] [--json 출력.json]
-//   그 시즌의 능력치: 명세(src/game/nba/data)로 만든 선수를 그 시즌의 실제 기록으로 정한 종합(build-data.ts targetOvr)까지 키우거나 줄인다.
+//   그 시즌의 능력치: 명세(data-real)로 만든 선수를 그 시즌의 실제 기록으로 정한 종합(build-data.ts targetOvr)까지 키우거나 줄인다.
 //     전성기 나이를 넘긴 선수는 먼저 전성기까지 키운 뒤 줄인다 (자라는 모양과 늙는 모양이 다르다). 숨은 성향은 그 나이의 값이다 (player.ts ageTendencies).
 //   출전: 구단마다 실제 경기당 출전 시간이 긴 13명을 그 순서로 세운다 (앞의 다섯이 선발). 지구력이 실제 출전 시간에서 왔으므로 시간은 엔진이 나눈다.
 //   명세가 없는 선수(1984-85 개막 로스터에도 1985년 뒤 드래프트 풀에도 없는 선수)는 빠진다. 실제 출전 시간 가운데 명세가 있는 몫을 보인다.
 //   경기: 구단마다 홈·원정으로 한 번씩 맞붙는 일정을 '반복'만큼 돌린다. 시대의 양상(페이스·3점·성공률)은 이 세계처럼 배운다 (rules.ts learnEra).
 //   전술은 모두 기본(대인 수비, 고른 공격)이다.
 // 숨은 성향을 시즌마다 맞추는 calibrate-tendencies.ts도 이 파일의 함수를 쓴다.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DRAFT_CLASSES } from '../../src/game/nba/data/draft-classes.ts';
-import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
+import { DRAFT_CLASSES } from '../../data-real/draft-classes.ts';
+import { ROSTERS_1984 } from '../../data-real/rosters-1984.ts';
 import { ovrOf, playerFromSpec, reachOvr } from '../../src/game/nba/player.ts';
 import { applyNbaRules, learnEra, type EraAdjust, type LeagueAverages } from '../../src/game/nba/rules.ts';
 import { leagueShape } from '../../src/game/nba/league.ts';

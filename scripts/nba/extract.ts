@@ -27,7 +27,7 @@ export const LATE_MIN_MINUTES = 1500;
 // 그대로 1500분으로 거르면 2023년부터의 풀에 미지명 선수가 해마다 5, 4, 0, 0명뿐이라 리그가 얇아졌다. 지난 시즌부터는 뛰지 않은 선수는 빼놓는다
 export const LATE_PACE: [number, number][] = [[0, 0], [1, 300], [2, 650], [3, 1000], [4, 1150], [5, 1300], [6, LATE_MIN_MINUTES]];
 
-// 원본 약칭 -> 게임 구단 id (src/game/nba/data/franchises.ts). 연고지를 옮기거나 이름을 바꿔도 구단 id는 그대로다.
+// 원본 약칭 -> 게임 구단 id (data-real/franchises.ts). 연고지를 옮기거나 이름을 바꿔도 구단 id는 그대로다.
 // 1988~2002년의 샬럿 호니츠(CHH)는 뉴올리언스로 옮겨 간 구단(지금의 펠리컨스)으로, 2004년 창단한 샬럿 밥캐츠(지금의 호니츠)는 CHA로 본다
 const TEAM: Record<string, string> = {
   PHO: 'PHX', SAC: 'KCK', BRK: 'NJN', WAS: 'WSB', MEM: 'VAN', OKC: 'SEA', NOH: 'CHH', NOK: 'CHH', NOP: 'CHH', CHO: 'CHA',

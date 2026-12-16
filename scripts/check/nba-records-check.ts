@@ -10,11 +10,12 @@
 //   6) 감독 생활: 맡은 시즌이 시즌 결산과 같고 승패가 순위표와 같다. 내가 뽑은 선수는 모두 시카고가 지명했다
 //   7) 실제와 견주기: 시즌마다 이 세계와 실제의 우승 구단, 구단별 우승의 합, 실제의 큰 선수들
 //   8) 마지막 세계에서 기록실 한 번 그리는 셈(모든 선수, 통산 순위, 드래프트, 결산)이 0.3초 안
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createNbaCareer, playDay, userManager, type LeagueContext } from '../../src/game/nba/league.ts';
 import { resolveEvent, safeChoice } from '../../src/game/nba/people.ts';
 import { HONOR } from '../../src/game/nba/awards.ts';
-import { FRANCHISE, franchisesIn } from '../../src/game/nba/data/franchises.ts';
-import { REAL_SEASONS } from '../../src/game/nba/data/history.ts';
+import { FRANCHISE, franchisesIn } from '../../data-real/franchises.ts';
+import { REAL_SEASONS } from '../../data-real/history.ts';
 import {
   championsVsReal, draftOf, draftYears, everyone, honorCount, LEADER_KEYS, leaders, legendsVsReal, managedSeasons, myDraftees, realHonors, type LeaderKey,
 } from '../../src/game/nba/records.ts';

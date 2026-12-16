@@ -6,6 +6,7 @@
 //      쉬게 하거나 출전 정지한 선수는 다음 우리 경기에 뛰지 않고, 그 뒤 결장 사유가 지워진다. 결정의 몫은 한도 안이고 시즌이 끝나면 지워진다.
 //   3) 같은 시드와 같은 결정이면 같은 세계다. 고르지 않고 하루를 넘기면 무난한 쪽을 고른 것과 같다
 //   4) 훈련 강도: 가볍게 한 시즌의 팀 사기가 세게 한 시즌보다 높다
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createHash } from 'node:crypto';
 import { createNbaCareer, playDay, userManager, type LeagueContext } from '../../src/game/nba/league.ts';
 import { describeEvent, EVENT_KEYS, MORALE, moraleOf, resolveEvent, safeChoice, teamMorale } from '../../src/game/nba/people.ts';

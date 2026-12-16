@@ -3,6 +3,7 @@
 // NBA 판 구단들로 경기를 만들고 한쪽에 무작위 조작(교체·전술·작전 타임·교체 방식)을 섞어 진행하다가, 중간 지점에서 조작 기록을 JSON으로 저장한 뒤
 // 같은 시드로 새로 만든 경기에 재생해 점수·기록·중계가 같은지, 그 뒤로 끝까지 진행한 결과도 같은지 본다.
 // 고교 판의 시즌 진행으로 보던 확인을 3단계에서 NBA 판 구단으로 옮겼다.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createNbaCareer, rotationOf } from '../../src/game/nba/league.ts';
 import { createGame } from '../../src/game/match/engine.ts';
 import { makeRng } from '../../src/game/rng.ts';

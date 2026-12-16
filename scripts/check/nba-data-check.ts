@@ -5,6 +5,7 @@
 //   - 득점 상위 10명 가운데 실제 상위 10명이 6명 이상
 // 엔진의 고교 판 계수 위에 NBA 규칙과 1984-85 리그 양상(src/game/nba/rules.ts)을 덧입힌다. 홈 이점은 있다.
 // 부상·피로 누적·훈련 없이 매 경기 온전한 몸으로 뛴다. 더 자세한 분포는 scripts/nba/sim-detail.ts.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { join } from 'node:path';
 import { makeRng } from '../../src/game/rng.ts';
 import { simulateGame } from '../../src/game/match/engine.ts';

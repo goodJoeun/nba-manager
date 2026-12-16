@@ -6,7 +6,7 @@
 // 리그의 난수를 쓰지 않는다: 해임되지 않는 한 목표와 신임이 있어도 세계는 같다
 import type { NbaCareer, OwnerGoal, OwnerReview, SeasonSummary } from './types.ts';
 import { ovrOf } from './player.ts';
-import { alignmentOf, franchisesIn } from './data/franchises.ts';
+import { alignmentOf, franchisesIn } from '../world/world.ts';
 
 // 성적 등급 (0~6)을 결과로 말할 때와 목표로 줄 때의 말
 export const RESULT = ['30승 미만', '30승 이상', '플레이오프 1라운드 탈락', '플레이오프 2라운드 탈락', '콘퍼런스 결승 탈락', '파이널 준우승', '우승'];

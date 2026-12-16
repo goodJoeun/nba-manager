@@ -1,6 +1,7 @@
 // 사용법:
 //   node scripts/sim/simulate.ts           -> 대량 시뮬레이션 통계 (밸런스 검증)
 //   node scripts/sim/simulate.ts game 42   -> 시드 42로 한 경기 중계 + 박스스코어
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { makeRng } from '../../src/game/rng.ts';
 import { generateTeam } from '../../src/game/team/generate.ts';
 import { simulateGame } from '../../src/game/match/engine.ts';

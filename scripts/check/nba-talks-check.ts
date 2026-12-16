@@ -14,6 +14,7 @@
 //   5) 저장했다 다시 열어도(JSON) 같은 세계다. 예전 저장의 연장 합의(재계약 계획의 agreed)는 불러올 때 선수의 계약으로 옮긴다
 //   6) 욕심 많은 감독(낼 수 있는 연장을 모두 85%로 꺼내고, 재계약은 모두 90%로 부르고, 시즌 중에는 더 나은 자유계약 선수로 바꾼다)도
 //      리그를 휩쓸지 않는다: 프런트에 맡긴 같은 구단과 다섯 시즌을 견주어, 개막 로스터 전력이 해마다 1위이거나 평균 60승을 넘지 않는다
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createHash } from 'node:crypto';
 import {
   budgetOf, createNbaCareer, deadOf, expiring, extensionOdds, inSeasonAsk, playDay, releasePlayer, releaseProblem, resignOdds, resumeNbaCareer, setResign, signInSeason,

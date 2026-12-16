@@ -3,6 +3,7 @@
 // 1984-85 개막 리그에서 전력이 가운데인 구단의 주전 한 명을 무작위 능력치의 선수로 바꿔 리그의 다른 구단들과 경기를 돌리고(1984·2016 규칙),
 // 득실 변화를 공격 묶음·장기(가장 나은 슛의 knee 위 제곱)·수비 묶음·블록의 선형식으로 맞춘다. 두 규칙을 합친 몫이 NBA_OVR의 offense·star·defense·blocking이다.
 // 능력치 묶음(공격 기술·수비 기술·운동 능력·리바운드와 블록)별 힘도 따로 보인다: 수비 기술(diq·mdf·tdf)의 힘은 작다 (13.4)
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';

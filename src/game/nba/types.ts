@@ -21,6 +21,8 @@ export interface FranchiseSpec {
   from: number; // 리그에 들어오는 시즌. 1984보다 뒤면 창단 구단 (그해 확장 드래프트)
   moves?: { season: number; city: NbaName; name?: NbaName }[]; // 연고지 이전·개명
   align?: { season: number; conference: Conference; division: Division }[]; // 이 시즌부터 콘퍼런스·디비전이 바뀐다
+  tradition?: number; // 구단 수준이 되돌아가는 곳 (0~100, 없으면 50). 세계 팩에서 온다
+  look?: import('../world/pack.ts').LookSpec; // 문장의 색과 약칭 (세계 팩)
 }
 
 export type TrainingIntensity = 'light' | 'normal' | 'hard';
@@ -302,7 +304,8 @@ export interface IncomingOffer {
 
 // 저장되는 커리어 전체. 고교 판 Career와 나란히 두되, 화면이 함께 쓰는 필드(seed·counter·teams·userTeamId·staff·event …)는 이름을 맞춘다.
 export interface NbaCareer {
-  version: 1;
+  version: 1 | 2; // 2: 세계 팩으로 시작한 세이브 (pack). 1은 팩이 생기기 전의 세이브로, 실제 팩(real-1984)으로 시작했다
+  pack?: { id: string; rev: number }; // 시작한 세계 팩 (RELEASE_PLAN 5.3절). 세이브를 열 때 이 팩을 연다
   seed: number;
   counter: number; // 난수 흐름: 하루를 진행할 때마다 늘린다 (같은 시드·같은 선택이면 같은 세계)
   nextId: number;

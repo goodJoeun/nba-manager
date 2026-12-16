@@ -7,7 +7,7 @@
 import { readCsv } from './csv.ts';
 import { toLine, type SeasonLine } from './stats.ts';
 import { targetOvr } from './build-data.ts';
-import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
+import { franchisesIn } from '../../data-real/franchises.ts';
 
 export const TEAM_TOP8: Record<number, number> = {
   1984: 72.4, 1985: 72.5, 1986: 72.0, 1987: 72.1, 1988: 72.1, 1989: 72.1, 1990: 72.3, 1991: 72.3, 1992: 72.3, 1993: 72.4,

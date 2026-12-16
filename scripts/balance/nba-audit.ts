@@ -5,6 +5,7 @@
 //   - 실제는 직장 폐쇄 시즌(1998-99 50경기, 2011-12 66경기)과 2019-20·2020-21이 82경기가 아니다. 승수는 승률 × 82로 견준다
 // 시대마다 세계 하나의 평균을 세계 수만큼 모아 평균과 범위(가장 낮은 세계 ~ 가장 높은 세계)를 보이고, 실제가 그 범위 밖이면 !!를 붙인다.
 // 사용법: node scripts/balance/nba-audit.ts [세계 수 12] [마지막 시즌 2024] [--json 파일]  (12개를 동시에 돌려 4분쯤)
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';

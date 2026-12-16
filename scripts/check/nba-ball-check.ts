@@ -4,8 +4,9 @@
 //   2) 유형의 분포가 한쪽으로 쏠리지 않는다: 독점형은 드물고, 간결형·오프볼형이 절반을 넘는다
 //   3) 손으로 매긴 선수들이 한 칸 안에 든다
 //   4) 이름난 짜임이 생각한 대로 읽힌다 (주도형이 셋 모인 팀은 '너무 많다', 주도형 하나에 슈터들은 '알맞다')
-import { DRAFT_CLASSES } from '../../src/game/nba/data/draft-classes.ts';
-import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
+import { DRAFT_CLASSES } from '../../data-real/draft-classes.ts';
+import { ROSTERS_1984 } from '../../data-real/rosters-1984.ts';
 import { BALL, BALL_TYPE_LABEL, ballLabel, ballType, lineupBall, type BallState, type BallType } from '../../src/game/nba/ball.ts';
 
 const specs = [...ROSTERS_1984, ...Object.values(DRAFT_CLASSES).flatMap((d) => d.prospects)];

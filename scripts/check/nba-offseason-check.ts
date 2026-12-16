@@ -6,6 +6,7 @@
 //   3) 은퇴로 적힌 선수는 은퇴 명단에 있고 어느 로스터에도 없다
 //   4) 시즌 중에는 기록이 늘지 않는다 (부상 대체 입단·시즌 중 트레이드는 오프시즌 기록이 아니다)
 // 사람 감독(화면, 드래프트에서 멈춘다)과 AI만 도는 리그를 하나씩 돌리고, 오프시즌마다 몇 명이 움직였는지와 기록의 크기를 적는다.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createNbaCareer, playDay, userManager } from '../../src/game/nba/league.ts';
 import type { LeagueContext } from '../../src/game/nba/league.ts';
 import type { MoveKind, NbaCareer } from '../../src/game/nba/types.ts';

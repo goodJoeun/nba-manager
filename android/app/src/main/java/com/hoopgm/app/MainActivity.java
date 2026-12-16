@@ -1,4 +1,4 @@
-package dev.basketballmanager.sideload;
+package com.hoopgm.app;
 
 import com.getcapacitor.BridgeActivity;
 

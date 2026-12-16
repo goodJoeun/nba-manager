@@ -15,8 +15,7 @@ import { addMorale, keepPromise, MORALE, moraleAfterGame, moraleDrift, moraleOf,
 import { goalFor, jobOffers, OWNER, reviewSeason } from './owner.ts';
 import { aiChoice, draftBoard, draftDone, draftOrder, gameRounds, onTheClock, openDraft, parsePick, userSelect } from './draft.ts';
 import { draftClass } from './pool.ts';
-import { alignmentOf, FRANCHISE, franchiseName, franchiseNick, franchisesIn } from './data/franchises.ts';
-import { ROSTERS_1984 } from './data/rosters-1984.ts';
+import { alignmentOf, franchise, franchiseName, franchiseNick, franchisesIn, world, worldRef } from '../world/world.ts';
 import { ageUp, closeSeason, emptyStats, gameScore, ovrOf, playerFromSpec, STAT_KEYS } from './player.ts';
 import { firstRound, nextGame, nextRound, seedConference, seriesLoser, seriesOver, seriesWinner, shuffleTie, winPct, type Club } from './playoffs.ts';
 import { applyNbaRules, learnEra, seasonRules, type LeagueAverages, type SeasonRules } from './rules.ts';
@@ -139,8 +138,7 @@ const signedNow = new Set<string>(); // 이번 오프시즌에 FA로 데려온 �
 
 // ---------- 처음 ----------
 
-// 1984년의 구단 수준(전통): 그때까지의 우승과 인기. 나머지는 50, 창단 구단은 40
-export const TRADITION: Record<string, number> = { BOS: 95, LAL: 92, PHI: 82, NYK: 75, MIL: 70, POR: 62, SEA: 60, WSB: 60, GSW: 58, DET: 55, CHI: 55, HOU: 55, PHX: 55, ATL: 52, SAS: 52, DEN: 50 };
+// 구단 수준(전통)은 팩의 구단 명세에 있다 (없으면 50). 창단 구단은 40에서 시작한다
 const EXPANSION_PRESTIGE = 40;
 
 const nextId = (c: NbaCareer) => `g${c.nextId++}`;
@@ -150,26 +148,39 @@ function newTeam(id: string, prestige: number): NbaTeam {
   return { id, players: [], tactics: {}, prestige, tradition: prestige, training: 'normal', staff: 1, stash: [] };
 }
 
+// 열린 세계(world/world.ts openWorld)의 개막 로스터로 시작한다.
 // firing: 구단주의 신임이 바닥나면 해임된다 (새 게임의 '해임 있음'). 무인 진행과 확인 스크립트는 따로 켜지 않으면 해임이 없다
-export function createNbaCareer({ seed = 1, userTeamId = null, lastSeason = 2026, firing = false }: { seed?: number; userTeamId?: string | null; lastSeason?: number; firing?: boolean } = {}, ctx: LeagueContext = {}): NbaCareer {
+// lastSeason: 결산에서 멈추는 시즌. 없으면 팩의 것, 팩에도 없으면 멈추지 않는다 (NO_END)
+export const NO_END = 9999;
+export function createNbaCareer({ seed = 1, userTeamId = null, lastSeason, firing = false }: { seed?: number; userTeamId?: string | null; lastSeason?: number; firing?: boolean } = {}, ctx: LeagueContext = {}): NbaCareer {
+  const w = world();
+  const start = w.startSeason;
   const c: NbaCareer = {
-    version: 1, seed, counter: 0, nextId: 1, season: 1984, phase: 'regular', userTeamId,
-    teams: {}, freeAgents: [], schedule: [], dayIndex: 0, standings: {}, history: [], retired: [], titles: {}, lastSeason,
-    era: { pace: 1, three: 1, make: 0, two: 0 },
+    version: 2, pack: worldRef(), seed, counter: 0, nextId: 1, season: start, phase: 'regular', userTeamId,
+    teams: {}, freeAgents: [], schedule: [], dayIndex: 0, standings: {}, history: [], retired: [], titles: {}, lastSeason: lastSeason ?? w.lastSeason ?? NO_END,
+    era: { pace: 1, three: 1, make: 0, two: 0, ...(w.era ? structuredClone(w.era) : {}) },
   };
   if (userTeamId && firing) c.firing = true;
   const rng = rngOf(c);
   // 종합(ovrOf)은 엔진의 전역 설정(TUNING.reboundSkill)을 읽는다. 연봉을 매기기 전에 NBA 규칙을 먼저 입힌다.
   // 이것이 없으면 프로세스에서 처음 만든 세계만 고교 판 설정으로 잰 종합으로 연봉을 받아, 같은 시드라도 앞서 만든 세계가 있느냐에 따라 세계가 달라진다
   applyNbaRules(c.season, c.era);
-  for (const f of franchisesIn(1984)) c.teams[f.id] = newTeam(f.id, TRADITION[f.id] ?? 50);
-  for (const spec of ROSTERS_1984) {
-    const years = spec.age <= 25 ? rng.int(2, 5) : spec.age <= 30 ? rng.int(1, 4) : rng.int(1, 2);
-    const p = playerFromSpec(spec, { season: 1984, age: spec.age, exp: spec.exp, contract: { salary: 0, years } });
+  for (const f of franchisesIn(start)) c.teams[f.id] = newTeam(f.id, f.tradition ?? 50);
+  for (const spec of w.rosters) {
+    if (!c.teams[spec.teamId]) continue;
+    // 계약이 적혀 있지 않으면 나이로 남은 해를, 수준으로 연봉을 정한다 (난수 흐름은 계약이 없을 때만 쓴다: 실제 팩의 세계가 팩으로 옮기기 전과 같다)
+    const years = spec.contract ? spec.contract.years : spec.age <= 25 ? rng.int(2, 5) : spec.age <= 30 ? rng.int(1, 4) : rng.int(1, 2);
+    const p = playerFromSpec(spec, { season: start, age: spec.age, exp: spec.exp, contract: spec.contract ? { ...spec.contract } : { salary: 0, years } });
+    if (spec.draft) p.draft = spec.draft;
+    if (!spec.contract) p.contract.salary = askOf(p);
+    // 개막 로스터의 전성기는 명세 그대로다 (이미 전성기를 지난 선수도 많다)
+    c.teams[spec.teamId].players.push(p);
+  }
+  for (const spec of w.freeAgents ?? []) {
+    const p = playerFromSpec(spec, { season: start, age: spec.age, exp: spec.exp, contract: { salary: 0, years: 1 } });
     if (spec.draft) p.draft = spec.draft;
     p.contract.salary = askOf(p);
-    // 1984-85 개막 로스터의 전성기는 데이터 그대로다 (이미 전성기를 지난 선수도 많다)
-    c.teams[spec.teamId].players.push(p);
+    c.freeAgents.push(p);
   }
   startSeason(c, rng, ctx);
   return c;
@@ -457,13 +468,13 @@ export function liveGame(c: NbaCareer, ctx: LeagueContext): GameSetup | null {
   if (!pair) return null;
   const rng = makeRng(Math.floor(unitHash(`live:${c.seed}:${c.counter}:${pair.home}:${pair.away}`) * 2 ** 32));
   const s = setupGame(c, rng, ctx, pair.home, pair.away, pair.kind);
-  const nick = (id: string) => franchiseNick(FRANCHISE[id], c.season);
+  const nick = (id: string) => franchiseNick(franchise(id), c.season);
   return { ...s, teams: [{ ...s.teams[0], name: nick(pair.home) }, { ...s.teams[1], name: nick(pair.away) }] };
 }
 
 function record(c: NbaCareer, home: string, away: string, hs: number, as: number) {
   const h = c.standings[home], a = c.standings[away];
-  const sameConf = alignmentOf(FRANCHISE[home], c.season).conference === alignmentOf(FRANCHISE[away], c.season).conference;
+  const sameConf = alignmentOf(franchise(home), c.season).conference === alignmentOf(franchise(away), c.season).conference;
   const homeWon = hs > as;
   const [w, l] = homeWon ? [h, a] : [a, h];
   w.w++; l.l++;
@@ -1559,7 +1570,7 @@ export function simulateSeason(c: NbaCareer, ctx: LeagueContext = {}) {
 }
 
 // 사람이 읽는 이름
-export const teamName = (c: NbaCareer, id: string, style: 'kr' | 'en' = 'kr') => franchiseName(FRANCHISE[id], c.season, style);
+export const teamName = (c: NbaCareer, id: string, style: 'kr' | 'en' = 'kr') => franchiseName(franchise(id), c.season, style);
 export const allPlayers = (c: NbaCareer) => Object.values(c.teams).flatMap((t) => t.players);
 export const teamStrength = (team: NbaTeam, n = 8) => mean([...team.players].map(ovrOf).sort((a, b) => b - a).slice(0, n));
 // 리그의 수준: 로스터에 있는 선수 가운데 상위 n명(1984-85 구단 23개 × 8명)의 평균 종합. 구단 수가 늘어도 같은 사람 수로 재므로 능력치 인플레이션만 본다

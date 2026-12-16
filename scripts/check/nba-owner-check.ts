@@ -10,6 +10,7 @@
 //      고르기 전에는 오프시즌이 열리지 않는다. 고르면 그 구단의 감독으로 드래프트부터 하고, 신임은 50에서 다시 시작하며, 옛 구단은 AI가 맡는다.
 //      같은 시드와 같은 결정이면 같은 세계다. 해임 없음이면 신임이 바닥나도 자리를 지킨다. 제안을 받지 않으면 게임이 끝난다
 //   5) 재건은 두 해까지: 같은 구단에서 재건 목표가 두 해 이어지면 다음 해에는 30승을 묻는다
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createHash } from 'node:crypto';
 import { createNbaCareer, playDay, simulateSeason, takeJob, userManager, type LeagueContext, type Manager } from '../../src/game/nba/league.ts';
 import { expectations, gamesPlayed, goalFor, goalStatus, gradeOf, OWNER, resultOf } from '../../src/game/nba/owner.ts';

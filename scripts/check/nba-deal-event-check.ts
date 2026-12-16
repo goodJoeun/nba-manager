@@ -11,6 +11,7 @@
 //   4) 구단주의 압박: 성적을 묻는 목표에 못 미치는 형편일 때 시즌에 한 번까지 온다. 고른 대로 신임과 목표가 바뀌고,
 //      목표를 약속하고 못 미치면 평가에서 더 깎인다
 //   5) 고르지 않고 하루를 넘기면 무난한 쪽을 고른 것과 같은 세계다
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createHash } from 'node:crypto';
 import { answerTrade, budgetOf, createNbaCareer, makeTrade, playDay, setResign, tradeDay, tradeDesk, tradeOpen, userManager, type LeagueContext } from '../../src/game/nba/league.ts';
 import { DEAL, describeEvent, extensionTerms, moraleOf, resolveEvent, safeChoice } from '../../src/game/nba/people.ts';

@@ -1,11 +1,12 @@
 // 1984-85 시즌을 엔진으로 돌려 보는 스크립트들(nba-data-check.ts, sim-detail.ts)이 함께 쓰는 것:
 // 개막 로스터로 만든 구단, 간단한 일정. NBA 규칙(12분 쿼터, 6반칙, 1984-85 리그 양상)은 src/game/nba/rules.ts에 있다.
 // 2단계에서 시즌 진행(league.ts)이 생기면 이 파일의 구단 만들기와 일정은 그쪽으로 옮긴다.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { overall } from '../../src/game/match/engine.ts';
 import { specRatings } from '../../src/game/nba/draft.ts';
 import { hiddenOf } from '../../src/game/nba/player.ts';
-import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
-import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
+import { ROSTERS_1984 } from '../../data-real/rosters-1984.ts';
+import { franchisesIn } from '../../data-real/franchises.ts';
 import type { Player, Team } from '../../src/game/types.ts';
 
 export { applyNbaRules, NBA_1984 } from '../../src/game/nba/rules.ts';

@@ -233,7 +233,7 @@ function MineView({ c, log, act, label, pay, drafting }: { c: NbaCareer; log?: O
       )}
       <Panel title={log ? `${log.season}년 여름의 우리 구단` : '지난 오프시즌'} flush
         action={<span className="hint">{log ? `나감 ${out} · 들어옴 ${inn} · ` : ''}연봉 총액 {money(c.season, pay)} (캡의 {Math.round(pay * 100)}%) · {team.players.length}명</span>}>
-        {!log ? <p className="muted pad">{c.history.length ? '이 게임은 오프시즌을 기록하기 전에 시작했습니다. 다음 오프시즌부터 은퇴·재계약·이적이 여기에 남습니다.' : '이 세계의 첫 오프시즌은 1984-85 시즌의 파이널이 끝난 뒤입니다. 그때부터 은퇴·재계약·이적이 여기에 남습니다.'}</p>
+        {!log ? <p className="muted pad">{c.history.length ? '이 게임은 오프시즌을 기록하기 전에 시작했습니다. 다음 오프시즌부터 은퇴·재계약·이적이 여기에 남습니다.' : `이 세계의 첫 오프시즌은 ${seasonLabel(c.season)} 시즌의 파이널이 끝난 뒤입니다. 그때부터 은퇴·재계약·이적이 여기에 남습니다.`}</p>
           : rows.length ? <MoveTable rows={rows} act={act} nameOf={label} />
           : <p className="muted pad">이번 오프시즌에는 우리 구단의 선수 변화가 없었습니다.</p>}
       </Panel>

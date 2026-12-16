@@ -8,6 +8,7 @@
 //      받지 않은 제안과 이미 떠난 선수가 든 제안은 실행되지 않는다
 //   5) 역제안을 그대로 받는 욕심 많은 감독: 일주일마다 모든 구단에 그 구단의 가장 좋은 선수를 달라고 하고, 상대가 받거나 역제안이 올해 전력을 올리면 받는다.
 //      3시즌 안에 무적이 되지 않는다 (nba-trade-check의 탐욕스러운 봇과 같은 기준: 최고 68승 이하, 전력 z 3 이하)
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createHash } from 'node:crypto';
 import { answerTrade, createNbaCareer, makeTrade, playDay, simulateSeason, teamStrength, tradeDay, tradeDesk, tradeOpen, userManager, type LeagueContext, type TradeOffer } from '../../src/game/nba/league.ts';
 import { pickOwner, picksOf } from '../../src/game/nba/trade.ts';

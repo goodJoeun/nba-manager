@@ -4,9 +4,10 @@
 //   로스터의 상위 184명(1984-85 구단 23개 × 8명) 평균(같은 사람 수로 잰 리그 수준) 둘 다. 최다승 팀이 55~68승, 최하위가 15~28승(10시즌 평균), 한 시즌이 5초 안
 // 그 밖에 한 바퀴가 규칙대로 도는지: 구단마다 82경기(홈 41±2), 개막 로스터가 한도 안, 우승·파이널 MVP·MVP·신인왕, 드래프트 신인 합류,
 // 확장 구단(1988 샬럿·마이애미, 1989 올랜도·미네소타)의 합류, 연봉 총액, 능력치에 숫자가 아닌 값이 없는지, 같은 시드가 같은 세계로 시작하는지.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createNbaCareer, leagueLevel, playDay, REST, simulateSeason, teamStrength, topSeedLocked } from '../../src/game/nba/league.ts';
 import { payroll } from '../../src/game/nba/contracts.ts';
-import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
+import { franchisesIn } from '../../data-real/franchises.ts';
 import { seasonRules } from '../../src/game/nba/rules.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
 import { realChange, realRange, TEAM_TOP8, TOP_184 } from '../nba/real-level.ts';

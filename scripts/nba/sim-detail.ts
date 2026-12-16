@@ -8,12 +8,13 @@
 //   - 구단: 승수와 실제, 팀 어시스트·리바운드와 실제
 //   - 선수: 득점·리바운드·어시스트·스틸·블록·출전 시간의 상위와 실제와의 상관, 포지션별 36분당 기록
 //   - 7전 4선승 시리즈
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeRng } from '../../src/game/rng.ts';
 import { simulateGame } from '../../src/game/match/engine.ts';
 import { nbaOverall as overall } from '../../src/game/nba/player.ts';
-import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
+import { ROSTERS_1984 } from '../../data-real/rosters-1984.ts';
 import { readCsv, type Row } from './csv.ts';
 import { applyNbaRules, buildTeam, FRANCHISES_1984, NAME_OF, simpleSchedule } from './sim-1984.ts';
 import type { BoxTeam, StatLine } from '../../src/game/types.ts';

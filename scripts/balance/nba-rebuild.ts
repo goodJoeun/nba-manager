@@ -16,6 +16,7 @@
 // 감독이 쓸 수 있는 수단은 드래프트, 출전 시간, 훈련, 코치, 재계약, FA, 트레이드다.
 // 결과: 시드 평균으로 평균 승수, 플레이오프 진출, 50승 시즌, 파이널, 우승, 처음 50승·우승한 시즌, 마지막 구단 수준.
 // 끝에 AI 세계에서 명문의 눈금(구단별 우승 수 분포)을 함께 보여 준다.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { aiManager, createNbaCareer, simulateSeason, teamStrength, type Manager } from '../../src/game/nba/league.ts';

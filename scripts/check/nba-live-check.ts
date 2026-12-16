@@ -8,6 +8,7 @@
 //   5) 우리 경기를 모두 직접 지휘해도 시즌이 드래프트를 지나 다음 시즌까지 간다
 // 그리고 한 경기를 '보통'·'빠르게'로 볼 때 걸리는 시간을 코트 연출 그대로 잰다 (docs/NBA_PLAN.md 4.4절: 직접 지휘 한 경기는 5~6분, 길어도 8분).
 // 알림으로 멈춘 동안 감독이 생각하는 시간은 넣지 않는다 (멈춘 횟수를 따로 적는다).
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createNbaCareer, liveGame, playDay, PLAYOFF, resumeNbaCareer, userManager, userPairing } from '../../src/game/nba/league.ts';
 import type { GameSetup, LeagueContext } from '../../src/game/nba/league.ts';
 import { createGame } from '../../src/game/match/engine.ts';

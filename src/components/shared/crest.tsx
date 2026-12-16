@@ -1,19 +1,26 @@
-// 구단 문장: 구단 색 두 가지와 약칭으로 그린다 (src/game/nba/data/colors.ts).
-// public/crests/에 약칭 이름의 그림(BOS.svg …)을 넣고 `npm run crests`로 목록을 만들면 그 그림을 쓴다 (scripts/assets/crests.ts)
+// 구단 문장: 구단 색 두 가지와 약칭으로 그린다 (세계 팩의 look, src/game/world/world.ts lookOf).
+// public/crests/에 약칭 이름의 그림을 넣고 `npm run crests`로 목록(crest-files.json)을 만들면 그 그림을 쓴다 (scripts/assets/crests.ts)
 import { useState, type CSSProperties } from 'react';
-import { lookOf } from '@/game/nba/data/colors';
-import crestFiles from '@/game/nba/data/crest-files.json';
+import { lookOf as worldLook } from '@/game/world/world';
+import type { ClubLook } from '@/game/world/pack';
+import crestFiles from './crest-files.json';
 
 const files = new Set(crestFiles as string[]);
 const fileOf = (abbr: string) => [...files].find((f) => f.replace(/\.[a-z]+$/, '') === abbr);
 
-export function Crest({ id, season, size = 32 }: { id: string; season: number; size?: number }) {
-  const { abbr, colors: [main, accent] } = lookOf(id, season);
+// look: 표지의 세이브 칸처럼 다른 세계의 구단을 그릴 때 칸에 적어 둔 겉모습 (없으면 지금 열린 세계에서 읽는다)
+export function Crest({ id, season, size = 32, look }: { id: string; season: number; size?: number; look?: ClubLook }) {
+  const { abbr, colors } = look ?? worldLook(id, season);
   const file = fileOf(abbr);
   const [failed, setFailed] = useState<string>();
   if (file && file !== failed) {
     return <img src={`/crests/${encodeURIComponent(file)}`} alt="" width={size} height={size} style={{ flex: 'none', objectFit: 'contain' }} onError={() => setFailed(file)} />;
   }
+  return <CrestMark abbr={abbr} colors={colors} size={size} />;
+}
+
+// 그림 없이 두 색과 약칭으로 그린 문장 (편집기의 미리 보기도 쓴다)
+export function CrestMark({ abbr, colors: [main, accent], size = 32 }: { abbr: string; colors: [string, string]; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden="true" style={{ flex: 'none' }}>
       <circle cx="18" cy="18" r="16.5" fill={main} stroke={accent} strokeWidth="2.5" />
@@ -25,10 +32,11 @@ export function Crest({ id, season, size = 32 }: { id: string; season: number; s
 
 // 구단 색을 CSS 변수로: 화면의 강조색(--club)은 흰 글씨를 올려도 읽히게 어두운 쪽 색을 쓴다
 export function clubColorOf(id: string, season: number) {
-  const [main, accent] = lookOf(id, season).colors;
+  const [main, accent] = worldLook(id, season).colors;
   return luminance(main) <= 0.2 ? main : luminance(accent) <= 0.2 ? accent : '#1e293b';
 }
-export const clubVarsOf = (id: string, season: number) => ({ '--club': clubColorOf(id, season) }) as CSSProperties;
+export const clubVarsOf = (id: string, season: number, look?: ClubLook) => ({ '--club': look ? darkOf(look.colors) : clubColorOf(id, season) }) as CSSProperties;
+const darkOf = ([main, accent]: [string, string]) => (luminance(main) <= 0.2 ? main : luminance(accent) <= 0.2 ? accent : '#1e293b');
 
 function luminance(hex: string) {
   const n = parseInt(hex.slice(1), 16);
@@ -42,7 +50,7 @@ export function courtColorsOf(ids: [string, string], season: number, mySide: num
   const colors = ids.map((id) => clubColorOf(id, season)) as [string, string];
   const other = 1 - mySide;
   if (!alike(colors[0], colors[1])) return colors;
-  const alt = lookOf(ids[other], season).colors.find((x) => !alike(x, colors[mySide]) && luminance(x) <= 0.3);
+  const alt = worldLook(ids[other], season).colors.find((x) => !alike(x, colors[mySide]) && luminance(x) <= 0.3);
   colors[other] = alt ?? '#475569';
   return colors;
 }

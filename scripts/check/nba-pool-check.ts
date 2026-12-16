@@ -15,13 +15,14 @@
 //      우승 구단이 다섯 넘게 흩어지고 한 구단이 여섯 번 넘게 우승하지 않는다, 마지막 시즌에는 로스터의 90% 넘게 생성 선수다
 //   4) 기록과 트레이드: 생성 선수에게는 실제 역사(realId·real)가 없고, 기록실의 드래프트가 2027년부터도 빈틈없으며, 실제와 견주는 큰 선수에 끼지 않는다.
 //      2025-26 시즌에도 2027·2028년 지명권을 주고받을 수 있다
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { continueCareer, createNbaCareer, leagueLevel, playDay, teamStrength, userManager, type LeagueContext } from '../../src/game/nba/league.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
 import { resolveEvent, safeChoice } from '../../src/game/nba/people.ts';
 import { tradableYears } from '../../src/game/nba/trade.ts';
-import { DRAFT_CLASSES } from '../../src/game/nba/data/draft-classes.ts';
-import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
-import { draftClass, POOL, REAL_LAST_DRAFT } from '../../src/game/nba/pool.ts';
+import { DRAFT_CLASSES } from '../../data-real/draft-classes.ts';
+import { ROSTERS_1984 } from '../../data-real/rosters-1984.ts';
+import { draftClass, POOL, lastRealDraft } from '../../src/game/nba/pool.ts';
 import { draftOf, everyone, legendsVsReal } from '../../src/game/nba/records.ts';
 import { RATING_KEYS } from '../../src/game/team/generate.ts';
 import { realChange, TEAM_TOP8, TOP_184 } from '../nba/real-level.ts';
@@ -39,7 +40,7 @@ const sg = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
 
 // ---------- 1) 생성 풀 ----------
 {
-  check(REAL_LAST_DRAFT === 2026 && draftClass(SEED, 2005) === DRAFT_CLASSES[2005] && draftClass(SEED, 2026)!.prospects.every((p, i) => p.id === DRAFT_CLASSES[2026].prospects[i].id) && !draftClass(SEED, 1984), `실제 드래프트는 ${REAL_LAST_DRAFT}년까지 같은 사람들, 1984년(이미 끝난 채 시작)은 없다`);
+  check(lastRealDraft() === 2026 && draftClass(SEED, 2005) === DRAFT_CLASSES[2005] && draftClass(SEED, 2026)!.prospects.every((p, i) => p.id === DRAFT_CLASSES[2026].prospects[i].id) && !draftClass(SEED, 1984), `실제 드래프트는 ${lastRealDraft()}년까지 같은 사람들, 1984년(이미 끝난 채 시작)은 없다`);
   // 아직 다 크지 않은 선수: 세계마다 전성기가 다르다
   {
     const years = [2021, 2022, 2023, 2024, 2025, 2026], N = 100;

@@ -9,6 +9,7 @@
 //      거절하면 그 구단은 OFFER.cooldown일 안에 다시 제안하지 않는다. 보낼 선수가 시즌을 접는 부상을 당하면 상대는 다시 잰 손익을 따라
 //      거둬들이거나 그대로 둔다 (부상은 올해의 값만 깎는다: 재건 구단에게 젊은 선수의 부상은 작고, 우승권 구단에게는 크다)
 //   5) 모든 제안을 그 자리에서 받는 감독을 세 구단에 두고 3시즌: 무적이 되지 않는다 (nba-trade-check와 같은 기준: 최고 68승 이하, 전력 z 3 이하)
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createHash } from 'node:crypto';
 import { answerTrade, createNbaCareer, makeTrade, OFFER, offerTerms, playDay, teamStrength, tradeDay, tradeDesk, userManager, declineOffer, type LeagueContext } from '../../src/game/nba/league.ts';
 import { resolveEvent, safeChoice } from '../../src/game/nba/people.ts';

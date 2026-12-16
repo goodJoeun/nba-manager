@@ -10,6 +10,7 @@
 //   6) 시장에서 저장했다 다시 열어도(JSON) 같은 결정이면 같은 세계다 (멈춘 때의 난수 상태를 커리어에 둔다)
 //   7) 욕심 많은 감독(계약이 끝나는 선수를 모두 붙잡고, 시장에서 낼 수 있는 가장 좋은 선수들에게 요구의 1.1배)도 리그를 휩쓸지 않는다:
 //      프런트에 맡긴 같은 구단과 다섯 시즌을 견주어, 개막 로스터 전력이 해마다 1위이거나 평균 60승을 넘지 않는다
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createHash } from 'node:crypto';
 import {
   budgetOf, closeMarket, createNbaCareer, expiring, leaveChance, marketOdds, marketOffer, marketReady, marketRoom, playDay, restrictedFa, setResign, teamStrength, userManager,

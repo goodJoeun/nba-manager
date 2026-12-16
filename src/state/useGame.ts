@@ -23,7 +23,15 @@ import { nextGame } from '@/game/nba/playoffs';
 import type { NbaCareer, TrainingIntensity } from '@/game/nba/types';
 import type { PlayerRole, Tactics } from '@/game/types';
 import { dateLabel, ROUND_NAME, whenOf } from '@/game/nba/calendar';
-import { readBlob, readJson, removeBlob, removeKey, writeBlob, writeJson } from './store';
+import { readJson, removeKey, writeJson } from './store';
+import { pickFile, saveFile, store } from '@/platform';
+import { BRAND } from '@/platform/brand';
+import { DEFAULT_ID, deletePack, importPack, listWorlds, loadPack, randomWorld, savePack, openWorldById, type WorldInfo } from './worlds';
+import { makeSaveFile, missingPack, packOfCareer, readSaveFile, upgradeCareer } from './savefile';
+import { checkPack } from '@/game/world/validate';
+import type { ClubLook, WorldPack } from '@/game/world/pack';
+import { lookOf, world, worldOpen } from '@/game/world/world';
+const worldTitle = () => (worldOpen() ? world().title.kr || world().title.en : undefined);
 import { eventNews, farewellNews, goalNews, jobNews, newsAfter, snapshot, welcome } from './news';
 import type { GameNote, News, NewsDraft } from './news';
 import { BREAK_MS, DEFAULT_PREFS, FEED_LIMIT, SPEEDS, TIRED_LEVELS, addNote, advanceMatch, beginPossession, logChange, newMatch, periodLabel, reveal } from './live';
@@ -44,7 +52,7 @@ const KEY = {
 const INBOX_LIMIT = 200;
 export const SLOTS = [1, 2, 3];
 
-export interface SlotInfo { slot: number; teamId: string; season: number; team: string; when: string; done: boolean }
+export interface SlotInfo { slot: number; teamId: string; season: number; team: string; when: string; done: boolean; look?: ClubLook; world?: string }
 export type ScreenKey = 'home' | 'inbox' | 'squad' | 'tactics' | 'schedule' | 'standings' | 'teams' | 'leaders' | 'records' | 'draft' | 'offseason' | 'trade' | 'contract';
 export type RecordsTab = 'seasons' | 'leaders' | 'draft' | 'teams' | 'legends' | 'summary'; // 기록실의 보기
 export type NameStyle = 'kr' | 'en';
@@ -56,7 +64,12 @@ export interface GameState {
   career: NbaCareer | null;
   slot: number; // 지금 쓰는 세이브 칸. 표지에서는 새 게임이 들어갈 빈 칸 (없으면 0)
   slots: (SlotInfo | null)[];
-  stage: 'title' | 'new'; // 게임 밖에서 보는 화면: 표지 또는 구단 고르기
+  stage: 'title' | 'worlds' | 'new' | 'editor'; // 게임 밖에서 보는 화면: 표지, 세계 고르기, 구단 고르기, 세계 고치기
+  worlds: WorldInfo[]; // 세계 고르기의 목록
+  worldId: string; // 새 게임을 시작할 세계
+  editing: WorldPack | null; // 고치고 있는 세계 (편집기)
+  busy: string | null; // 오래 걸리는 일을 하는 중 (세계 만들기 등)
+  report: { title: string; lines: string[]; good?: boolean } | null; // 팩·세이브 불러오기의 결과
   lastSlot: number; // 표지의 "이어하기"가 여는 칸 (없으면 0)
   loading: boolean; // 세이브를 읽는 중
   screen: ScreenKey;
@@ -83,7 +96,7 @@ const userId = (c: NbaCareer) => c.userTeamId!;
 
 function slotInfoOf(slot: number, c: NbaCareer): SlotInfo {
   const w = whenOf(c);
-  return { slot, teamId: userId(c), season: c.season, team: teamName(c, userId(c)), when: `${w.title} · ${w.sub}`, done: !!c.finished && c.ended === 'quit' }; // 실제 역사 구간이 끝나 멈춘 게임은 이어서 할 수 있다
+  return { slot, teamId: userId(c), season: c.season, team: teamName(c, userId(c)), when: `${w.title} · ${w.sub}`, done: !!c.finished && c.ended === 'quit', look: lookOf(userId(c), c.season), world: worldTitle() }; // 실제 역사 구간이 끝나 멈춘 게임은 이어서 할 수 있다
 }
 const readSlots = (): (SlotInfo | null)[] => {
   const saved = readJson<(SlotInfo | null)[]>(KEY.slots, []);
@@ -98,15 +111,15 @@ function save(S: GameState) {
   S.slots[S.slot - 1] = slotInfoOf(S.slot, S.career);
   writeJson(KEY.slots, S.slots);
   writeJson(KEY.last, S.slot);
-  void writeBlob(KEY.career(S.slot), S.career).then((ok) => { if (!ok) S.notice = '저장하지 못했습니다. 브라우저의 저장 공간을 확인해 주세요.'; });
-  void writeBlob(KEY.inbox(S.slot), S.inbox);
+  void store.write(KEY.career(S.slot), S.career).then((ok) => { if (!ok) S.notice = '저장하지 못했습니다. 저장 공간을 확인해 주세요.'; });
+  void store.write(KEY.inbox(S.slot), S.inbox);
 }
 
 const initialState = (): GameState => {
   const slots = readSlots();
   const last = readJson<number>(KEY.last, 1);
   return {
-    career: null, stage: 'title', loading: false,
+    career: null, stage: 'title', loading: false, worlds: [], worldId: DEFAULT_ID, editing: null, busy: null, report: null,
     lastSlot: lastOf(slots, SLOTS.includes(last) ? last : 1), slot: firstEmpty(slots), slots,
     screen: 'home', startSeed: randomSeed(),
     nameStyle: readJson<NameStyle>(KEY.names, 'kr') === 'en' ? 'en' : 'kr',
@@ -358,8 +371,69 @@ const userTeamOf = (S: GameState) => { const c = playing(S).career; return c.tea
 
 const actions = {
   // 표지
-  newGame({ S }: Ctx) { S.stage = 'new'; S.startSeed = randomSeed(); },
-  title({ S }: Ctx) { S.stage = 'title'; },
+  // 새로 시작: 먼저 세계를 고른다
+  newGame({ S }: Ctx) { S.stage = 'worlds'; S.worlds = listWorlds(); S.report = null; },
+  title({ S }: Ctx) { S.stage = 'title'; S.editing = null; S.report = null; },
+  worlds({ S }: Ctx) { S.stage = 'worlds'; S.worlds = listWorlds(); S.editing = null; },
+  // 세계를 열고 구단 고르기로
+  pickWorld({ S, rerender }: Ctx, id: string) {
+    S.busy = '세계를 여는 중입니다…';
+    void openWorldById(id).then((p) => {
+      S.busy = null;
+      if (!p) { S.report = { title: '세계를 열지 못했습니다', lines: ['저장소에서 이 세계의 팩을 찾지 못했습니다. 파일에서 다시 불러와 주세요.'] }; rerender(); return; }
+      S.worldId = id; S.stage = 'new'; S.startSeed = randomSeed();
+      rerender();
+    });
+  },
+  // 무작위 세계: 시드 하나로 새 세계를 만든다 (몇 초 걸린다: 화면이 '만드는 중'을 그린 뒤에 만든다)
+  makeWorld({ S, rerender }: Ctx) {
+    S.busy = '새 세계를 만드는 중입니다… 지난 스무 해의 드래프트를 되짚고 있습니다';
+    setTimeout(() => {
+      const p = randomWorld();
+      void savePack(p).then(() => { S.busy = null; S.worlds = listWorlds(); S.report = { title: `${p.title.kr}를 만들었습니다`, lines: [`구단 ${p.franchises.length}개 · 선수 ${p.rosters.length + (p.freeAgents?.length ?? 0)}명`], good: true }; rerender(); });
+    }, 60);
+  },
+  importWorld({ S, rerender }: Ctx) {
+    void pickFile(['json']).then(async (f) => {
+      if (!f) return;
+      const r = await importPack(f.text);
+      S.worlds = listWorlds();
+      S.report = r.ok
+        ? { title: `${r.pack!.title.kr || r.pack!.title.en}를 불러왔습니다`, lines: r.warnings.length ? r.warnings : [`구단 ${r.pack!.franchises.length}개 · 선수 ${r.pack!.rosters.length}명`], good: true }
+        : { title: `${f.name}를 불러오지 못했습니다`, lines: r.errors.slice(0, 12).concat(r.errors.length > 12 ? [`… 그 밖에 ${r.errors.length - 12}곳`] : []) };
+      rerender();
+    });
+  },
+  exportWorld({ S, rerender }: Ctx, id: string) {
+    void loadPack(id).then((p) => {
+      if (!p) return;
+      void saveFile(`${p.id}.hoop-world.json`, JSON.stringify(p, null, 1)).then((ok) => { if (!ok) { S.report = { title: '내보내지 못했습니다', lines: [] }; rerender(); } });
+    });
+  },
+  deleteWorld({ S, rerender }: Ctx, id: string) {
+    void deletePack(id).then(() => { S.worlds = listWorlds(); rerender(); });
+  },
+  // 세계 고치기 (편집기): 고친 결과는 새 팩으로 저장한다. 기본 세계를 고치면 새 id를 받는다
+  editWorld({ S, rerender }: Ctx, id: string) {
+    void loadPack(id).then((p) => { if (!p) return; S.editing = structuredClone(p); S.stage = 'editor'; rerender(); });
+  },
+  saveWorld({ S, rerender }: Ctx, pack: WorldPack) {
+    const p = structuredClone(pack);
+    if (p.id === DEFAULT_ID || p.id.startsWith('random-')) {
+      // 원래 세계를 고친 새 세계: 이름이 같으면 목록에서 가려지지 않으므로 '고친 판'을 붙인다
+      const from = listWorlds().find((w) => w.id === p.id);
+      if (from && p.title.kr === from.title) p.title = { ...p.title, kr: `${p.title.kr} (고친 판)` };
+      p.id = `custom-${Date.now().toString(36)}`; p.rev = 1; delete p.seed;
+    } else p.rev++;
+    const r = checkPack(JSON.parse(JSON.stringify(p)));
+    if (!r.ok) { S.report = { title: '고친 세계에 잘못된 곳이 있습니다', lines: r.errors.slice(0, 12) }; rerender(); return; }
+    void savePack(r.pack!).then((ok) => {
+      S.report = ok ? { title: `${p.title.kr || p.title.en}를 저장했습니다`, lines: r.warnings, good: true } : { title: '저장하지 못했습니다', lines: ['저장 공간을 확인해 주세요'] };
+      if (ok) { S.stage = 'worlds'; S.editing = null; S.worlds = listWorlds(); }
+      rerender();
+    });
+  },
+  dismissReport({ S }: Ctx) { S.report = null; },
   start({ S }: Ctx, teamId: string, firing = true) {
     if (!S.slot) return;
     const c = createNbaCareer({ seed: S.startSeed, userTeamId: teamId, firing }, { managers: { [teamId]: userManager } });
@@ -398,9 +472,18 @@ const actions = {
     stopMatchTimer(S);
     S.match = null;
     S.loading = true;
-    void Promise.all([readBlob<NbaCareer>(KEY.career(slot)), readBlob<News[]>(KEY.inbox(slot))]).then(([c, inbox]) => {
+    void Promise.all([store.read<NbaCareer>(KEY.career(slot)), store.read<News[]>(KEY.inbox(slot))]).then(async ([c, inbox]) => {
+      if (!c?.userTeamId) { S.loading = false; S.notice = '저장된 게임을 읽지 못했습니다.'; rerender(); return; }
+      upgradeCareer(c); // 옛 판의 세이브를 지금 판으로 (savefile.ts)
+      // 세이브가 시작한 세계를 연다 (RELEASE_PLAN 5.3절 '팩과의 짝')
+      const ref = packOfCareer(c);
+      const p = await openWorldById(ref.id);
       S.loading = false;
-      if (!c?.userTeamId) { S.notice = '저장된 게임을 읽지 못했습니다.'; rerender(); return; }
+      if (!p) {
+        S.report = { title: '이 세이브의 세계가 없습니다', lines: [missingPack(c, () => false)!] };
+        rerender(); return;
+      }
+      if (p.rev !== ref.rev) S.notice = `이 세이브를 시작한 뒤 세계 팩이 바뀌었습니다 (판 ${ref.rev} → ${p.rev}). 이미 리그에 있는 선수는 그대로이고, 앞으로의 드래프트만 달라질 수 있습니다.`;
       resumeNbaCareer(c);
       S.career = c; S.slot = slot; S.inbox = inbox ?? [];
       S.screen = screenFor(c);
@@ -412,7 +495,7 @@ const actions = {
     });
   },
   deleteSlot({ S }: Ctx, slot: number) {
-    void removeBlob(KEY.career(slot)); void removeBlob(KEY.inbox(slot)); removeKey(KEY.match(slot));
+    void store.remove(KEY.career(slot)); void store.remove(KEY.inbox(slot)); removeKey(KEY.match(slot));
     S.slots[slot - 1] = null;
     writeJson(KEY.slots, S.slots);
     if (S.lastSlot === slot) S.lastSlot = lastOf(S.slots, 1);
@@ -426,6 +509,49 @@ const actions = {
     S.lastSlot = S.slot || S.lastSlot; S.slot = firstEmpty(S.slots);
   },
   dismissNotice({ S }: Ctx) { S.notice = null; },
+  saveNow({ S }: Ctx) { if (S.career) save(S); }, // 앱이 뒤로 갈 때 (Game.tsx)
+  // 세이브를 파일로 내보낸다 (다른 기기·플랫폼에서 이어 하기). 기본 세계가 아니면 팩을 함께 담는다
+  exportSave({ S, rerender }: Ctx, slot: number) {
+    void Promise.all([store.read<NbaCareer>(KEY.career(slot)), store.read<News[]>(KEY.inbox(slot))]).then(async ([c, inbox]) => {
+      if (!c) return;
+      const ref = packOfCareer(c);
+      const pack = ref.id === DEFAULT_ID ? undefined : await loadPack(ref.id);
+      const info = S.slots[slot - 1];
+      const file = makeSaveFile(c, inbox ?? [], info ? { teamId: info.teamId, season: info.season, team: info.team, when: info.when, world: info.world } : undefined, pack ?? undefined);
+      const name = `${BRAND.title.replace(/\s+/g, '-').toLowerCase()}-${slot}-${(info?.team ?? 'save').replace(/\s+/g, '')}-${c.season}.json`;
+      const ok = await saveFile(name, JSON.stringify(file));
+      if (!ok) { S.report = { title: '세이브를 내보내지 못했습니다', lines: [] }; rerender(); }
+    });
+  },
+  // 파일에서 세이브를 불러와 빈 칸(없으면 slot)에 넣는다
+  importSave({ S, rerender }: Ctx, slot?: number) {
+    void pickFile(['json']).then(async (f) => {
+      if (!f) return;
+      const fail = (lines: string[]) => { S.report = { title: `${f.name}를 불러오지 못했습니다`, lines }; rerender(); };
+      const read = readSaveFile(f.text);
+      if (!read.ok) { fail([read.error]); return; }
+      const data = read.file;
+      const target = slot ?? firstEmpty(S.slots);
+      if (!target) { fail(['빈 세이브 칸이 없습니다. 저장 목록에서 칸을 하나 지운 뒤 불러와 주세요']); return; }
+      if (data.packData) {
+        const r = await importPack(JSON.stringify(data.packData));
+        if (!r.ok) { fail(['세이브에 담긴 세계 팩이 검증을 통과하지 못했습니다', ...r.errors.slice(0, 6)]); return; }
+        data.career.pack = { id: r.pack!.id, rev: r.pack!.rev };
+      } else if (!(await loadPack(packOfCareer(data.career).id))) {
+        fail([missingPack(data.career, () => false)!]); return;
+      }
+      const c = data.career;
+      await openWorldById(packOfCareer(c).id); // 칸의 요약(구단 이름)을 그 세계에서 읽는다
+      await store.write(KEY.career(target), c);
+      await store.write(KEY.inbox(target), data.inbox ?? []);
+      removeKey(KEY.match(target));
+      S.slots[target - 1] = slotInfoOf(target, c);
+      writeJson(KEY.slots, S.slots);
+      S.slot = firstEmpty(S.slots);
+      S.report = { title: `${target}번 칸에 불러왔습니다`, lines: [`${S.slots[target - 1]!.team} · ${S.slots[target - 1]!.when}`], good: true };
+      rerender();
+    });
+  },
 
   // 화면
   screen({ S }: Ctx, key: ScreenKey) { S.screen = key; S.teamId = null; S.playerId = null; S.messageId = null; },

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { seasonLabel } from '@/game/nba/calendar';
 import { HONOR } from '@/game/nba/awards';
-import { REAL_SEASONS } from '@/game/nba/data/history';
+import { leagueShort, realHistory, startSeasonOf } from '@/game/world/world';
 import {
   championsVsReal, draftOf, draftYears, everyone, honorCount, LEADER_KEYS, leaders, legendsVsReal, managedSeasons, managedTeam, myDraftees,
   PPG_MIN_GAMES, roundLabel, summaryName, teamAt, type Honors, type LeaderKey, type Person,
@@ -90,7 +90,7 @@ function Seasons({ S, act }: ViewProps) {
 
 function SeasonDetail({ h, c, act, onClose }: { h: SeasonSummary; c: NbaCareer; act: ViewProps['act']; onClose: () => void }) {
   const who = (id?: string) => <Who id={id} name={summaryName(h, id)} act={act} />;
-  const real = REAL_SEASONS[h.season];
+  const real = realHistory()[h.season];
   const people = byRealId(everyone(c));
   const realName = (id?: string) => (id ? people.get(id)?.name ?? '이 세계에 없는 선수' : '-');
   const table = (conf: 'east' | 'west') => h.standings.filter((x) => x.conference === conf).sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99) || b.wins - a.wins);
@@ -151,7 +151,7 @@ function Leaders({ S, act }: ViewProps) {
     <Panel title="통산 순위" flush action={phone ? <Select style={{ width: 'auto' }} options={LEADER_KEYS} value={key} onChange={(v) => setKey(v as LeaderKey)} /> : undefined}>
       {!phone && <div className="rec-bar"><Seg label="순위 기준" options={LEADER_KEYS} value={key} onChange={(v) => setKey(v as LeaderKey)} /></div>}
       <p className="hint pad">
-        이 세계(1984-85부터)의 정규 시즌 기록과 상입니다. 1984-85 전의 실제 기록은 넣지 않습니다. 뛰는 선수는 이번 시즌까지 셉니다.
+        이 세계({seasonLabel(startSeasonOf())}부터)의 정규 시즌 기록과 상입니다. 그 전의 기록은 넣지 않습니다. 뛰는 선수는 이번 시즌까지 셉니다.
         {key === 'ppg' && ` 평균 득점은 ${PPG_MIN_GAMES}경기 넘게 뛴 선수만 봅니다.`}
       </p>
       {list.length ? (
@@ -178,7 +178,7 @@ function Leaders({ S, act }: ViewProps) {
 
 const honorsShort = (p: Person) => {
   const parts = [
-    [honorCount(p.honors, 'mvp'), 'MVP'], [honorCount(p.honors, 'allNba'), '올 NBA'], [honorCount(p.honors, 'title'), '우승'], [honorCount(p.honors, 'roy'), '신인왕'],
+    [honorCount(p.honors, 'mvp'), 'MVP'], [honorCount(p.honors, 'allNba'), `올 ${leagueShort()}`], [honorCount(p.honors, 'title'), '우승'], [honorCount(p.honors, 'roy'), '신인왕'],
   ].filter(([n]) => n) as [number, string][];
   return parts.map(([n, label]) => `${label} ${n}`).join(' · ');
 };
@@ -280,7 +280,7 @@ function Legends({ S, act }: ViewProps) {
 
 // ---------- 결산 ----------
 
-const honorsText = (h: Honors) => [h.title && `우승 ${h.title}`, h.mvp && `MVP ${h.mvp}`, h.allNba && `올 NBA ${h.allNba}`].filter(Boolean).join(' · ') || '없음';
+const honorsText = (h: Honors) => [h.title && `우승 ${h.title}`, h.mvp && `MVP ${h.mvp}`, h.allNba && `올 ${leagueShort()} ${h.allNba}`].filter(Boolean).join(' · ') || '없음';
 
 function Summary({ S, act }: ViewProps) {
   const c = S.career;
@@ -299,7 +299,7 @@ function Summary({ S, act }: ViewProps) {
     if (last && last.team === m.team && last.to === m.season - 1) { last.to = m.season; last.n++; } else stints.push({ team: m.team, from: m.season, to: m.season, n: 1 });
   }
   const head = c.finished
-    ? (c.ended === 'quit' ? '감독 생활을 마쳤습니다. 지금까지의 결산입니다.' : `실제 역사 구간(${seasonLabel(1984)}~${seasonLabel(c.lastSeason)})이 끝났습니다. ${done(c)}시즌의 결산입니다. 홈에서 이어서 할 수 있습니다.`)
+    ? (c.ended === 'quit' ? '감독 생활을 마쳤습니다. 지금까지의 결산입니다.' : `실제 역사 구간(${seasonLabel(startSeasonOf())}~${seasonLabel(c.lastSeason)})이 끝났습니다. ${done(c)}시즌의 결산입니다. 홈에서 이어서 할 수 있습니다.`)
     : c.endless
       ? `지금까지 ${done(c)}시즌의 결산입니다. ${c.lastSeason + 1}년 드래프트부터는 이 세계가 만든 선수들이고, 실제 역사와 견주는 것은 실제 역사가 있는 시즌까지입니다.`
       : `지금까지 ${done(c)}시즌의 결산입니다. 시즌이 끝날 때마다 늘어납니다.`;
@@ -386,7 +386,7 @@ function Summary({ S, act }: ViewProps) {
 
       {legends.upto != null && legends.legends.length > 0 && (
         <Panel title="실제의 큰 선수들은 이 세계에서" flush>
-          <p className="hint pad">{seasonLabel(c.history[0].season)}~{seasonLabel(legends.upto)} 시즌에 실제로 받은 상과 이 세계에서 받은 상입니다. 상의 무게(MVP 5, 올 NBA 1팀 3·2팀 2·3팀 1)가 큰 순서입니다.</p>
+          <p className="hint pad">{seasonLabel(c.history[0].season)}~{seasonLabel(legends.upto)} 시즌에 실제로 받은 상과 이 세계에서 받은 상입니다. 상의 무게(MVP 5, 올 {leagueShort()} 1팀 3·2팀 2·3팀 1)가 큰 순서입니다.</p>
           <div className="table-wrap"><table className="data">
             <thead><tr><th className="l name">선수</th><th className="l">실제</th><th className="l">이 세계</th>{!phone && <th className="l">지금</th>}</tr></thead>
             <tbody>

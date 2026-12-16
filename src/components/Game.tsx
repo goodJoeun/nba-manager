@@ -1,12 +1,15 @@
 'use client';
 
-import type { ComponentType } from 'react';
+import { useEffect, useRef, type ComponentType } from 'react';
+import { exitApp, listenBack, onPause } from '@/platform';
 import { useGame } from '@/state/useGame';
 import type { GameState, PlayingState, ScreenKey } from '@/state/useGame';
 import type { ViewProps } from './shared/ui';
 import Shell from './layout/Shell';
 import StartView from './screens/StartView';
 import TitleView from './screens/TitleView';
+import WorldsView from './screens/WorldsView';
+import EditorView from './screens/EditorView';
 import HomeView from './screens/HomeView';
 import InboxView from './screens/InboxView';
 import SquadView from './screens/SquadView';
@@ -44,7 +47,32 @@ const isPlaying = (S: GameState): S is PlayingState => S.career !== null;
 
 export default function Game() {
   const { S, act } = useGame();
-  if (!isPlaying(S)) return <>{S.stage === 'title' ? <TitleView S={S} act={act} /> : <StartView S={S} act={act} />}<TouchTips /></>;
+  // Android의 뒤로 가기 버튼: 열린 창은 Esc처럼 닫고(platform listenBack), 아무 창도 없으면 한 화면 위로 올라간다. 표지에서는 끝낼지 묻는다
+  const latest = useRef({ S, act });
+  latest.current = { S, act };
+  useEffect(() => {
+    let off = () => {};
+    void listenBack(() => {
+      const { S, act } = latest.current;
+      if (!S.career) {
+        if (S.stage === 'title') { if (window.confirm('게임을 끝낼까요?')) void exitApp(); }
+        else act(S.stage === 'editor' || S.stage === 'new' ? 'worlds' : 'title');
+        return;
+      }
+      if (S.match) return; // 경기 화면은 Esc를 스스로 받는다
+      if (S.playerId || S.teamId || S.messageId) act('screen', S.screen);
+      else if (S.screen !== 'home') act('screen', 'home');
+      else if (window.confirm('표지로 나갈까요? 게임은 저장됩니다.')) act('menu');
+    }).then((f) => { off = f; });
+    // 앱이 뒤로 가면(다른 앱, 화면 꺼짐) 진행 중인 게임과 경기를 바로 저장한다
+    let offPause = () => {};
+    void onPause(() => { if (latest.current.S.career) latest.current.act('saveNow'); }).then((f) => { offPause = f; });
+    return () => { off(); offPause(); };
+  }, []);
+  if (!isPlaying(S)) {
+    const Stage = { title: TitleView, worlds: WorldsView, new: StartView, editor: EditorView }[S.stage];
+    return <><Stage S={S} act={act} /><TouchTips /></>;
+  }
   const Screen = SCREENS[S.screen];
   const team = S.teamId ? S.career.teams[S.teamId] : undefined;
   return (

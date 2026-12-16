@@ -1,6 +1,6 @@
 // 1984-85 시즌의 23개 구단과, 그 뒤에 리그에 들어오는 창단 구단. 연고지 이전·개명·디비전 재편은 시즌별로 적는다.
 // 구단 id는 연고지를 옮기거나 이름을 바꿔도 그대로다 (예: SEA는 2008년부터 오클라호마시티 선더).
-import type { Conference, Division, FranchiseSpec, NbaName } from '../types.ts';
+import type { Conference, Division, FranchiseSpec, NbaName } from '../src/game/nba/types.ts';
 
 const n = (kr: string, en: string): NbaName => ({ kr, en });
 const f = (id: string, city: NbaName, name: NbaName, conference: Conference, division: Division, extra: Partial<FranchiseSpec> = {}): FranchiseSpec =>

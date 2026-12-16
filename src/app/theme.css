@@ -1303,3 +1303,64 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .resign-row { grid-template-columns: 1fr; }
   .resign-act { justify-content: flex-start; }
 }
+
+/* ---------- 세계 고르기 (WorldsView) ---------- */
+.worlds-main { display: grid; gap: 18px; width: min(860px, 100%); margin: 0 auto; padding: 20px 16px 40px; }
+.world-list { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.world-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.world-card.k-default { border-color: var(--gold); }
+.world-pick { position: relative; display: grid; gap: 3px; padding: 14px 44px 14px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.world-pick b { font-size: 19px; font-weight: 900; }
+.world-pick:hover, .world-pick:focus-visible { background: color-mix(in srgb, var(--gold) 12%, transparent); outline: none; }
+.world-go { position: absolute; right: 14px; top: 50%; translate: 0 -50%; width: 20px; height: 20px; color: var(--muted); }
+.world-acts { display: grid; align-content: center; gap: 4px; padding: 10px; border-left: 1px solid var(--line-soft); }
+.world-new { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.world-new .hint { flex-basis: 100%; }
+.busy-modal { display: flex; align-items: center; gap: 14px; width: min(420px, 100%); }
+.spinner { flex: none; width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+.modal.report-modal { width: min(560px, 100%); }
+.report-modal h2 { font-size: 20px; line-height: 1.35; }
+.report-modal h2.bad { color: var(--warn); }
+.report-lines { display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.modal-acts { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) {
+  .world-card { grid-template-columns: 1fr; }
+  .world-acts { display: flex; flex-wrap: wrap; border-left: 0; border-top: 1px solid var(--line-soft); }
+}
+
+/* ---------- 세계 고치기 (EditorView) ---------- */
+.editor-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; width: min(1100px, 100%); margin: 0 auto; padding: 14px 16px 0; }
+.editor-top .btn.primary { margin-left: auto; }
+.field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.field input, .field select { min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg, #0b1220); color: var(--text, #fff); font: inherit; font-size: 14px; }
+.field input[type="color"] { width: 64px; height: 36px; padding: 2px; }
+.editor-main { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 14px; width: min(1100px, 100%); margin: 0 auto; padding: 14px 16px 40px; }
+.editor-teams { display: grid; align-content: start; gap: 2px; max-height: calc(100dvh - 190px); overflow-y: auto; }
+.editor-teams button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.editor-teams button.on { border-color: var(--gold); background: var(--panel); }
+.editor-body { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.editor-tabs { justify-self: start; }
+.editor-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-content: start; }
+.editor-form .hint, .editor-ratings, .editor-crest { grid-column: 1 / -1; }
+.editor-players { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; }
+.editor-roster { max-height: calc(100dvh - 250px); overflow-y: auto; }
+.editor-roster li { padding: 0; }
+.editor-roster button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.editor-roster button.on { background: color-mix(in srgb, var(--gold) 16%, transparent); }
+.editor-roster b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-ovr { display: grid; align-content: end; gap: 2px; }
+.editor-ovr b { font-family: var(--font-display); font-size: 30px; line-height: 1; }
+.editor-ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; }
+.rating-field { display: grid; grid-template-columns: 56px minmax(0, 1fr) 28px; align-items: center; gap: 8px; font-size: 12.5px; }
+.rating-field b { text-align: right; font-variant-numeric: tabular-nums; }
+.editor-empty { padding: 20px 0; }
+@media (max-width: 860px) {
+  .editor-main, .editor-players { grid-template-columns: 1fr; }
+  .editor-teams { display: flex; overflow-x: auto; max-height: none; }
+  .editor-teams button { flex: none; }
+  .editor-roster { max-height: 240px; }
+}
+
+/* 앱(노치·제스처 막대): viewport-fit=cover로 화면 끝까지 그리므로 위와 옆의 안전 여백을 둔다 (아래는 각 화면이 이미 둔다) */
+body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }

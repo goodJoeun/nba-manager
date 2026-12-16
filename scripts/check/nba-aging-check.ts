@@ -11,6 +11,7 @@
 //   해마다의 종합 변화가 26~28세 사이에서 늘다가 줄어든다 (평균 종합의 정점은 살아남은 선수만 남는 탓에 30대 중반에 온다. 그래서 변화로 본다)
 //   실제 전성기 85 이상인 선수들(마지막 시즌보다 여덟 해 넘게 앞서 지명되어 전성기를 지난)이 이 세계에서 가장 좋았던 해가 실제 전성기의 -3 ~ +1
 //   다섯 시즌 넘게 뛴 은퇴 선수의 평균 은퇴 나이가 31~36세
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { createNbaCareer, leagueLevel, simulateSeason } from '../../src/game/nba/league.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
 import { realChange, realRange, TOP_184 } from '../nba/real-level.ts';

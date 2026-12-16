@@ -1,9 +1,10 @@
 // 사용법: node scripts/check/nba-draft-check.ts
 // NBA 판 드래프트 골격이 규칙대로 도는지 본다: 시대별 로터리, 플레이오프 팀의 순서, AI 지명과 내 차례에서의 멈춤.
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { makeRng } from '../../src/game/rng.ts';
-import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
-import { DRAFT_CLASSES } from '../../src/game/nba/data/draft-classes.ts';
-import { ROSTERS_1984 } from '../../src/game/nba/data/rosters-1984.ts';
+import { franchisesIn } from '../../data-real/franchises.ts';
+import { DRAFT_CLASSES } from '../../data-real/draft-classes.ts';
+import { ROSTERS_1984 } from '../../data-real/rosters-1984.ts';
 import { rollPeak, advanceDraft, draftDone, draftOrder, onTheClock, openDraft, userSelect } from '../../src/game/nba/draft.ts';
 import type { DraftClass, StandingLine } from '../../src/game/nba/types.ts';
 

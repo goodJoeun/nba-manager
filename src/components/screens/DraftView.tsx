@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { teamName } from '@/game/nba/league';
 import { onTheClock, publicView } from '@/game/nba/draft';
-import { draftClass, REAL_LAST_DRAFT } from '@/game/nba/pool';
+import { draftClass } from '@/game/nba/pool';
+import { realUntil, world } from '@/game/world/world';
 import { nbaOverall } from '@/game/nba/player';
 import { BALL_TYPE_LABEL, ballInfo, ballLabel, ballType } from '@/game/nba/ball';
 import { seasonLabel } from '@/game/nba/calendar';
@@ -127,8 +128,9 @@ export default function DraftView({ S, act }: ViewProps) {
               </table></div>
             ) : <p className="muted pad">다음 드래프트가 없습니다.</p>}
           </Panel>
-          <p className="hint">{nextYear > REAL_LAST_DRAFT
-            ? `평판은 리그 전체가 보는 눈입니다. ${REAL_LAST_DRAFT + 1}년 드래프트부터는 이 세계가 만든 선수들이 나옵니다. 실제 드래프트의 순위별 수준을 따르지만, 누가 얼마나 크는지는 아무도 모릅니다.`
+          <p className="hint">{nextYear > realUntil()
+            ? (world().realUntil == null ? '평판은 리그 전체가 보는 눈입니다. 드래프트에는 이 세계가 만든 선수들이 나옵니다. 지명 순위별 수준은 실제 드래프트를 따르지만, 누가 얼마나 크는지는 아무도 모릅니다.'
+              : `평판은 리그 전체가 보는 눈입니다. ${realUntil() + 1}년 드래프트부터는 이 세계가 만든 선수들이 나옵니다. 지명 순위별 수준은 실제 드래프트를 따르지만, 누가 얼마나 크는지는 아무도 모릅니다.`)
             : '평판은 리그 전체가 보는 눈입니다. 실제 역사의 선수들이 나오지만, 누가 몇 순위로 뽑히고 얼마나 크는지는 이 세계가 정합니다.'}</p>
         </div>
         <div className="stack">

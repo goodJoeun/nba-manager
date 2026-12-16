@@ -8,6 +8,7 @@
 import { gameScore, ovrOf, perGame } from './player.ts';
 import type { NbaPlayer, Record82, SeasonAwards } from './types.ts';
 import { winPct } from './playoffs.ts';
+import { leagueShort } from '../world/world.ts';
 
 export const AWARD_MIN = { share: 0.7, rookieShare: 0.5, games: 82 };
 
@@ -55,5 +56,5 @@ export function seasonAwards(all: Candidate[], table: Record<string, Record82>):
 
 export const HONOR = {
   mvp: 'MVP', roy: '신인왕', dpoy: '올해의 수비 선수', finalsMvp: '파이널 MVP', title: '우승',
-  allNba: ['올 NBA 1팀', '올 NBA 2팀', '올 NBA 3팀'], pts: '득점왕', reb: '리바운드왕', ast: '어시스트왕',
+  get allNba() { const l = leagueShort(); return [`올 ${l} 1팀`, `올 ${l} 2팀`, `올 ${l} 3팀`]; }, pts: '득점왕', reb: '리바운드왕', ast: '어시스트왕',
 };

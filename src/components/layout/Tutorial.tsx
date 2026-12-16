@@ -1,6 +1,8 @@
 // 처음 하는 감독을 위한 화면 안내: 버튼·메뉴를 하나씩 비추며 짧은 설명 창을 띄운다.
 // 새 게임의 개막 전날에 한 번 저절로 뜨고, 메뉴(휴대폰은 머리띠의 ? 버튼)에서 언제든 다시 볼 수 있다.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { seasonLabel } from '@/game/nba/calendar';
+import { startSeasonOf } from '@/game/world/world';
 
 const DONE_KEY = 'nba-manager-tutorial-done';
 export const tutorialDone = () => { try { return localStorage.getItem(DONE_KEY) === '1'; } catch { return true; } };
@@ -13,8 +15,8 @@ type Step = {
   optional?: boolean; // 대상이 이 화면 크기에 없으면 건너뛴다 (휴대폰에는 없는 메뉴 등)
 };
 
-const STEPS = (team: string): Step[] => [
-  { title: `${team}를 맡았습니다`, body: '1984-85 시즌부터 구단을 운영합니다. 화면의 주요 버튼을 하나씩 짚어 드릴게요. 언제든 "건너뛰기"로 닫을 수 있습니다.' },
+const STEPS = (team: string, season: string): Step[] => [
+  { title: `${team}를 맡았습니다`, body: `${season} 시즌부터 구단을 운영합니다. 화면의 주요 버튼을 하나씩 짚어 드릴게요. 언제든 "건너뛰기"로 닫을 수 있습니다.` },
   { target: '[data-tour="date"]', title: '오늘 날짜', body: '시즌과 날짜, 지금이 정규 시즌·플레이오프·드래프트 가운데 어디인지 보여 줍니다.' },
   { target: '[data-tour="next"]', title: '다음 경기', body: '우리 구단의 다음 경기 날짜와 상대입니다.', optional: true },
   { target: '[data-tour="continue"]', title: '다음 경기까지', body: '우리 구단의 다음 경기까지 날을 보냅니다. 단축키는 스페이스입니다. "일주일", "정규 시즌 끝까지"로 여러 날을 한꺼번에 보낼 수도 있습니다. 플레이오프가 열리거나 드래프트에서 우리 차례가 오면 멈춥니다. 선수단에 감독이 결정할 일이 생기면(면담 요청, 통증, 지각 …) 멈추고 "결정 필요"로 바뀝니다.' },
@@ -45,8 +47,8 @@ type Box = { top: number; left: number; width: number; height: number };
 export default function Tutorial({ team, onClose }: { team: string; onClose: () => void }) {
   // 화면에 대상이 없는 단계는 미리 빼 둔다 (휴대폰에는 '다음 경기' 표시나 '표지로 나가기'가 없다)
   // 처음 그릴 때는 머리띠·메뉴가 아직 화면에 없으므로, 그려진 뒤(layout effect)에 고른다
-  const [steps, setSteps] = useState(() => STEPS(team));
-  useLayoutEffect(() => { setSteps(STEPS(team).filter((s) => !s.optional || !s.target || findVisible(s.target))); }, [team]);
+  const [steps, setSteps] = useState(() => STEPS(team, seasonLabel(startSeasonOf())));
+  useLayoutEffect(() => { setSteps(STEPS(team, seasonLabel(startSeasonOf())).filter((s) => !s.optional || !s.target || findVisible(s.target))); }, [team]);
   const [i, setI] = useState(0);
   const [hole, setHole] = useState<Box | null>(null);
   const [card, setCard] = useState<{ top: number; left: number } | null>(null);

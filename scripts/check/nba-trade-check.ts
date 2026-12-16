@@ -8,11 +8,12 @@
 //   '한창때의 스타'는 그 구단에서 종합이 가장 높은 28세 이하 선수 가운데 리그 20위 안인 선수다. 늙은 스타나 리그 40위쯤의 주전은 재건하는 구단이 지명권에 파는 것이 실제로도 흔해서 뺀다
 //   7) 지명권 쓸어 담기 봇: 선수를 모두 지명권으로 바꾸려는 봇이 AI에게서 값보다 싸게 지명권을 얻지 못한다 (거래 때의 중립의 눈으로 잰다)
 //   8) 지명권 주인 표: 트레이드된 1라운드 지명권은 드래프트에서 새 주인이 쓰고, 쓴 지명권은 표에서 지워진다
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { aiManager, createNbaCareer, playDay, simulateSeason, teamStrength, type LeagueContext, type Manager } from '../../src/game/nba/league.ts';
 import { OUTLOOK, payroll, salaryFits, starValue } from '../../src/game/nba/contracts.ts';
 import { aiTradeView, accepts, judge, legal, makeMarket, picksOf, teamMode, TRADE, type Deal, type TradeView } from '../../src/game/nba/trade.ts';
 import { parsePick } from '../../src/game/nba/draft.ts';
-import { franchisesIn } from '../../src/game/nba/data/franchises.ts';
+import { franchisesIn } from '../../data-real/franchises.ts';
 import { ovrOf } from '../../src/game/nba/player.ts';
 import type { NbaCareer, NbaPlayer, NbaTeam, TradeRecord } from '../../src/game/nba/types.ts';
 

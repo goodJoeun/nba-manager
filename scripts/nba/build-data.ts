@@ -1,7 +1,7 @@
 // 사용법: node scripts/nba/build-data.ts [--report]
 // data-src/의 CSV(extract.ts가 만든 기록)와 overrides.json(손 보정)을 읽어 게임 데이터 파일을 만든다:
-//   src/game/nba/data/rosters-1984.ts   1984-85 개막 로스터 (23개 구단 × 12명)
-//   src/game/nba/data/draft-YYYY-YYYY.ts 연도별 드래프트 풀 (1985~2026, 10년 안팎씩 나눈 파일. draft-classes.ts가 모은다)
+//   data-real/rosters-1984.ts   1984-85 개막 로스터 (23개 구단 × 12명)
+//   data-real/draft-YYYY-YYYY.ts 연도별 드래프트 풀 (1985~2026, 10년 안팎씩 나눈 파일. draft-classes.ts가 모은다)
 //
 // 기록 -> 능력치 (docs/NBA_PLAN.md 13.3):
 //   1) 목표 종합: 영향력(BPM과 WS/48의 평균) + 출전 시간 + 수상. 출전이 적은 시즌은 교체 선수 수준 쪽으로 당긴다
@@ -31,7 +31,7 @@ import type { RatingKey, Ratings, TraitKey } from '../../src/game/types.ts';
 import type { ProspectSpec, RosterSpec } from '../../src/game/nba/types.ts';
 
 applyNbaRules(); // 종합을 경기 때와 같은 식으로 셈한다 (리바운드 능력에서 리바운드 능력치의 몫 reboundSkill)
-const OUT_DIR = join(import.meta.dirname, '../../src/game/nba/data');
+const OUT_DIR = join(import.meta.dirname, '../../data-real');
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 

@@ -54,7 +54,7 @@ export default function HomeView({ S, act }: ViewProps) {
           <Icon name="records" />
           {c.ended === 'quit'
             ? <span><b>감독 생활을 마쳤습니다</b> · 기록실의 결산에서 {c.history.length}시즌을 돌아볼 수 있습니다.</span>
-            : <span><b>실제 역사 구간({seasonLabel(1984)}~{seasonLabel(c.lastSeason)})이 끝났습니다</b> · 기록실의 결산에서 {c.history.length}시즌을 돌아볼 수 있습니다. 이어서 하면 {c.lastSeason + 1}년 드래프트부터 이 세계가 만든 선수들이 들어옵니다.</span>}
+            : <span><b>실제 역사 구간({seasonLabel(c.history[0]?.season ?? c.season)}~{seasonLabel(c.lastSeason)})이 끝났습니다</b> · 기록실의 결산에서 {c.history.length}시즌을 돌아볼 수 있습니다. 이어서 하면 {c.lastSeason + 1}년 드래프트부터 이 세계가 만든 선수들이 들어옵니다.</span>}
           <div className="notice-acts">
             <button className="btn primary small" onClick={() => act('recordsTab', 'summary')}>결산 보기</button>
             {c.ended !== 'quit' && <button className="btn small" onClick={() => act('continueGame')}>이어서 하기</button>}

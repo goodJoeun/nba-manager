@@ -1,5 +1,6 @@
 // 전술이 선수 구성과 맞을 때 실제로 이득인지 확인한다.
 //   node scripts/balance/fit-test.ts
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { makeRng } from '../../src/game/rng.ts';
 import { generateTeam } from '../../src/game/team/generate.ts';
 import { simulateGame } from '../../src/game/match/engine.ts';

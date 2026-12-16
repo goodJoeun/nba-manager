@@ -9,6 +9,9 @@ import { seasonLabel } from '@/game/nba/calendar';
 import { useDialog } from '@/components/shared/dialog';
 import FeedbackModal from '@/components/layout/FeedbackModal';
 import { BENCH } from '@/platform/target';
+import { BRAND } from '@/platform/brand';
+import { platformKind } from '@/platform';
+import ReportBox from '@/components/layout/ReportBox';
 
 export default function TitleView({ S, act }: { S: GameState; act: Act }) {
   const phone = usePhone();
@@ -29,20 +32,20 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
       : last.done ? `${last.team} · 시즌 종료`
         : `${last.team} · ${seasonLabel(last.season)} · ${last.when.split(' · ')[0]}`;
   const newSub = !S.slot ? (phone ? '세이브 칸이 모두 찼습니다' : '세이브 칸이 모두 찼습니다 · 저장 목록에서 칸을 지워야 합니다')
-    : !phone ? `구단을 골라 1984-85 시즌부터 운영합니다 · ${S.slot}번 칸에 저장`
-      : last ? '' : '구단을 골라 1984-85 시즌부터 운영합니다';
+    : !phone ? `세계와 구단을 골라 운영합니다 · ${S.slot}번 칸에 저장`
+      : last ? '' : '세계와 구단을 골라 운영합니다';
 
   return (
     <div className="cover">
       <div className="cover-art" aria-hidden="true" />
 
       <div className="cover-inner">
-        <h1 className="cover-title"><span className="ct-logo">NBA MANAGER</span> <span className="ct-sub">1984 →</span></h1>
+        <h1 className="cover-title"><span className="ct-logo">{BRAND.title}</span> <span className="ct-sub">{BRAND.sub}</span></h1>
 
         <nav className="cover-menu" aria-label="시작 메뉴">
           {last && (
-            <button ref={firstRef} className="cover-item main" style={clubVarsOf(last.teamId, last.season)} onClick={() => act('load', last.slot)}>
-              <span className="ci-crest"><Crest id={last.teamId} season={last.season} size={38} /></span>
+            <button ref={firstRef} className="cover-item main" style={clubVarsOf(last.teamId, last.season, last.look)} onClick={() => act('load', last.slot)}>
+              <span className="ci-crest"><Crest id={last.teamId} season={last.season} size={38} look={last.look} /></span>
               <b>{last.done ? '기록 보기' : '이어하기'}</b>
               <span className="ci-sub">{lastSub}</span>
               <span className="ci-go"><Icon name="next" /></span>
@@ -53,14 +56,12 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
             {newSub && <span className="ci-sub">{newSub}</span>}
             {!last && <span className="ci-go"><Icon name="next" /></span>}
           </button>
-          {saved > 0 && (
-            <button className="cover-item" aria-expanded={open} onClick={() => setOpen(!open)}>
-              {/* 불러오기만이 아니라 칸을 지우는 곳이기도 해서 '저장 목록'이라 부른다 */}
-              <b>저장 목록</b>
-              <span className="ci-sub">{phone ? `${saved}/${SLOTS.length}칸 사용` : `저장된 게임 ${saved}개 · 세이브 칸 ${SLOTS.length}개 · 불러오기와 지우기`}</span>
-            </button>
-          )}
-          {open && saved > 0 && (
+          <button className="cover-item" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {/* 불러오기만이 아니라 칸을 지우고 파일로 옮기는 곳이기도 해서 '저장 목록'이라 부른다 */}
+            <b>저장 목록</b>
+            <span className="ci-sub">{phone ? `${saved}/${SLOTS.length}칸 사용` : `저장된 게임 ${saved}개 · 세이브 칸 ${SLOTS.length}개 · 불러오기, 지우기, 파일로 옮기기`}</span>
+          </button>
+          {open && (
             // 넓은 화면에서는 메뉴 아래에 펼치고, 휴대폰에서는 아래에서 올라오는 창으로 띄운다
             <div className="cover-sheet" onClick={() => setOpen(false)}>
               <div ref={slotsBox} className="cover-slots" role={phone ? 'dialog' : 'group'} aria-modal={phone ? true : undefined} aria-label="저장 목록" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
@@ -71,16 +72,19 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
                 {SLOTS.map((n, i) => {
                   const s = S.slots[i];
                   return s ? (
-                    <div key={n} className="slot" style={clubVarsOf(s.teamId, s.season)}>
-                      <Crest id={s.teamId} season={s.season} size={34} />
-                      <div className="slot-body"><small>{n}번 칸</small><b>{s.team}</b><span>{s.when}</span></div>
+                    <div key={n} className="slot" style={clubVarsOf(s.teamId, s.season, s.look)}>
+                      <Crest id={s.teamId} season={s.season} size={34} look={s.look} />
+                      <div className="slot-body"><small>{n}번 칸{s.world ? ` · ${s.world}` : ''}</small><b>{s.team}</b><span>{s.when}</span></div>
                       <div className="slot-acts">
                         <button className="btn primary small" onClick={() => act('load', n)}>{s.done ? '기록 보기' : '이어 하기'}</button>
-                        <button className="btn ghost small" onClick={() => act('deleteSlot', n)}>지우기</button>
+                        <button className="btn ghost small" title="다른 기기에서 이어 하도록 파일로 내보냅니다" onClick={() => act('exportSave', n)}>내보내기</button>
+                        <button className="btn ghost small" onClick={() => { if (window.confirm(`${n}번 칸의 게임을 지울까요? 되돌릴 수 없습니다.`)) act('deleteSlot', n); }}>지우기</button>
                       </div>
                     </div>
                   ) : (
-                    <div key={n} className="slot empty"><div className="slot-body"><small>{n}번 칸</small><b>빈 칸</b><span>새로 시작하면 여기에 저장됩니다</span></div></div>
+                    <div key={n} className="slot empty"><div className="slot-body"><small>{n}번 칸</small><b>빈 칸</b><span>새로 시작하면 여기에 저장됩니다</span></div>
+                      <div className="slot-acts"><button className="btn ghost small" onClick={() => act('importSave', n)}>파일에서 불러오기</button></div>
+                    </div>
                   );
                 })}
               </div>
@@ -89,10 +93,11 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
         </nav>
 
         <footer className="cover-foot">
-          <span className="hide-phone">Tab으로 고르고 Enter로 결정 · </span>게임은 이 브라우저에 자동으로 저장됩니다 · <button type="button" className="cover-link" aria-haspopup="dialog" onClick={() => setFeedback(true)}>의견·버그 보내기</button>
+          <span className="hide-phone">Tab으로 고르고 Enter로 결정 · </span>게임은 {platformKind() === 'web' ? '이 브라우저' : '이 기기'}에 자동으로 저장됩니다 · <button type="button" className="cover-link" aria-haspopup="dialog" onClick={() => setFeedback(true)}>의견·버그 보내기</button>
           {BENCH && <> · <a className="cover-link" href="?bench">성능 재기</a></>}
         </footer>
       </div>
+      {S.report && <ReportBox report={S.report} onClose={() => act('dismissReport')} />}
       {feedback && <FeedbackModal context={[['화면', '표지'], ['저장된 게임', `${saved}개`]]} onClose={() => setFeedback(false)} />}
     </div>
   );

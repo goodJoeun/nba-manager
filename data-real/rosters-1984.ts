@@ -5,8 +5,8 @@
 // 곡선(c)은 [전성기, 전성기 나이, 하락 시작 나이]. 능력치 = 수준 + 포지션 원형 + 개성 (draft.ts specRatings). 블록(blk)만 따로 적는다
 // grow는 성장 비중(player.ts GROW_KEYS 순서: 위 순서 + blk): 들어올 때의 능력치에서 실제 전성기 시즌들의 능력치 모양 쪽으로 자란다
 
-import { RATING_KEYS } from '../../team/generate.ts';
-import type { RosterSpec } from '../types.ts';
+import { RATING_KEYS } from '../src/game/team/generate.ts';
+import type { RosterSpec } from '../src/game/nba/types.ts';
 
 const tweaks = (t: number[]) => Object.fromEntries(RATING_KEYS.map((k, i) => [k, t[i]]).filter(([, v]) => v)) as RosterSpec['tweaks'];
 const r = (id: string, kr: string, en: string, teamId: string, pos: number, age: number, exp: number, level: number, c: [number, number, number], t: number[], extra: Partial<RosterSpec> = {}): RosterSpec =>

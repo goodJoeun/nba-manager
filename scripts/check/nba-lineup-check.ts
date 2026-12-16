@@ -5,6 +5,7 @@
 //   3) 트레이드로 떠난 선수의 자리만 비고 나머지 지정은 남는다. 코치진에게 맡기면 지정이 없어진다
 //   4) AI 리그의 공 쓰임: 로스터 상위 셋의 볼 점유 필요도 합이 시대마다 실제 구단과 비슷하게 퍼진다 (1984-85~2025-26). 주도형이 셋 모인 구단이 넘치지 않고,
 //      주도형이 하나인 구단이 실제만큼 많다 (AI 구단이 트레이드에서 넘침의 값을 본다: trade.ts TRADE.ball). 화면이 보이는 선발 다섯의 상태는 참고로 찍는다
+import '../lib/real-world.ts'; // 실제 팩의 세계를 연다 (HOOP_PACK으로 다른 팩)
 import { autoLineup, createNbaCareer, playDay, rotationOf, setStarter, simulateSeason, startersOf, userManager } from '../../src/game/nba/league.ts';
 import { executeTrade, makeMarket, aiTradeView } from '../../src/game/nba/trade.ts';
 import { ballOf, lineupBall, type BallState } from '../../src/game/nba/ball.ts';

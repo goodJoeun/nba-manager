@@ -127,7 +127,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
   const [moreOpen, setMoreOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // 화면 안내: 새 게임의 개막 전에 한 번 저절로 뜬다
-  const [tour, setTour] = useState(() => S.career.season === 1984 && S.career.dayIndex === 0 && S.career.phase === 'regular' && !tutorialDone());
+  const [tour, setTour] = useState(() => S.career.history.length === 0 && S.career.dayIndex === 0 && S.career.phase === 'regular' && !tutorialDone());
   // 오늘의 결정 창 (사건): 닫으면 그 사건은 '결정 필요' 버튼으로 다시 연다
   const [closed, setClosed] = useState<string | null>(null);
   const popupKey = eventKey(S) ?? jobKey(S) ?? resultKey(S); // 해임된 뒤의 제안도 같은 자리에 뜬다

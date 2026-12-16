@@ -10,17 +10,20 @@ import './fonts/pretendard-game.css';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './globals.css';
 import './theme.css'; // 게임풍 겉모습 (globals.css 위에 덧입힌다)
+import { BRAND } from '@/platform/brand';
 
 // 숫자·제목용 글꼴: 전광판 같은 좁은 글꼴. 한글은 들어 있지 않아 숫자와 영문에만 쓰이고, 한글은 본문 글꼴로 나온다
 const display = Barlow_Condensed({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-display', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'NBA MANAGER 1984',
+  title: BRAND.title,
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover', // 앱에서 노치·제스처 막대 밑까지 그리고, 여백은 safe-area-inset으로 둔다
+  themeColor: '#090c13',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

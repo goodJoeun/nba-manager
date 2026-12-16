@@ -157,7 +157,7 @@ function otherOf(rng: Rng, main: Template): Template | undefined {
 }
 
 // 이 세계에서 아직 쓰지 않은 이름
-function nameFor(rng: Rng, used: Set<string>): { kr: string; en: string } {
+export function nameFor(rng: Rng, used: Set<string>): { kr: string; en: string } {
   const { first, last, real } = names();
   for (let tries = 0; ; tries++) {
     const f = pickOne(rng, first), l = pickOne(rng, last);

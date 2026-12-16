@@ -25,6 +25,7 @@ import type { PlayerRole, Tactics } from '@/game/types';
 import { dateLabel, ROUND_NAME, whenOf } from '@/game/nba/calendar';
 import { readBlob, readJson, removeBlob, removeKey, writeBlob, writeJson } from './store';
 import { eventNews, farewellNews, goalNews, jobNews, newsAfter, snapshot, welcome } from './news';
+import { adoptTrial } from './trial';
 import type { GameNote, News, NewsDraft } from './news';
 import { BREAK_MS, DEFAULT_PREFS, FEED_LIMIT, SPEEDS, TIRED_LEVELS, addNote, advanceMatch, beginPossession, logChange, newMatch, periodLabel, reveal } from './live';
 import type { ActiveMatch, AlertKey, FeedMode, MatchPrefs, SpeedKey } from './live';
@@ -360,9 +361,10 @@ const actions = {
   // 표지
   newGame({ S }: Ctx) { S.stage = 'new'; S.startSeed = randomSeed(); },
   title({ S }: Ctx) { S.stage = 'title'; },
-  start({ S }: Ctx, teamId: string, firing = true) {
+  // trial: 시험판 세계 (src/state/trial.ts). 주면 1984-85 대신 그 세계에서 시작한다
+  start({ S }: Ctx, teamId: string, firing = true, trial?: NbaCareer) {
     if (!S.slot) return;
-    const c = createNbaCareer({ seed: S.startSeed, userTeamId: teamId, firing }, { managers: { [teamId]: userManager } });
+    const c = trial ? adoptTrial(trial, teamId, firing) : createNbaCareer({ seed: S.startSeed, userTeamId: teamId, firing }, { managers: { [teamId]: userManager } });
     S.career = c;
     S.screen = 'home'; S.inbox = []; S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.match = null; S.trade = null; S.lastEvent = null;
     removeKey(KEY.match(S.slot)); // 이 칸에 남아 있던 다른 게임의 경기

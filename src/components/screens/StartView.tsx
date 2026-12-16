@@ -2,6 +2,10 @@
 // 문장을 누르면 바로 시작하지 않고 오른쪽에 정보를 보여 준 뒤, 시작 버튼으로 확정한다
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clubsOf, createNbaCareer, teamName, teamStrength } from '@/game/nba/league';
+import { seasonRules } from '@/game/nba/rules';
+import { seasonLabel } from '@/game/nba/calendar';
+import type { NbaCareer } from '@/game/nba/types';
+import { trialMode, trialWorld } from '@/state/trial';
 import { ovrOf } from '@/game/nba/player';
 import { ballLabel } from '@/game/nba/ball';
 import { GOAL_LABEL, goalFor } from '@/game/nba/owner';
@@ -12,16 +16,21 @@ import { Crest, clubVarsOf } from '@/components/shared/crest';
 import { nameOf } from '@/components/shared/nba';
 
 const CONF = { east: '동부 콘퍼런스', west: '서부 콘퍼런스' } as const;
-const DIV: Record<string, string> = { atlantic: '애틀랜틱', central: '센트럴', midwest: '미드웨스트', pacific: '퍼시픽' };
+const DIV: Record<string, string> = { atlantic: '애틀랜틱', central: '센트럴', midwest: '미드웨스트', pacific: '퍼시픽', southeast: '사우스이스트', northwest: '노스웨스트', southwest: '사우스웨스트' };
 // 전력 순위로 본 난이도 (23개 구단 가운데)
 const DIFFICULTY = ['쉬움', '보통', '어려움', '매우 어려움'];
 const levelOf = (rank: number) => (rank <= 4 ? 0 : rank <= 11 ? 1 : rank <= 18 ? 2 : 3);
 
 export default function StartView({ S, act }: { S: GameState; act: Act }) {
-  // 미리 보기 세계: 시작 버튼을 누르면 같은 시드로 다시 만든다
-  const preview = useMemo(() => createNbaCareer({ seed: S.startSeed }), [S.startSeed]);
-  const clubs = clubsOf(1984);
-  const ranked = useMemo(() => clubs.map((x) => ({ id: x.id, power: teamStrength(preview.teams[x.id]) })).sort((a, b) => b.power - a.power), [preview]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 미리 보기 세계: 시작 버튼을 누르면 같은 시드로 다시 만든다. 시험판(?trial)이면 2026-27 개막의 세계 (src/state/trial.ts)
+  const trial = useMemo(() => trialMode(), []);
+  const [trialPreview, setTrialPreview] = useState<NbaCareer | null | undefined>(undefined);
+  useEffect(() => { if (trial) void trialWorld().then(setTrialPreview); }, [trial]);
+  const real = useMemo(() => (trial ? null : createNbaCareer({ seed: S.startSeed })), [S.startSeed, trial]);
+  const preview = trial ? trialPreview ?? null : real;
+  const season = preview?.season ?? 1984;
+  const clubs = clubsOf(season);
+  const ranked = useMemo(() => (preview ? clubs.map((x) => ({ id: x.id, power: teamStrength(preview.teams[x.id]) })).sort((a, b) => b.power - a.power) : []), [preview]); // eslint-disable-line react-hooks/exhaustive-deps
   const rankOf = (id: string) => ranked.findIndex((x) => x.id === id) + 1;
   const [conf, setConf] = useState<'east' | 'west'>('east');
   const [picked, setPicked] = useState<string | null>(null);
@@ -34,13 +43,21 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
     if (window.matchMedia('(max-width: 860px)').matches) detailRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [picked]);
 
-  const team = picked ? preview.teams[picked] : null;
+  const team = picked && preview ? preview.teams[picked] : null;
   const top = team ? [...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)) : [];
   const rank = picked ? rankOf(picked) : 0;
   const level = levelOf(rank);
   const young = top.filter((p) => p.age <= 23).sort((a, b) => b.curve.peak - a.curve.peak).slice(0, 2);
   const list = ranked.filter((x) => clubs.find((y) => y.id === x.id)!.conference === conf);
   const avgAge = top.length ? top.slice(0, 8).reduce((s, p) => s + p.age, 0) / Math.min(8, top.length) : 0;
+  const rules = seasonRules(season);
+  if (!preview) {
+    return (
+      <div className="pick">
+        <p className="muted pad">{trial && trialPreview === null ? '시험판 세계 파일이 없습니다. node scripts/trial/make-world.ts 로 만들어 주세요.' : '세계를 불러오는 중입니다…'}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="pick">
@@ -48,7 +65,7 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
         <button className="btn ghost small pick-back" onClick={() => act('title')}><Icon name="back" />표지로</button>
         <div className="pick-brand">
           <h1>NBA <em>MANAGER</em></h1>
-          <span>1984-85 시즌부터 운영할 구단을 고르세요</span>
+          <span>{seasonLabel(season)} 시즌부터 운영할 구단을 고르세요</span>
         </div>
       </header>
 
@@ -67,24 +84,24 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
               const r = rankOf(id), lv = levelOf(r);
               const div = clubs.find((y) => y.id === id)!.division;
               return (
-                <button key={id} className={`logo-btn ${picked === id ? 'on' : ''}`} aria-pressed={picked === id} style={clubVarsOf(id, 1984)}
+                <button key={id} className={`logo-btn ${picked === id ? 'on' : ''}`} aria-pressed={picked === id} style={clubVarsOf(id, season)}
                   title={`${teamName(preview, id)} · ${DIV[div] ?? div} · 팀 전력 ${Math.round(power)} (리그 ${r}위) · 난이도 ${DIFFICULTY[lv]}`}
                   onClick={() => setPicked(id)}>
-                  <span className="logo-ring"><Crest id={id} season={1984} size={46} /></span>
+                  <span className="logo-ring"><Crest id={id} season={season} size={46} /></span>
                   <b>{teamName(preview, id)}</b>
                   <i>전력 {Math.round(power)} · <span className={`diff d${lv}`}>{DIFFICULTY[lv]}</span></i>
                 </button>
               );
             })}
           </div>
-          <p className="hint pick-note">정규 시즌 82경기 뒤 콘퍼런스마다 8개 구단이 플레이오프에 나갑니다. 1라운드는 5전 3선승, 그 뒤는 7전 4선승입니다.</p>
+          <p className="hint pick-note">정규 시즌 82경기 뒤 콘퍼런스마다 8개 구단이 플레이오프에 나갑니다{rules.playIn ? ' (7~10위는 플레이-인으로 마지막 두 자리를 다툽니다)' : ''}. {rules.firstRoundBestOf === 5 ? '1라운드는 5전 3선승, 그 뒤는 7전 4선승입니다.' : '모든 라운드가 7전 4선승입니다.'}</p>
         </section>
 
-        <section ref={detailRef} className="pick-half pick-detail" aria-live="polite" style={picked ? clubVarsOf(picked, 1984) : undefined}>
+        <section ref={detailRef} className="pick-half pick-detail" aria-live="polite" style={picked ? clubVarsOf(picked, season) : undefined}>
           {team && picked ? (
             <>
               <div className="pd-head">
-                <span className="logo-ring big"><Crest id={picked} season={1984} size={64} /></span>
+                <span className="logo-ring big"><Crest id={picked} season={season} size={64} /></span>
                 <div>
                   <span className="eyebrow">{CONF[conf]} · 전력 {rank}위 / {clubs.length}</span>
                   <h2>{teamName(preview, picked)}</h2>
@@ -115,7 +132,7 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
               </div>
               <div className="pd-cta">
                 <button className="btn" onClick={() => setPicked(null)}>다시 고르기</button>
-                <button ref={startRef} className="btn primary" disabled={!S.slot} title={S.slot ? `${S.slot}번 칸에 저장됩니다` : '빈 세이브 칸이 없습니다'} onClick={() => act('start', picked, firing === 'on')}>
+                <button ref={startRef} className="btn primary" disabled={!S.slot} title={S.slot ? `${S.slot}번 칸에 저장됩니다` : '빈 세이브 칸이 없습니다'} onClick={() => act('start', picked, firing === 'on', trial ? structuredClone(preview) : undefined)}>
                   {teamName(preview, picked)}로 시작<Icon name="next" />
                 </button>
               </div>
@@ -125,7 +142,7 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
             <div className="pd-empty">
               <Icon name="squad" />
               <b>구단을 골라 주세요</b>
-              <p className="muted">문장을 누르면 전력과 주축 선수를 여기에서 보여 줍니다. 1984년 드래프트가 끝난 뒤의 개막 로스터로 시작하고, 그 뒤의 드래프트는 실제 역사의 선수들이 이 세계의 성적 순서대로 나옵니다.</p>
+              <p className="muted">문장을 누르면 전력과 주축 선수를 여기에서 보여 줍니다. {trial ? '시험판: 2026-27 개막의 세계에서 시작합니다. 드래프트에는 이 세계가 만든 선수들이 나옵니다.' : '1984년 드래프트가 끝난 뒤의 개막 로스터로 시작하고, 그 뒤의 드래프트는 실제 역사의 선수들이 이 세계의 성적 순서대로 나옵니다.'}</p>
             </div>
           )}
         </section>

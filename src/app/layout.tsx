@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { Barlow_Condensed } from 'next/font/google';
-// 방문 통계 (Vercel Web Analytics). Vercel에 배포된 곳에서만 보내고, 개발 서버에서는 보내지 않는다
+// 방문 통계 (Vercel Web Analytics). 웹 빌드만 싣는다. Vercel에 배포된 곳에서만 보내고, 개발 서버에서는 보내지 않는다
 import { Analytics } from '@vercel/analytics/next';
+import { isWeb } from '@/platform/target';
 // 본문 글꼴: Pretendard (한글 UI용 가변 글꼴)
 // 게임에 쓰는 글자만 담은 한 파일(npm run font)을 먼저 쓰고, 거기 없는 글자만 원래 Pretendard 조각에서 받는다
 import './fonts/pretendard-game.css';
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="ko" className={display.variable} suppressHydrationWarning>
       <body>
         {children}
-        <Analytics />
+        {isWeb && <Analytics />}
       </body>
     </html>
   );

@@ -8,6 +8,7 @@ import { Crest, clubVarsOf } from '@/components/shared/crest';
 import { seasonLabel } from '@/game/nba/calendar';
 import { useDialog } from '@/components/shared/dialog';
 import FeedbackModal from '@/components/layout/FeedbackModal';
+import { BENCH } from '@/platform/target';
 
 export default function TitleView({ S, act }: { S: GameState; act: Act }) {
   const phone = usePhone();
@@ -89,6 +90,7 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
 
         <footer className="cover-foot">
           <span className="hide-phone">Tab으로 고르고 Enter로 결정 · </span>게임은 이 브라우저에 자동으로 저장됩니다 · <button type="button" className="cover-link" aria-haspopup="dialog" onClick={() => setFeedback(true)}>의견·버그 보내기</button>
+          {BENCH && <> · <a className="cover-link" href="?bench">성능 재기</a></>}
         </footer>
       </div>
       {feedback && <FeedbackModal context={[['화면', '표지'], ['저장된 게임', `${saved}개`]]} onClose={() => setFeedback(false)} />}

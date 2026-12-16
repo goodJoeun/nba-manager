@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "game", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5174 }
+    { "name": "game", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5174 },
+    { "name": "out", "runtimeExecutable": "node", "runtimeArgs": ["scripts/app/serve-out.ts", "5175"], "port": 5175 }
   ]
 }

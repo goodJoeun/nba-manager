@@ -15,6 +15,7 @@ import {
   talkExtension, teamName, userManager, userPairing,
 } from '@/game/nba/league';
 import { gamesPlayed, OWNER } from '@/game/nba/owner';
+import { pauseBefore, pauseReason } from '@/game/nba/pause';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
 import { resolveEvent } from '@/game/nba/people';
@@ -351,10 +352,12 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
       if (target === 'gameDay' && userPairing(c)) { stop(); return; }
-      const offers = c.offers?.length ?? 0, gp = gamesPlayed(c);
+      const offers = c.offers?.length ?? 0, gp = gamesPlayed(c), pb = pauseBefore(c);
       const games = runDay(S);
       S.sim.days++;
       if (reached(games) || (c.offers?.length ?? 0) > offers) { stop(); return; } // AI 구단의 트레이드 제안이 왔다
+      const why = target === 'day' ? null : pauseReason(c, pb); // 주축 부상, 트레이드 마감 (pause.ts)
+      if (why) { S.notice = `건너뛰기를 멈췄습니다 · ${why}`; stop(); return; }
       if (c.goal && gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { stop(); return; } // 구단주의 중간 점검
     }
     rerender();

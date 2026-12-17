@@ -1364,3 +1364,12 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 
 /* 앱(노치·제스처 막대): viewport-fit=cover로 화면 끝까지 그리므로 위와 옆의 안전 여백을 둔다 (아래는 각 화면이 이미 둔다) */
 body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+
+/* 접근성 (NBA_PLAN 15절 6단계) */
+/* 기기에서 '움직임 줄이기'를 켰으면 화면 전체의 애니메이션과 전환을 거의 없앤다 (군데군데 끈 것에 더해, 빠진 곳이 없게) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+/* 키보드 초점: 따로 꾸미지 않은 누를 거리에는 기본 테두리를 준다 (:where라 따로 꾸민 규칙이 이긴다) */
+:where(button, a[href], [role="tab"], [role="button"], select, input, textarea, summary):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.world-pick:focus-visible { box-shadow: inset 0 0 0 2px var(--gold); }

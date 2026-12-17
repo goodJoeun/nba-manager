@@ -15,7 +15,7 @@ import { develop, retireChance } from '../nba/aging.ts';
 import { askOf, marketValue, maxYears, PAY, rookieContract } from '../nba/contracts.ts';
 import { ageUp, ovrOf, playerFromSpec, reachOvr } from '../nba/player.ts';
 import { generateClass } from '../nba/pool.ts';
-import { seasonRules } from '../nba/rules.ts';
+import { applyNbaRules, seasonRules } from '../nba/rules.ts';
 import type { Contract, NbaPlayer } from '../nba/types.ts';
 import type { Ratings } from '../types.ts';
 import { VIRTUAL_FRANCHISES } from './franchises.ts';
@@ -190,6 +190,10 @@ export interface GenOptions { seed: number; id?: string; title?: { kr: string; e
 
 export function generateWorld({ seed, id, title }: GenOptions): WorldPack {
   const start = GEN.start;
+  // 종합(ovrOf)은 엔진의 전역 설정(TUNING.reboundSkill)을 읽는다. 분위를 맞추고 가치를 매기기 전에 시작 시즌의 NBA 규칙을 입힌다 (createNbaCareer와 같다).
+  // 이것이 없으면 프로세스에서 아직 게임을 만든 적이 없을 때 고교 판 설정으로 잰 종합으로 분위를 맞춰, 같은 시드라도 앞서 게임을 만들었느냐에 따라
+  // 세계가 달라지고 게임에서 잰 종합이 실제 눈금보다 1쯤 높았다 (기본 세계 rev 9, 2026-12-17)
+  applyNbaRules(start, ERA_2026);
   const rng = makeRng((seed * 2654435761) >>> 0);
   const franchises = VIRTUAL_FRANCHISES.map((f) => ({ ...f, from: start, look: f.look && { ...f.look, colors: [...f.look.colors] as [string, string] } }));
   const ids = franchises.map((f) => f.id);

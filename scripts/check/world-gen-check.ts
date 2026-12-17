@@ -7,6 +7,10 @@
 //   - 종합 85 넘는 선수의 수가 개막의 ±40% (구간 평균), 로스터 평균 나이 25~28세
 //   - 개막 로스터의 계약이 첫 오프시즌을 깨뜨리지 않는다: 두 번째 시즌 개막에 사치세선의 1.3배를 넘는 구단이 없다
 //   - 이름이 한 세계 안에서 겹치지 않는다 (개막 로스터·자유계약·40년의 드래프트)
+// 게임의 시드는 세계마다 다르게 준다. 생성 드래프트의 지명 순위별 본은 게임의 시드와 해(pool.ts seedOf)로만 정해지므로,
+// 모든 세계를 한 시드로 돌리면 세계마다 해마다 같은 수준의 드래프트를 받아 리그 수준이 같은 해에 함께 오르내린다
+// (시드 7로만 돌렸을 때 일곱 세계가 모두 2046년쯤 꺼지고 2061년쯤 부풀었다, 2026-12-17). 실제 게임도 새 게임마다 시드를 무작위로 뽑는다.
+// 기본 세계는 앱에 싣는 세계라 시드 여럿(DEFAULT_SEEDS)으로 돌리고, 무작위 세계는 세계의 시드를 게임의 시드로도 쓴다. 기준은 판마다 본다.
 import { readFileSync } from 'node:fs';
 import { checkPack } from '../../src/game/world/validate.ts';
 import { openWorld } from '../../src/game/world/world.ts';
@@ -23,6 +27,7 @@ import type { WorldPack } from '../../src/game/world/pack.ts';
 
 const SEASONS = Number(process.argv[2] ?? 40);
 const RANDOM = Number(process.argv[3] ?? 6);
+const DEFAULT_SEEDS = [7, 11, 13];
 // 실제 팩의 세계(시드 1·2)가 2026-27 개막에 닿은 종합의 분위 (.02 .1 .25 .5 .75 .9, era-start.ts)
 const REAL_Q = REAL_OVR_Q.map(([, v]) => v);
 const QS = REAL_OVR_Q.map(([q]) => q);
@@ -35,7 +40,7 @@ const check = (ok: boolean, label: string) => { console.log(`${ok ? 'ok  ' : 'FA
 
 interface Season { season: number; league: number; stars: number; age: number; pace?: number; threeRate?: number; threePct?: number; overTax?: number }
 
-function runWorld(label: string, pack: WorldPack, strict: boolean) {
+function runWorld(label: string, pack: WorldPack, strict: boolean, seed: number) {
   const t0 = Date.now();
   const r = checkPack(JSON.parse(JSON.stringify(pack)));
   if (!r.ok) { check(false, `${label}: 팩 검증 — ${r.errors.slice(0, 3).join(' / ')}`); return; }
@@ -43,7 +48,7 @@ function runWorld(label: string, pack: WorldPack, strict: boolean) {
   const me = r.pack!.franchises[0].id;
   // 감독은 아무것도 하지 않는다 (구단 프런트가 다 맡는다, nba-pool-check와 같다)
   const ctx: LeagueContext = {};
-  const c = createNbaCareer({ seed: 7, userTeamId: me, firing: false }, ctx);
+  const c = createNbaCareer({ seed, userTeamId: me, firing: false }, ctx);
   const ps0 = allPlayers(c);
   const ovr0 = ps0.map(ovrOf).sort((a, b) => b - a);
   const q0 = QS.map((x) => ovr0[Math.floor(x * (ovr0.length - 1))]);
@@ -112,13 +117,14 @@ function runWorld(label: string, pack: WorldPack, strict: boolean) {
 }
 
 const t0 = Date.now();
-runWorld('기본 세계', JSON.parse(readFileSync('worlds/default.pack.json', 'utf8')) as WorldPack, true);
+const defaultPack = JSON.parse(readFileSync('worlds/default.pack.json', 'utf8')) as WorldPack;
+for (const seed of DEFAULT_SEEDS) runWorld(`기본 세계 (게임 시드 ${seed})`, defaultPack, true, seed);
 for (let i = 1; i <= RANDOM; i++) {
   const seed = 1000 + i * 7919;
   const g0 = Date.now();
   const pack = makeWorld({ seed });
   console.log(`\n(무작위 세계 시드 ${seed}: 만드는 데 ${((Date.now() - g0) / 1000).toFixed(1)}초)`);
-  runWorld(`무작위 세계 ${seed}`, pack, false);
+  runWorld(`무작위 세계 ${seed}`, pack, false, seed);
 }
 console.log(`\n${failed ? `FAIL ${failed}개` : 'ALL OK'} (${((Date.now() - t0) / 1000).toFixed(0)}초)`);
 process.exit(failed ? 1 : 0);

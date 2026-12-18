@@ -1,10 +1,13 @@
 // 의견·버그 보내기: 플레이어가 개선 의견이나 버그를 만든 사람에게 메일로 알린다.
 // 이 게임에는 서버에서 메일을 보내는 수단이 없다. 그래서 mailto: 링크로 플레이어의 메일 앱을 열어 받는 주소·제목·본문을 채워 두고,
 // 보내기는 메일 앱에서 플레이어가 직접 누른다. 메일 앱이 없는 기기를 위해 받는 주소를 보여 주고 '내용 복사'로 본문을 복사해 가게 한다.
-// 버그 제보에는 지금 게임 상태(학교·날짜·화면·브라우저)를 덧붙인다. 이름·주소 같은 개인정보는 넣지 않는다.
+// 버그 제보에는 지금 게임 상태(구단·날짜·화면·기기)와 기기 안에 남긴 최근 오류(platform/errors)를 덧붙인다. 이름·주소 같은 개인정보는 넣지 않는다.
+// 앱(Capacitor)의 WebView에서 mailto: 링크는 Capacitor가 메일 앱의 인텐트로 넘긴다. Steam 판은 셸(electron/main.cjs)이 운영체제에 넘긴다.
 import { useState } from 'react';
 import { ModalBox, Seg } from '@/components/shared/ui';
 import { BRAND } from '@/platform/brand';
+import { platformKind } from '@/platform';
+import { clearErrors, errorLines, readErrors } from '@/platform/errors';
 
 export const FEEDBACK_TO = 'euny_sky11@naver.com';
 const GAME = BRAND.title;
@@ -45,7 +48,7 @@ async function copyText(text: string) {
   }
 }
 
-// context: 버그 제보에 덧붙일 게임 상태 [항목, 값] (학교·날짜·화면 이름 등)
+// context: 버그 제보에 덧붙일 게임 상태 [항목, 값] (구단·날짜·화면 이름 등)
 export default function FeedbackModal({ context, onClose }: { context: [string, string][]; onClose: () => void }) {
   const [kind, setKind] = useState<Kind>(draft.kind);
   const [title, setTitle] = useState(draft.title);
@@ -61,7 +64,9 @@ export default function FeedbackModal({ context, onClose }: { context: [string, 
     ['브라우저', navigator.userAgent],
     ['화면 크기', `${window.innerWidth}x${window.innerHeight} (배율 ${window.devicePixelRatio})`],
     ['언어', navigator.language],
+    ['판', `${BRAND.version} (${platformKind()})`],
   ];
+  const errors = typeof window === 'undefined' ? [] : errorLines(readErrors());
   const state = [...context, ...env];
 
   const text = body.trim();
@@ -76,6 +81,7 @@ export default function FeedbackModal({ context, onClose }: { context: [string, 
     '',
     text,
     ...(attach ? ['', '---- 게임 상태 (자동으로 덧붙임) ----', ...state.map(([k, v]) => `${k}: ${v}`)] : []),
+    ...(attach && errors.length ? ['', `---- 최근 오류 ${errors.length}개 (기기 안에 남긴 것) ----`, ...errors] : []),
   ];
   const content = lines.join('\n');
   // 메일 주소의 줄바꿈은 CRLF로 적는다 (RFC 6068)
@@ -83,7 +89,7 @@ export default function FeedbackModal({ context, onClose }: { context: [string, 
   const long = mailto.length > MAILTO_SAFE;
 
   const close = () => {
-    if (used) draft = { ...EMPTY };
+    if (used) { draft = { ...EMPTY }; if (attach && errors.length) clearErrors(); }
     onClose();
   };
   const copy = async (what: string, done: string) => {
@@ -120,12 +126,13 @@ export default function FeedbackModal({ context, onClose }: { context: [string, 
         <div className="fb-state">
           <label className="toggle">
             <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-            지금 게임 상태 덧붙이기 <span className="muted">(학교·날짜·화면·브라우저 정보, 개인정보 없음)</span>
+            지금 게임 상태 덧붙이기 <span className="muted">(구단·날짜·화면·기기 정보와 최근 오류, 개인정보 없음)</span>
           </label>
           {attach && (
             <details>
               <summary>덧붙일 내용 보기</summary>
               <ul>{state.map(([k, v]) => <li key={k}><b>{k}</b> {v}</li>)}</ul>
+              {errors.length > 0 && <><b>최근 오류 {errors.length}개</b><ul>{errors.map((l, i) => <li key={i}>{l}</li>)}</ul></>}
             </details>
           )}
         </div>

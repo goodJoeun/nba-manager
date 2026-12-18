@@ -123,7 +123,7 @@ export interface ProspectSpec {
   real?: { pick: number; teamId: string }; // 실제 지명 (그 해의 드래프트 풀에서는 참고·AI 평가용. 없으면 미지명으로 리그에 들어온 선수)
   // 지명되고도 늦게 온 선수가 실제로 합류한 시즌 (예: 사보니스 1986 지명 -> 1995). level은 합류할 때의 수준이다
   arrives?: number;
-  trait?: TraitKey; // 성격 (data-src/overrides.json). 없으면 꾸준함 (people.ts의 traitOf). 고교 판처럼 무작위로 주면 AI 리그의 성장·부상·승부처가 바뀐다
+  trait?: TraitKey; // 성격. 실제 선수는 data-src/overrides.json, 생성 선수는 pool.ts traitFor (성장 평균이 그대로인 분포). 없으면 꾸준함 (people.ts의 traitOf)
   estimated?: true; // NBA 기록이 없어 지명 순위로 추정한 선수 (지명되고도 NBA에서 뛰지 못한 선수 등)
   retire?: number; // 실제로 은퇴한 시즌의 나이 (은퇴한 선수만). 이 세계의 은퇴를 실제 쪽으로 조금 끌어당긴다 (aging.ts)
   // 아직 다 크지 않은 실제 선수 (서른까지의 현역): peak는 지금까지의 기록으로 내다본 기대값이고, outlook은 비슷한 처지였던 선수들이

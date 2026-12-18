@@ -1063,3 +1063,6 @@ button, select, summary, label, [role="tab"], tr.click, li.click, .bench-row, .m
   .photo-ovr { position: static; justify-items: start; grid-auto-flow: column; align-items: center; gap: 8px; }
   .photo-nav { grid-column: 1 / -1; padding: 10px 14px 14px; }
 }
+
+/* 화면 하나가 그리다 오류를 냈을 때 (ScreenGuard) */
+.screen-error { padding: 24px; gap: 12px; max-width: 560px; margin: 24px auto; }

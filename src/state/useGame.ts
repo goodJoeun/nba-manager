@@ -15,6 +15,7 @@ import {
   talkExtension, teamName, userManager, userPairing,
 } from '@/game/nba/league';
 import { gamesPlayed, OWNER } from '@/game/nba/owner';
+import { ovrOf } from '@/game/nba/player';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
 import { resolveEvent } from '@/game/nba/people';
@@ -24,7 +25,8 @@ import type { NbaCareer, TrainingIntensity } from '@/game/nba/types';
 import type { PlayerRole, Tactics } from '@/game/types';
 import { dateLabel, ROUND_NAME, whenOf } from '@/game/nba/calendar';
 import { readJson, removeKey, writeJson } from './store';
-import { pickFile, saveFile, store } from '@/platform';
+import { pickFile, saveFile, store, unlockAchievement } from '@/platform';
+import { earnedAchievements } from '@/game/nba/achievements';
 import { BRAND } from '@/platform/brand';
 import { DEFAULT_ID, deletePack, importPack, listWorlds, loadPack, randomWorld, savePack, openWorldById, type WorldInfo } from './worlds';
 import { makeSaveFile, missingPack, packOfCareer, readSaveFile, upgradeCareer } from './savefile';
@@ -304,13 +306,20 @@ function deliver(S: GameState, drafts: NewsDraft[]) {
   S.inbox = [...fresh.reverse(), ...S.inbox].slice(0, INBOX_LIMIT);
 }
 
+// 이룬 도전 과제를 연다 (Steam에서만 듣는다. achievements.ts)
+function unlockEarned(c: NbaCareer) {
+  try { for (const k of earnedAchievements(c)) unlockAchievement(k); } catch { /* 판정이 실패해도 게임은 그대로 간다 */ }
+}
+
 // 하루를 보낸다. played: 직접 지휘해 끝낸 우리 경기 (리그는 그 대진을 다시 돌리지 않고 이 결과를 쓴다). 돌려주는 값: 우리 경기
 function runDay(S: PlayingState, played?: LeagueContext['played']): GameNote[] {
   const c = S.career;
   const before = snapshot(c);
   const notes: GameNote[] = [];
   const ctx: LeagueContext = { ...leagueOf(c, notes), played };
+  const seasons = c.history.length;
   playDay(c, ctx); // 드래프트에서 우리 차례면 AI의 눈으로 대신 고른다
+  if (c.history.length > seasons) unlockEarned(c); // 시즌이 끝났다
   deliver(S, newsAfter(c, before, notes));
   return notes;
 }
@@ -320,6 +329,16 @@ const screenFor = (c: NbaCareer, otherwise: ScreenKey = 'home'): ScreenKey => (c
 
 // 내 차례의 드래프트인가
 export const myPick = (c: NbaCareer) => c.phase === 'draft' && !!c.draft && onTheClock(c.draft)?.teamId === c.userTeamId;
+
+// 건너뛰기를 멈추는 부상 (계획서 6절 '사건, 부상, 구단주 연락이 생기면 건너뛰기가 멈춘다'): 우리 구단의 종합 상위 rotation명 가운데
+// minDays일 넘게 빠지는 부상이 새로 생겼다. 감독이 쉬게 한 날(휴식)과 출전 정지는 세지 않는다. 짧은 부상은 소식으로만 알린다
+export const SIM_STOP = { rotation: 8, minDays: 10 };
+const badInjuries = (c: NbaCareer) => {
+  const team = c.teams[userId(c)];
+  if (!team) return new Set<string>();
+  const top = [...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, SIM_STOP.rotation);
+  return new Set(top.filter((p) => p.injuredDays > SIM_STOP.minDays && !p.absence).map((p) => p.id));
+};
 
 // 여러 날을 보낸다. 한 번에 40ms 안팎씩 나눠 돌려 화면이 멈추지 않게 하고, 멈출 때가 되면 저장한다.
 // command: 우리 경기가 있는 날에 멈췄으면 그 경기를 직접 지휘하러 들어간다
@@ -351,10 +370,11 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
       if (target === 'gameDay' && userPairing(c)) { stop(); return; }
-      const offers = c.offers?.length ?? 0, gp = gamesPlayed(c);
+      const offers = c.offers?.length ?? 0, gp = gamesPlayed(c), hurt = badInjuries(c);
       const games = runDay(S);
       S.sim.days++;
       if (reached(games) || (c.offers?.length ?? 0) > offers) { stop(); return; } // AI 구단의 트레이드 제안이 왔다
+      if (c.phase === 'regular' || c.phase === 'playoffs') { if ([...badInjuries(c)].some((id) => !hurt.has(id))) { stop(); return; } } // 주축이 길게 다쳤다
       if (c.goal && gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { stop(); return; } // 구단주의 중간 점검
     }
     rerender();
@@ -485,6 +505,7 @@ const actions = {
       }
       if (p.rev !== ref.rev) S.notice = `이 세이브를 시작한 뒤 세계 팩이 바뀌었습니다 (판 ${ref.rev} → ${p.rev}). 이미 리그에 있는 선수는 그대로이고, 앞으로의 드래프트만 달라질 수 있습니다.`;
       resumeNbaCareer(c);
+      unlockEarned(c); // Steam 밖(휴대폰 세이브 등)에서 이룬 과제도 연다
       S.career = c; S.slot = slot; S.inbox = inbox ?? [];
       S.screen = screenFor(c);
       S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.trade = null; S.lastEvent = null;

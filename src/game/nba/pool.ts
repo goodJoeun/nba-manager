@@ -20,7 +20,7 @@ import { FIRST_NAMES, LAST_NAMES } from '../gen/names.ts';
 import { isRealName } from '../gen/blocked.ts';
 import { TEMPLATES, type Template as Row } from '../gen/templates.ts';
 import { realUntil, world } from '../world/world.ts';
-import type { Ratings } from '../types.ts';
+import type { Ratings, TraitKey } from '../types.ts';
 import type { DraftClass, ProspectSpec } from './types.ts';
 
 // 실제(명세가 있는) 선수가 나오는 마지막 드래프트: 열린 세계 팩의 realUntil (처음부터 생성 선수면 시작 시즌)
@@ -96,6 +96,20 @@ function settle(rng: Rng, spec: ProspectSpec, year: number): ProspectSpec {
   return out;
 }
 
+// 생성 선수의 성격 (RELEASE_PLAN.md 4.3절, 10절 B단계). 실제 팩의 성격은 이름난 선수 마흔 남짓에게만 있고 나머지는 꾸준함이다.
+// 생성 선수도 대부분 꾸준함이고, 성장에 닿는 성격(노력파 ×1.08, 게으름 ×0.9, 천재형 ×1.04)은 몫을 맞춰 리그 전체의 성장 평균이 1.00에서 움직이지 않게 했다
+// (0.10×1.08 + 0.09×0.9 + 0.04×1.04 + 0.77 = 1.0006). 강철 체력(부상 절반, 하락이 느리다)과 승부사는 실제 팩의 이름난 선수 비율(5%쯤)보다 적게 둔다.
+// 성격은 선수 id에서 따로 뽑는다: 풀의 난수 흐름을 쓰지 않아 다른 선수의 능력치·이름이 바뀌지 않는다
+export const GEN_TRAITS: [TraitKey, number][] = [['steady', 52], ['worker', 10], ['lazy', 9], ['moody', 9], ['clutch', 6], ['leader', 5], ['ironman', 5], ['genius', 4]];
+
+export function traitFor(id: string): TraitKey | undefined {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  let roll = makeRng(h >>> 0).next() * GEN_TRAITS.reduce((s, [, w]) => s + w, 0);
+  for (const [t, w] of GEN_TRAITS) { if (roll < w) return t === 'steady' ? undefined : t; roll -= w; }
+  return undefined;
+}
+
 // 주 본과 부 본으로 한 명을 만든다
 function makeProspect(rng: Rng, id: string, year: number, main: Template, other: Template | undefined, name: { kr: string; en: string }): ProspectSpec {
   const a = settle(rng, main.spec, main.year), b = other?.spec;
@@ -123,6 +137,8 @@ function makeProspect(rng: Rng, id: string, year: number, main: Template, other:
     if (v !== 1) spec[k] = v;
   }
   if (a.byAge) spec.byAge = a.byAge;
+  const trait = traitFor(`${id}:${name.en}`);
+  if (trait) spec.trait = trait;
   return spec;
 }
 

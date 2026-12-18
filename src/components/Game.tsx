@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, type ComponentType } from 'react';
 import { exitApp, listenBack, onPause } from '@/platform';
+import { installErrorLog } from '@/platform/errors';
+import ScreenGuard from './shared/ScreenGuard';
 import { useGame } from '@/state/useGame';
 import type { GameState, PlayingState, ScreenKey } from '@/state/useGame';
 import type { ViewProps } from './shared/ui';
@@ -51,6 +53,7 @@ export default function Game() {
   const latest = useRef({ S, act });
   latest.current = { S, act };
   useEffect(() => {
+    installErrorLog();
     let off = () => {};
     void listenBack(() => {
       const { S, act } = latest.current;
@@ -78,7 +81,9 @@ export default function Game() {
   return (
     <>
       <Shell S={S} act={act}>
-        {S.match ? <MatchView S={S} act={act} match={S.match} /> : S.playerId ? <PlayerView S={S} act={act} /> : team ? <TeamView S={S} act={act} team={team} /> : <Screen S={S} act={act} />}
+        <ScreenGuard resetKey={`${S.screen}|${S.playerId ?? ''}|${S.teamId ?? ''}|${S.match ? 'm' : ''}`} onHome={() => act('screen', 'home')}>
+          {S.match ? <MatchView S={S} act={act} match={S.match} /> : S.playerId ? <PlayerView S={S} act={act} /> : team ? <TeamView S={S} act={act} team={team} /> : <Screen S={S} act={act} />}
+        </ScreenGuard>
       </Shell>
       <TouchTips />
     </>

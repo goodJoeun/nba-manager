@@ -76,8 +76,10 @@ export const AI = {
   intensity: [['normal', 0.7], ['hard', 0.15], ['light', 0.15]] as [TrainingIntensity, number][],
   staff: { base: 0.94, perPrestige: 0.0012 },
   mle: 0.085, // 캡을 넘긴 구단이 한 오프시즌에 한 번 줄 수 있는 연봉 (중간 규모 예외)
-  // 운영 상태에 따른 재계약: 우승권은 상위 다섯 명을 트레이드 연봉 한도(TRADE.tax.contend)까지 붙잡고, 재건하는 구단은 서른 넘은 선수를 (팀의 상위 셋이 아니면) 보낸다
-  contendKeepTop: 5, rebuildLetGo: 30,
+  // 운영 상태에 따른 재계약: 우승권은 상위 다섯 명을 트레이드 연봉 한도(TRADE.tax.contend)까지 붙잡고, 재건하는 구단은 서른셋 넘은 선수를 (팀의 상위 셋이 아니면) 보낸다.
+  // 문턱은 30세였다. 가상 세계의 최하위가 평균 14.1승으로 실제(2004~2025, 82경기 환산 16.7승)보다 약해 33세로 올렸다 (2026-12-18, scripts/balance/bottom-teams.ts).
+  // 규칙을 아예 빼면 최하위는 더 맞지만(15.6승) 노장이 너무 남아 nba-aging-check의 나이별 '전성기와의 차이'가 기준(2)을 넘는다
+  contendKeepTop: 5, rebuildLetGo: 33,
 };
 
 export const aiManager: Manager = {

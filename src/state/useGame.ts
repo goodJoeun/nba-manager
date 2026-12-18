@@ -25,7 +25,8 @@ import type { NbaCareer, TrainingIntensity } from '@/game/nba/types';
 import type { PlayerRole, Tactics } from '@/game/types';
 import { dateLabel, ROUND_NAME, whenOf } from '@/game/nba/calendar';
 import { readJson, removeKey, writeJson } from './store';
-import { pickFile, saveFile, store } from '@/platform';
+import { pickFile, saveFile, store, unlockAchievement } from '@/platform';
+import { earnedAchievements } from '@/game/nba/achievements';
 import { BRAND } from '@/platform/brand';
 import { DEFAULT_ID, deletePack, importPack, listWorlds, loadPack, randomWorld, savePack, openWorldById, type WorldInfo } from './worlds';
 import { makeSaveFile, missingPack, packOfCareer, readSaveFile, upgradeCareer } from './savefile';
@@ -309,6 +310,11 @@ function deliver(S: GameState, drafts: NewsDraft[]) {
   if (keep && !S.inbox.includes(keep)) S.inbox[S.inbox.length - 1] = keep;
 }
 
+// 이룬 도전 과제를 연다 (Steam에서만 듣는다. achievements.ts)
+function unlockEarned(c: NbaCareer) {
+  try { for (const k of earnedAchievements(c)) unlockAchievement(k); } catch { /* 판정이 실패해도 게임은 그대로 간다 */ }
+}
+
 // 하루를 보낸다. played: 직접 지휘해 끝낸 우리 경기 (리그는 그 대진을 다시 돌리지 않고 이 결과를 쓴다). 돌려주는 값: 우리 경기
 function runDay(S: PlayingState, played?: LeagueContext['played']): GameNote[] {
   const c = S.career;
@@ -316,7 +322,9 @@ function runDay(S: PlayingState, played?: LeagueContext['played']): GameNote[] {
   const notes: GameNote[] = [];
   const ctx: LeagueContext = { ...leagueOf(c, notes), played };
   const pb = pauseBefore(c);
+  const seasons = c.history.length;
   playDay(c, ctx); // 드래프트에서 우리 차례면 AI의 눈으로 대신 고른다
+  if (c.history.length > seasons) unlockEarned(c); // 시즌이 끝났다
   deliver(S, newsAfter(c, before, notes));
   // 우리 구단의 플레이인·시리즈가 끝났으면 결과 창을 띄운다 (건너뛰는 중이면 simulate가 이것을 보고 멈춘다)
   const sr = seriesResult(c, pb);
@@ -497,6 +505,7 @@ const actions = {
       }
       if (p.rev !== ref.rev) S.notice = `이 세이브를 시작한 뒤 세계 팩이 바뀌었습니다 (판 ${ref.rev} → ${p.rev}). 이미 리그에 있는 선수는 그대로이고, 앞으로의 드래프트만 달라질 수 있습니다.`;
       resumeNbaCareer(c);
+      unlockEarned(c); // Steam 밖(휴대폰 세이브 등)에서 이룬 과제도 연다
       S.career = c; S.slot = slot; S.inbox = inbox ?? [];
       S.screen = screenFor(c);
       S.messageId = null; S.playerId = null; S.teamId = null; S.sim = null; S.trade = null; S.lastEvent = null;

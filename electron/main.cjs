@@ -85,18 +85,59 @@ ipcMain.on('steam:unlock', (_e, key) => {
 });
 
 // ---------- 창 ----------
+// 창 크기·위치·전체 화면을 사용자 데이터 폴더의 window.json에 기억한다 (saves/ 밖이라 Steam 클라우드로 오가지 않는다: 기기마다 화면이 다르다)
+const WINDOW_FILE = () => path.join(app.getPath('userData'), 'window.json');
+function readWindowState() {
+  try { return JSON.parse(require('node:fs').readFileSync(WINDOW_FILE(), 'utf8')); } catch { return null; }
+}
+function writeWindowState(win) {
+  try {
+    const state = { bounds: win.getNormalBounds(), maximized: win.isMaximized(), fullscreen: win.isFullScreen() };
+    require('node:fs').writeFileSync(WINDOW_FILE(), JSON.stringify(state));
+  } catch { /* 기억하지 못해도 다음에 기본 크기로 뜰 뿐이다 */ }
+}
+// 기억한 자리가 지금 연결된 화면 안에 있는지 (모니터를 뺐으면 기본 자리로)
+function onScreen(b) {
+  const { screen } = require('electron');
+  return screen.getAllDisplays().some((d) => {
+    const a = d.workArea;
+    return b.x + 80 > a.x && b.y + 40 > a.y && b.x + 80 < a.x + a.width && b.y + 40 < a.y + a.height;
+  });
+}
+
+// 해상도별 글자 크기: 화면은 CSS 픽셀 1280~1700 폭에 맞춰 짰다. 창이 그보다 넓으면(1440p·4K에서 배율 100%) 페이지 배율을 키워
+// 글자와 표가 작아지지 않게 한다. 운영체제의 배율(Windows 150% 등)은 이미 CSS 픽셀에 들어 있으므로 그 위에서만 잰다
+const ZOOM = { width: 1600, height: 960, max: 2 };
+function fitZoom(win) {
+  const [w, h] = win.getContentSize();
+  const z = Math.min(ZOOM.max, Math.max(1, Math.min(w / ZOOM.width, h / ZOOM.height)));
+  win.webContents.setZoomFactor(Math.round(z * 20) / 20);
+}
+
 function createWindow() {
+  const saved = readWindowState();
+  const b = saved?.bounds && onScreen(saved.bounds) ? saved.bounds : null;
   const win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 1024, minHeight: 640,
+    width: b?.width ?? 1440, height: b?.height ?? 900, x: b?.x, y: b?.y, minWidth: 1024, minHeight: 640,
     backgroundColor: '#090c13', title: 'HOOP GM', autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  win.once('ready-to-show', () => win.show());
+  if (saved?.maximized) win.maximize();
+  if (saved?.fullscreen) win.setFullScreen(true);
+  win.once('ready-to-show', () => { fitZoom(win); win.show(); });
+  win.on('resize', () => fitZoom(win));
+  win.webContents.on('did-finish-load', () => fitZoom(win));
+  win.on('close', () => writeWindowState(win));
   // 게임 밖 주소(의견 보내기의 mailto 등)는 운영체제에 넘긴다
   win.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://') && !url.startsWith('http://localhost')) { e.preventDefault(); void shell.openExternal(url); } });
-  // F11: 전체 화면
-  win.webContents.on('before-input-event', (_e, input) => { if (input.type === 'keyDown' && input.key === 'F11') win.setFullScreen(!win.isFullScreen()); });
+  // F11: 전체 화면. Ctrl+휠·Ctrl+=로 페이지 배율이 바뀌지 않게 한다 (창 크기에 맞춘 배율을 지킨다)
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') win.setFullScreen(!win.isFullScreen());
+    if ((input.control || input.meta) && ['=', '+', '-', '0'].includes(input.key)) e.preventDefault();
+  });
+  win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
   void win.loadURL(isDev ? 'http://localhost:5174/' : 'app://game/index.html');
   if (process.env.HOOP_SMOKE) smoke(win);
 }

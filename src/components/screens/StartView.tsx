@@ -9,7 +9,7 @@ import { SLOTS } from '@/state/useGame';
 import type { Act, GameState } from '@/state/useGame';
 import { Attr, Icon, PosBadge, Seg } from '@/components/shared/ui';
 import { Crest, clubVarsOf } from '@/components/shared/crest';
-import { nameOf } from '@/components/shared/nba';
+import { nameOf, ro } from '@/components/shared/nba';
 import { seasonLabel } from '@/game/nba/calendar';
 import { seasonRules } from '@/game/nba/rules';
 import { realUntil, startSeasonOf, world } from '@/game/world/world';
@@ -135,7 +135,7 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
               <div className="pd-cta">
                 <button className="btn" onClick={() => setPicked(null)}>다시 고르기</button>
                 <button ref={startRef} className="btn primary" disabled={!S.slot} title={S.slot ? `${S.slot}번 칸에 저장됩니다` : '빈 세이브 칸이 없습니다'} onClick={() => act('start', picked, firing === 'on')}>
-                  {teamName(preview, picked)}로 시작<Icon name="next" />
+                  {ro(teamName(preview, picked))} 시작<Icon name="next" />
                 </button>
               </div>
               <p className="hint">해임되지 않는 한 구단을 바꿀 수 없습니다. 감독은 전술·훈련·드래프트·트레이드·계약을 정하고, 정하지 않은 계약은 구단 프런트가 맡습니다.</p>

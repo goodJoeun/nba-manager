@@ -5,6 +5,7 @@ import { seasonLabel } from '@/game/nba/calendar';
 import { realUntil, startSeasonOf } from '@/game/world/world';
 import { PAUSE } from '@/game/nba/pause';
 import { usePhone } from '@/components/shared/ui';
+import { josa } from '@/components/shared/nba';
 
 const DONE_KEY = 'nba-manager-tutorial-done';
 export const tutorialDone = () => { try { return localStorage.getItem(DONE_KEY) === '1'; } catch { return true; } };
@@ -21,7 +22,7 @@ type Step = {
 // phone: 휴대폰 배치 (키보드 단축키를 말하지 않는다). real: 첫 드래프트들이 팩에 실린 실제 선수다 (실제 팩. 가상 세계는 생성 유망주)
 interface StepOpts { team: string; season: string; phone: boolean; real: boolean }
 const STEPS = ({ team, season, phone, real }: StepOpts): Step[] => [
-  { title: `${team}를 맡았습니다`, body: `${season} 시즌부터 구단을 운영합니다. 화면의 주요 버튼을 하나씩 짚어 드릴게요. 언제든 "건너뛰기"로 닫을 수 있습니다.` },
+  { title: `${josa(team, "을", "를")} 맡았습니다`, body: `${season} 시즌부터 구단을 운영합니다. 화면의 주요 버튼을 하나씩 짚어 드릴게요. 언제든 "건너뛰기"로 닫을 수 있습니다.` },
   { target: '[data-tour="date"]', title: '오늘 날짜', body: '시즌과 날짜, 지금이 정규 시즌·플레이오프·드래프트 가운데 어디인지 보여 줍니다.' },
   { target: '[data-tour="next"]', title: '다음 경기', body: '우리 구단의 다음 경기 날짜와 상대입니다.', optional: true },
   { target: '[data-tour="continue"]', title: '다음 경기까지', body: `우리 구단의 다음 경기까지 날을 보냅니다.${phone ? '' : ' 단축키는 스페이스입니다.'} "일주일", "정규 시즌 끝까지"로 여러 날을 한꺼번에 보낼 수도 있습니다. 플레이오프가 열리거나, 드래프트에서 우리 차례가 오거나, 주축이 ${PAUSE.injuryDays}일 넘게 다치거나, 트레이드 마감 전 마지막 날이 되면 멈춥니다. 선수단에 감독이 결정할 일이 생기면(면담 요청, 통증, 지각 …) 멈추고 "결정 필요"로 바뀝니다.` },

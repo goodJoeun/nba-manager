@@ -22,6 +22,7 @@ export default function HomeView({ S, act }: ViewProps) {
   const rec = c.standings[me];
   const next = nextGameOf(c);
   const po = playoffStatus(c);
+  const diagnosis = S.inbox.find((m) => m.kind === 'diagnosis');
   const conf = clubsOf(c.season).find((x) => x.id === me)!.conference;
   const table = clubsOf(c.season).filter((x) => x.conference === conf).map((x) => ({ id: x.id, r: c.standings[x.id] })).filter((x) => x.r)
     .sort((a, b) => winPct(b.r) - winPct(a.r) || (b.r.pf - b.r.pa) - (a.r.pf - a.r.pa));
@@ -129,6 +130,8 @@ export default function HomeView({ S, act }: ViewProps) {
               return <li key={k}><span className="muted">{k === 'pts' ? '득점' : k === 'reb' ? '리바운드' : '어시스트'} 1위</span>{x ? <span><button className="name-link" onClick={() => act('openPlayer', x.p.id)}>{nameOf(x.p, S.nameStyle)}</button> <b>{x.v}</b></span> : <span className="faint">-</span>}</li>;
             })}
             <li><span className="muted">결장</span><span>{hurt.length ? hurt.map((p) => `${nameOf(p, S.nameStyle)} (${outLabel(p)})`).join(', ') : '없음'}</span></li>
+            {/* 지난 시즌이 끝날 때 코치진이 보낸 전력 진단의 판정 (news.ts diagnosisNews). 누르면 그 소식을 연다 */}
+            {diagnosis && <li><span className="muted">전력 진단</span><span><button className="name-link" title={diagnosis.summary} onClick={() => { act('screen', 'inbox'); act('openMessage', diagnosis.id); }}>{diagnosis.title.replace(/^전력 진단: /, '')}</button></span></li>}
             {tradeOpen(c) && <li><span className="muted">트레이드 제안</span><span>{waiting ? <button className="name-link" onClick={() => act('screen', 'trade')}>답을 기다리는 제안 {waiting}건</button> : '없음'}</span></li>}
             {goal && <li><span className="muted">구단주 목표</span><span title="개막 전 전력과 구단 수준으로 정한 올해 목표입니다. 정규 시즌 중의 형편은 콘퍼런스 순위로 가늠합니다.">{GOAL_LABEL[goal.tier]}{status && <> · <b className={status.tone}>{status.text}</b></>}</span></li>}
             {goal && <li><span className="muted">구단주 신임</span><span title={`시즌이 끝나면 목표와 견줘 오르내립니다. ${c.firing ? '바닥나면 해임됩니다.' : "'해임 없음'으로 시작해 바닥나도 자리를 지킵니다."}`}><b className={trustTone(trust)}>{trustLabel(trust)}</b> <span className="faint">{trust}{c.firing ? '' : ' · 해임 없음'}</span></span></li>}

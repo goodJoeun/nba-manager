@@ -302,7 +302,11 @@ function deliver(S: GameState, drafts: NewsDraft[]) {
   if (!S.career || !drafts.length) return;
   let id = S.inbox.reduce((m, x) => Math.max(m, x.id), 0);
   const fresh: News[] = drafts.map((d) => ({ ...d, season: d.season ?? S.career!.season, id: ++id, unread: true }));
-  S.inbox = [...fresh.reverse(), ...S.inbox].slice(0, INBOX_LIMIT);
+  const all = [...fresh.reverse(), ...S.inbox];
+  // 한도를 넘으면 오래된 것부터 버리지만, 가장 최근의 전력 진단은 남긴다 (홈이 다음 진단이 올 때까지 보인다)
+  const keep = all.find((x) => x.kind === 'diagnosis');
+  S.inbox = all.slice(0, INBOX_LIMIT);
+  if (keep && !S.inbox.includes(keep)) S.inbox[S.inbox.length - 1] = keep;
 }
 
 // 하루를 보낸다. played: 직접 지휘해 끝낸 우리 경기 (리그는 그 대진을 다시 돌리지 않고 이 결과를 쓴다). 돌려주는 값: 우리 경기

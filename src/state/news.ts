@@ -13,7 +13,7 @@ import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
 import { DEAL } from '@/game/nba/people';
 import type { EventOutcome } from '@/game/nba/people';
 
-export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer' | 'owner' | 'contract';
+export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer' | 'owner' | 'contract' | 'diagnosis';
 
 export interface NewsPlayer { id: string; name: string; pos: number; age: number; ovr: number; note?: string }
 
@@ -196,6 +196,8 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
     out.push(seasonNews(c, s));
     const r = c.reviews?.at(-1);
     if (r && r.season === s.season) out.push(reviewNews(c, r));
+    const d = diagnosisNews(c, before, s.season);
+    if (d) out.push(d);
   }
   // 드래프트가 열려 우리 차례에서 멈췄다
   if (before.phase !== 'draft' && c.phase === 'draft' && c.draft) {
@@ -430,6 +432,64 @@ function whereNow(c: NbaCareer, id: string) {
   return c.freeAgents.some((p) => p.id === id) ? ' → 자유계약' : '';
 }
 
+
+// 시즌이 끝난 뒤의 전력 진단: 주축 여덟 명의 종합이 한 해 사이에 왜 오르내렸는지를 짚는다 (나이, 성장, 떠난 선수).
+// 강팀을 맡아 손을 대지 않아도 몇 해는 이기다가 주축이 늙으며 무너지는데, 그 까닭이 화면에 보이지 않았다.
+// before: 파이널이 끝나기 전(성장·하락과 재계약 전)의 우리 로스터. 지금의 로스터는 성장·하락, 은퇴, 재계약을 거친 뒤다
+// core: 주축의 수. swing: 평균이 이만큼 움직이면 오르내렸다고 본다. old: 내리막 나이의 주축이 이만큼이면 알린다. list: 한 줄에 적는 선수 수
+export const DIAGNOSIS = { core: 8, swing: 1, old: 3, list: 4 };
+export function diagnosisNews(c: NbaCareer, before: Snapshot, season: number): NewsDraft | null {
+  if (!c.userTeamId || c.jobs || c.finished || before.roster.size < DIAGNOSIS.core) return null;
+  const team = userOf(c);
+  if (team.players.length < DIAGNOSIS.core) return null;
+  const top = <T extends { ovr: number }>(xs: T[]) => [...xs].sort((x, y) => y.ovr - x.ovr).slice(0, DIAGNOSIS.core);
+  const avg = (xs: { ovr: number }[]) => xs.reduce((t, x) => t + x.ovr, 0) / xs.length;
+  const was = top([...before.roster.entries()].map(([id, x]) => ({ id, ...x })));
+  const now = top(team.players.map((x) => ({ id: x.id, name: x.name, pos: x.pos, age: x.age, ovr: ovrOf(x), p: x })));
+  const a = avg(was), b = avg(now), diff = b - a;
+  // 남은 선수의 변화 (지난 시즌 주축이었거나 지금 주축인 선수)
+  const core = new Set([...was.map((x) => x.id), ...now.map((x) => x.id)]);
+  const moves = team.players.filter((x) => core.has(x.id) && before.roster.has(x.id))
+    .map((x) => ({ p: x, from: before.roster.get(x.id)!.ovr, to: ovrOf(x) })).filter((x) => x.from !== x.to);
+  const show = (x: typeof moves[number]) => `${x.p.name}(${x.p.age}세, ${x.from} → ${x.to})`;
+  const up = moves.filter((x) => x.to > x.from).sort((x, y) => (y.to - y.from) - (x.to - x.from)).slice(0, DIAGNOSIS.list);
+  const down = moves.filter((x) => x.to < x.from).sort((x, y) => (x.to - x.from) - (y.to - y.from)).slice(0, DIAGNOSIS.list);
+  // 떠난 주축: 은퇴했거나 계약이 끝나 나갔다
+  const gone = was.filter((x) => !team.players.some((q) => q.id === x.id)).map((x) => {
+    const m = c.offseason?.moves.find((v) => v.id === x.id && (v.kind === 'retire' || v.kind === 'leave'));
+    const why = m?.kind === 'retire' ? '은퇴' : m?.reason === 'player' ? '계약이 끝나 다른 곳을 찾았다' : m?.reason === 'budget' ? '연봉 총액이 넘쳐 붙잡지 못했다' : m?.reason === 'pay' ? '부른 연봉을 받지 않았다' : '붙잡지 않았다';
+    return `${x.name}(종합 ${x.ovr}, ${why})`;
+  });
+  const old = now.filter((x) => x.age >= x.p.curve.declineAge);
+  const young = now.filter((x) => x.age < x.p.curve.peakAge);
+  const ending = now.filter((x) => x.p.contract.years === 1);
+  const age = now.reduce((t, x) => t + x.age, 0) / now.length;
+  // 내려간 몫 가운데 남은 주축의 하락이 반을 넘으면 늙은 탓이고, 아니면 떠난 선수의 탓이다
+  const aging = was.reduce((t, x) => { const q = team.players.find((v) => v.id === x.id); return t + (q ? ovrOf(q) - x.ovr : 0); }, 0) / DIAGNOSIS.core;
+  const verdict = diff <= -DIAGNOSIS.swing ? (gone.length && aging > diff / 2 ? '주축을 잃어 전력이 내려갔습니다' : '주축이 늙어 전력이 내려갔습니다')
+    : diff >= DIAGNOSIS.swing ? '전력이 올랐습니다'
+    : old.length >= DIAGNOSIS.old ? '전력은 지켰지만 주축이 늙고 있습니다' : '전력을 지켰습니다';
+  const lines = [`주축 ${DIAGNOSIS.core}명의 종합 평균: ${a.toFixed(1)} → ${b.toFixed(1)} (${diff >= 0 ? '+' : ''}${diff.toFixed(1)}) · 평균 나이 ${age.toFixed(1)}세`];
+  if (down.length) lines.push(`내려간 선수: ${down.map(show).join(', ')}`);
+  if (up.length) lines.push(`오른 선수: ${up.map(show).join(', ')}`);
+  if (gone.length) lines.push(`떠난 주축: ${gone.join(', ')}`);
+  lines.push(old.length
+    ? `내리막 나이에 든 주축 ${old.length}명: ${old.map((x) => `${x.name}(${x.age}세)`).join(', ')}. 이 나이부터는 해마다 종합이 내려가기 쉽습니다.`
+    : '주축 가운데 내리막 나이에 든 선수는 없습니다.');
+  if (young.length) lines.push(`전성기가 아직 오지 않은 주축 ${young.length}명: ${young.map((x) => `${x.name}(${x.age}세)`).join(', ')}`);
+  if (ending.length) lines.push(`새 시즌이 끝나면 계약이 끝나는 주축: ${ending.map((x) => x.name).join(', ')}. 계약·FA에서 미리 붙잡을 수 있습니다.`);
+  // 무엇을 하면 되는가 (한 줄)
+  if (old.length >= DIAGNOSIS.old || diff <= -DIAGNOSIS.swing) lines.push(young.length >= 3
+    ? '젊은 주축이 받쳐 주고 있습니다. 늙은 주축의 값이 남아 있을 때 트레이드로 바꾸는 것도 길입니다.'
+    : '뒤를 이을 젊은 선수가 모자랍니다. 드래프트 지명권을 모으거나, 값이 남아 있는 노장을 젊은 선수로 바꿔 두지 않으면 몇 해 안에 순위가 떨어집니다.');
+  return {
+    season, when: '시즌 결산', kind: 'diagnosis', from: '코치진',
+    title: `전력 진단: ${verdict}`,
+    summary: `주축 종합 ${a.toFixed(1)} → ${b.toFixed(1)} · 평균 나이 ${age.toFixed(1)}세${old.length ? ` · 내리막 ${old.length}명` : ''}`,
+    lines,
+    players: now.map((x) => ({ id: x.id, name: x.name, pos: x.pos, age: x.age, ovr: x.ovr, note: x.age >= x.p.curve.declineAge ? '내리막' : x.age < x.p.curve.peakAge ? '전성기 전' : '전성기' })),
+  };
+}
 
 export function seasonNews(c: NbaCareer, s: SeasonSummary): NewsDraft {
   const me = s.standings.find((x) => x.teamId === c.userTeamId);

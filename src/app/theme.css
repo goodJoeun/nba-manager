@@ -1323,6 +1323,13 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .world-acts { display: grid; align-content: center; gap: 4px; padding: 10px; border-left: 1px solid var(--line-soft); }
 .world-new { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .world-new .hint { flex-basis: 100%; }
+/* 세계 팩을 쓰는 법: 접어 두는 안내 */
+.world-help { flex-basis: 100%; font-size: 13px; color: var(--muted); }
+.world-help > summary { display: inline-flex; align-items: center; min-height: 36px; cursor: pointer; color: var(--text); font-weight: 700; }
+.world-help ol { margin: 6px 0 8px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; }
+.world-help p { margin: 0; line-height: 1.5; }
+.world-help code { font-size: 12px; padding: 1px 5px; border-radius: 4px; background: var(--panel-2); color: var(--text); }
+.world-help b { color: var(--text); }
 .busy-modal { display: flex; align-items: center; gap: 14px; width: min(420px, 100%); }
 .spinner { flex: none; width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }

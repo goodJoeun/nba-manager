@@ -1,5 +1,5 @@
 // 표지: 게임을 켜면 가장 먼저 보이는 화면. 이어하기, 새로 시작, 불러오기를 고른다.
-// 배경은 그림 없이 코트 무늬의 그라디언트다 (theme.css .cover-art). 제목은 글자로 쓴다
+import { SoundButton } from '../Soundtrack';
 import { useEffect, useRef, useState } from 'react';
 import { SLOTS } from '@/state/useGame';
 import type { Act, GameState } from '@/state/useGame';
@@ -39,8 +39,9 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
     <div className="cover">
       <div className="cover-art" aria-hidden="true" />
 
+      <SoundButton place="cover" />
       <div className="cover-inner">
-        <h1 className="cover-title"><span className="ct-logo">{BRAND.title}</span> <span className="ct-sub">{BRAND.sub}</span></h1>
+        <h1 className="cover-title"><span className="ct-logo">{BRAND.title.split(' ').map((word, i) => <span key={i}>{i > 0 && ' '}{word}</span>)}</span> <span className="ct-sub">{BRAND.sub}</span></h1>
 
         <nav className="cover-menu" aria-label="시작 메뉴">
           {last && (
@@ -59,7 +60,7 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
           <button className="cover-item" aria-expanded={open} onClick={() => setOpen(!open)}>
             {/* 불러오기만이 아니라 칸을 지우고 파일로 옮기는 곳이기도 해서 '저장 목록'이라 부른다 */}
             <b>저장 목록</b>
-            <span className="ci-sub">{phone ? `${saved}/${SLOTS.length}칸 사용` : `저장된 게임 ${saved}개 · 세이브 칸 ${SLOTS.length}개 · 불러오기, 지우기, 파일로 옮기기`}</span>
+            <span className="ci-sub">{phone ? `${saved}/${SLOTS.length}칸 사용` : `${saved}/${SLOTS.length}칸 사용 · 불러오기, 지우기, 파일로 옮기기`}</span>
           </button>
           {open && (
             // 넓은 화면에서는 메뉴 아래에 펼치고, 휴대폰에서는 아래에서 올라오는 창으로 띄운다

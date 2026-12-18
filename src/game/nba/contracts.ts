@@ -214,7 +214,8 @@ export function stayOf(x: Profile, t: number) {
 export const WORTH = {
   pivot: 70, steep: 7, floor: 62, risk: 0.5,
   // 운영 상태별 시간 가중치 (올해, 1년 뒤 … 5년 뒤). 우승권은 올해, 재건은 2~4년 뒤를 크게 본다
-  time: { contend: [1, 0.75, 0.55, 0.4, 0.3, 0.2], middle: [0.85, 0.75, 0.6, 0.5, 0.4, 0.3], rebuild: [0.35, 0.6, 0.75, 0.75, 0.65, 0.55] } as Record<TeamMode, number[]>,
+  // 재건의 올해 가중치는 0.35에서 0.5로 올렸다 (2026-12-18): 재건 구단이 당장 쓸 선수를 너무 버려 최하위가 실제보다 약했다 (scripts/balance/bottom-teams.ts)
+  time: { contend: [1, 0.75, 0.55, 0.4, 0.3, 0.2], middle: [0.85, 0.75, 0.6, 0.5, 0.4, 0.3], rebuild: [0.5, 0.65, 0.75, 0.7, 0.6, 0.5] } as Record<TeamMode, number[]>,
   // 계약이 끝난 뒤의 해: 붙잡을 확률 (신인 계약이 끝나면 제한적 FA라 대개 남는다)
   retain: { rookie: 0.9, young: 0.7, old: 0.5, oldAge: 30 },
   money: { contend: 6, middle: 10, rebuild: 14 } as Record<TeamMode, number>, // 캡 1배의 연봉 득실이 가치 몇인가 (재건하는 구단일수록 돈을 아낀다)

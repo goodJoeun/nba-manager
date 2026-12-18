@@ -293,6 +293,14 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
             <button className="btn ghost small" onClick={() => act('dismissNotice')}>닫기</button>
           </div>
         )}
+        {/* 결과만 보고 넘긴 경기의 요약 한 줄 (useGame simulate). 경기 화면과 받은 소식의 그 경기 글에서는 뺀다 */}
+        {S.result && !inMatch && !(S.screen === 'inbox' && S.messageId === S.result.id) && (
+          <div className={`day-note game-note ${S.result.won == null ? '' : S.result.won ? 'won' : 'lost'}`} role="status">
+            <Icon name="ball" /><b>{S.result.text}</b>{S.result.detail && <span className="muted">{S.result.detail}</span>}<span className="spacer" />
+            {S.result.id != null && <button className="btn ghost small" onClick={() => { const id = S.result!.id!; act('screen', 'inbox'); act('openMessage', id); }}>경기 소식</button>}
+            <button className="btn ghost small" onClick={() => act('dismissResult')}>닫기</button>
+          </div>
+        )}
         {children}
       </div>
       {moreOpen && !inMatch && (

@@ -13,6 +13,7 @@ import { useDialog } from '@/components/shared/dialog';
 import EventModal, { eventKey, resultKey } from './EventModal';
 import JobModal, { jobKey } from './JobModal';
 import FeedbackModal from './FeedbackModal';
+import ReportBox from './ReportBox';
 import Tutorial, { tutorialDone } from './Tutorial';
 import type { IconName, ViewProps } from '@/components/shared/ui';
 import { nextGameOf, teamPower, userTeam } from '@/components/shared/nba';
@@ -306,6 +307,8 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       {feedbackOpen && <FeedbackModal context={feedbackContext} onClose={() => setFeedbackOpen(false)} />}
       {tour && !inMatch && <Tutorial team={name} onClose={() => setTour(false)} />}
       {popup && !tour && (popupKey === jobKey(S) ? <JobModal S={S} act={act} onClose={() => setClosed(popupKey)} /> : <EventModal S={S} act={act} onClose={() => setClosed(popupKey)} />)}
+      {/* 우리 구단의 플레이오프 시리즈가 끝났다 (useGame runDay) */}
+      {S.report && !inMatch && !tour && <ReportBox report={S.report} onClose={() => act('dismissReport')} />}
     </div>
   );
 }

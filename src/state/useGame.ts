@@ -15,7 +15,7 @@ import {
   talkExtension, teamName, userManager, userPairing,
 } from '@/game/nba/league';
 import { gamesPlayed, OWNER } from '@/game/nba/owner';
-import { pauseBefore, pauseReason } from '@/game/nba/pause';
+import { pauseBefore, pauseReason, seriesResult } from '@/game/nba/pause';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
 import { resolveEvent } from '@/game/nba/people';
@@ -70,7 +70,7 @@ export interface GameState {
   worldId: string; // 새 게임을 시작할 세계
   editing: WorldPack | null; // 고치고 있는 세계 (편집기)
   busy: string | null; // 오래 걸리는 일을 하는 중 (세계 만들기 등)
-  report: { title: string; lines: string[]; good?: boolean } | null; // 팩·세이브 불러오기의 결과
+  report: { title: string; lines: string[]; good?: boolean } | null; // 팩·세이브 불러오기의 결과, 우리 구단의 플레이오프 시리즈가 끝난 결과
   lastSlot: number; // 표지의 "이어하기"가 여는 칸 (없으면 0)
   loading: boolean; // 세이브를 읽는 중
   screen: ScreenKey;
@@ -311,8 +311,12 @@ function runDay(S: PlayingState, played?: LeagueContext['played']): GameNote[] {
   const before = snapshot(c);
   const notes: GameNote[] = [];
   const ctx: LeagueContext = { ...leagueOf(c, notes), played };
+  const pb = pauseBefore(c);
   playDay(c, ctx); // 드래프트에서 우리 차례면 AI의 눈으로 대신 고른다
   deliver(S, newsAfter(c, before, notes));
+  // 우리 구단의 플레이인·시리즈가 끝났으면 결과 창을 띄운다 (건너뛰는 중이면 simulate가 이것을 보고 멈춘다)
+  const sr = seriesResult(c, pb);
+  if (sr) S.report = { title: sr.title, lines: sr.lines, good: sr.won };
   return notes;
 }
 
@@ -328,6 +332,7 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
   if (S.sim || S.match || S.career.finished || S.career.event || S.career.jobs || S.career.phase === 'market') return; // 감독의 결정을 기다리는 사건, 해임 뒤의 제안, FA 시장이 있으면 날을 보내지 않는다
   const c = S.career;
   const start = { season: c.season, phase: c.phase, user: c.userTeamId };
+  S.notice = null; S.report = null; // 지난번에 멈춘 까닭과 결과 창은 날을 다시 보내면 지운다
   S.sim = { target, days: 0, command };
   const reached = (games: GameNote[]) => {
     if (c.finished || c.season !== start.season || c.phase === 'draft' || c.phase === 'market') return true;
@@ -355,7 +360,7 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
       const offers = c.offers?.length ?? 0, gp = gamesPlayed(c), pb = pauseBefore(c);
       const games = runDay(S);
       S.sim.days++;
-      if (reached(games) || (c.offers?.length ?? 0) > offers) { stop(); return; } // AI 구단의 트레이드 제안이 왔다
+      if (reached(games) || (c.offers?.length ?? 0) > offers || S.report) { stop(); return; } // AI 구단의 트레이드 제안이 왔다, 우리 시리즈가 끝났다
       const why = target === 'day' ? null : pauseReason(c, pb); // 주축 부상, 트레이드 마감 (pause.ts)
       if (why) { S.notice = `건너뛰기를 멈췄습니다 · ${why}`; stop(); return; }
       if (c.goal && gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { stop(); return; } // 구단주의 중간 점검

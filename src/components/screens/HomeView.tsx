@@ -8,7 +8,7 @@ import { myPick } from '@/state/useGame';
 import type { ViewProps } from '@/components/shared/ui';
 import { Attr, FormPills, Icon, PageTitle, Panel, PosBadge, usePhone } from '@/components/shared/ui';
 import { Crest } from '@/components/shared/crest';
-import { gamesBehind, nameOf, nextGameOf, userTeam, winPct } from '@/components/shared/nba';
+import { gamesBehind, nameOf, nextGameOf, playoffStatus, userTeam, winPct } from '@/components/shared/nba';
 
 export default function HomeView({ S, act }: ViewProps) {
   const c = S.career;
@@ -21,6 +21,7 @@ export default function HomeView({ S, act }: ViewProps) {
   const me = team.id;
   const rec = c.standings[me];
   const next = nextGameOf(c);
+  const po = playoffStatus(c);
   const conf = clubsOf(c.season).find((x) => x.id === me)!.conference;
   const table = clubsOf(c.season).filter((x) => x.conference === conf).map((x) => ({ id: x.id, r: c.standings[x.id] })).filter((x) => x.r)
     .sort((a, b) => winPct(b.r) - winPct(a.r) || (b.r.pf - b.r.pa) - (a.r.pf - a.r.pa));
@@ -82,9 +83,11 @@ export default function HomeView({ S, act }: ViewProps) {
               </div>
             </div>
           ) : (
-            <p className="muted">{c.phase === 'playoffs' ? '플레이오프가 끝났습니다. 남은 시리즈를 지켜봅니다.' : c.phase === 'regular' ? '남은 경기가 없습니다.' : '다음 시즌을 기다립니다.'}</p>
+            <p className="muted">{po ? po.wait : c.phase === 'regular' ? '남은 경기가 없습니다.' : '다음 시즌을 기다립니다.'}</p>
           )}
-          {recent.length > 0 && <FormPills results={form} />}
+          {/* 플레이오프: 우리 시리즈의 전적. 최근 5경기 표시는 정규 시즌 것이라 플레이오프 동안에는 뺀다 */}
+          {po?.series && <button className="line-btn" onClick={() => act('screen', 'standings')}><span><b>{po.series}</b></span><span className="muted">대진 보기</span></button>}
+          {!po && recent.length > 0 && <FormPills results={form} />}
         </Panel>
 
         <Panel title={`${conf === 'east' ? '동부' : '서부'} 순위`} className="span-6" action={<button className="btn ghost small" onClick={() => act('screen', 'standings')}>전체</button>}>
@@ -143,7 +146,7 @@ export default function HomeView({ S, act }: ViewProps) {
           <ul className="msg-list">
             {news.map((m) => (
               <li key={m.id}>
-                <button className={`msg-sum ${m.unread ? 'unread' : ''}`} onClick={() => { act('screen', 'inbox'); act('openMessage', m.id); }}>
+                <button type="button" className={`msg-news ${m.unread ? 'unread' : ''}`} onClick={() => { act('screen', 'inbox'); act('openMessage', m.id); }}>
                   <b>{m.title}</b><span className="muted">{m.when} · {m.summary}</span>
                 </button>
               </li>

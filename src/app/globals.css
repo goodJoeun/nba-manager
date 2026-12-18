@@ -602,8 +602,8 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
   .match-side .side-live { flex: none; height: 320px; }
 }
 .fullcourt .caption { fill: var(--text); font-size: 0.72px; font-weight: 800; text-anchor: middle; letter-spacing: 0.02em; }
-@media (max-width: 700px) {
-  /* 휴대폰: 선수 원과 이름을 손가락으로 고를 수 있는 크기로 키운다 */
+@media (max-width: 700px), (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+  /* 휴대폰(가로로 눕혀 코트가 작아진 때도): 선수 원과 이름을 손가락으로 고를 수 있는 크기로 키운다 */
   .fullcourt .body { r: 0.78px; }
   .fullcourt .face { transform: scale(1.77); }
   .fullcourt .holder { r: 1.02px; }
@@ -867,6 +867,14 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
   .match-dock .pause-banner > div { flex: 1 1 calc(100% - 40px); min-width: 0; }
   .match-dock .pause-banner .spacer, .match-dock .pb-resume { display: none; }
   .match-dock .pause-banner .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; }
+}
+
+/* 경기 화면: 높이가 낮은 가로 휴대폰. 코트가 화면보다 높아서 고정해 두면 아래 절반이 가리고 탭에 닿을 수 없다.
+   코트를 점수판과 조작 막대 사이에 탭과 함께 들어가는 높이로 줄이고, 고정을 풀어 내용과 같이 스크롤한다 */
+@media (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+  .court-stick { position: static; box-shadow: none; }
+  .app.in-match .fullcourt { max-height: calc(100dvh - var(--sb-h) - 108px - env(safe-area-inset-bottom, 0px)); min-height: 150px; }
+  .app.in-match .content { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* ---------- 터치 화면 공통 ---------- */

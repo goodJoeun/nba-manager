@@ -56,5 +56,25 @@ export function nextGameOf(c: NbaCareer): { label: string; opponent: string; hom
 }
 
 // 승률 순 (같으면 득실차)
+// 플레이오프 동안 홈에 보일 우리 구단의 처지. series: 가장 최근 시리즈의 전적 한 줄, wait: 다음 경기가 없을 때의 까닭
+export function playoffStatus(c: NbaCareer): { series: string | null; wait: string } | null {
+  const po = c.playoffs, me = c.userTeamId!;
+  if (c.phase !== 'playoffs' || !po) return null;
+  const mine = po.series.filter((s) => s.high === me || s.low === me).sort((a, b) => b.round - a.round)[0];
+  if (mine) {
+    const hi = mine.high === me, my = mine.wins[hi ? 0 : 1], their = mine.wins[hi ? 1 : 0];
+    const series = `${ROUND_NAME[mine.round]} · ${teamName(c, me)} ${my}-${their} ${teamName(c, hi ? mine.low : mine.high)}`;
+    if (!seriesOver(mine)) return { series, wait: '' };
+    if (my < their) return { series, wait: `${ROUND_NAME[mine.round]}에서 탈락했습니다. 남은 플레이오프는 다른 구단의 경기를 지켜봅니다.` };
+    return { series, wait: `${josa(ROUND_NAME[mine.round], "을", "를")} 통과했습니다. 다른 시리즈가 끝나면 ${ROUND_NAME[mine.round + 1] ?? '다음 라운드'} 상대가 정해집니다.` };
+  }
+  const playIn = (po.playIn ?? []).filter((f) => f.home === me || f.away === me);
+  const lost = playIn.some((f) => f.score && (f.score[0] > f.score[1]) !== (f.home === me) && !f.playIn?.endsWith('-78'));
+  if (po.seeds[me]) return { series: null, wait: `${po.seeds[me]}번 시드입니다. 플레이인 토너먼트가 끝나면 1라운드 상대가 정해집니다.` };
+  if (lost) return { series: null, wait: '플레이인에서 탈락했습니다. 남은 플레이오프는 다른 구단의 경기를 지켜봅니다.' };
+  if (playIn.length) return { series: null, wait: '플레이인 토너먼트를 치르는 중입니다. 다음 상대가 정해지기를 기다립니다.' };
+  return { series: null, wait: '플레이오프에 오르지 못했습니다. 남은 시즌은 다른 구단의 플레이오프를 지켜봅니다.' };
+}
+
 export const winPct = (r: { w: number; l: number }) => (r.w + r.l ? r.w / (r.w + r.l) : 0);
 export const gamesBehind = (lead: { w: number; l: number }, r: { w: number; l: number }) => ((lead.w - r.w) + (r.l - lead.l)) / 2;

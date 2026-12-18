@@ -3,13 +3,15 @@
 // 기본 세계에서 구단 하나를 맡아 감독은 아무것도 하지 않고(사건은 무난한 답) 날마다 보내며, 그날 멈출 까닭이 생긴 횟수를 센다.
 //   - 트레이드 마감: 정규 시즌마다 꼭 한 번
 //   - 주축 부상: 정규 시즌·플레이오프를 합쳐 시즌마다 평균 1~6번 (너무 잦으면 건너뛰기가 끊기고, 없으면 부상을 놓친다)
+//   - 시리즈 결과: 우리 구단이 플레이인·플레이오프에 나간 시즌마다, 이긴 시리즈마다 한 번씩 알리고 끝(탈락·준우승·우승)은 꼭 한 번 알린다.
+//     나가지 못한 시즌에는 알리지 않는다
 // 맡는 구단은 시드마다 전력 순위의 위·가운데·아래에서 하나씩 고른다.
 import { readFileSync } from 'node:fs';
 import { checkPack } from '../../src/game/world/validate.ts';
 import { openWorld } from '../../src/game/world/world.ts';
 import { clubsOf, createNbaCareer, playDay, teamStrength } from '../../src/game/nba/league.ts';
 import { resolveEvent, safeChoice } from '../../src/game/nba/people.ts';
-import { pauseBefore, pauseReason } from '../../src/game/nba/pause.ts';
+import { pauseBefore, pauseReason, seriesResult } from '../../src/game/nba/pause.ts';
 
 const SEASONS = Number(process.argv[2] ?? 3);
 const SEEDS = Number(process.argv[3] ?? 3);
@@ -28,11 +30,17 @@ for (let seed = 1; seed <= SEEDS; seed++) {
   const c = createNbaCareer({ seed, userTeamId: team, firing: false });
   const end = c.season + SEASONS;
   const per = new Map<number, { deadline: number; injury: number }>();
+  const post = new Map<number, { in: boolean; results: string[]; ends: number }>(); // 시즌마다: 플레이오프에 나갔는가, 알린 결과, 끝을 알린 횟수
   for (let guard = 0; guard < 100_000 && c.season < end && !c.finished; guard++) {
     if (c.event) resolveEvent(c, safeChoice(c.event.key));
     if (c.phase === 'draft' || c.phase === 'market') { playDay(c); continue; }
     const season = c.season, pb = pauseBefore(c);
     playDay(c);
+    const po = post.get(season) ?? { in: false, results: [], ends: 0 };
+    post.set(season, po);
+    if (pb.round > 0 || pb.playIn !== 'none') po.in = true;
+    const sr = seriesResult(c, pb);
+    if (sr) { po.results.push(sr.title); if (!sr.won || sr.title.endsWith('우승')) po.ends++; }
     const why = c.season === season ? pauseReason(c, pb) : null;
     if (!why) continue;
     const row = per.get(season) ?? { deadline: 0, injury: 0 };
@@ -43,6 +51,9 @@ for (let seed = 1; seed <= SEEDS; seed++) {
   console.log(`시드 ${seed} · ${team}: ${rows.map(([s, x]) => `${s} 마감 ${x.deadline} · 부상 ${x.injury}`).join(' / ')}`);
   check(rows.length === SEASONS && rows.every(([, x]) => x.deadline === 1), `시드 ${seed}: 트레이드 마감에서 시즌마다 한 번 멈춘다`);
   injuries.push(...rows.map(([, x]) => x.injury));
+  const posts = [...post.entries()].filter(([s]) => s < end);
+  console.log(`  플레이오프: ${posts.map(([s, x]) => `${s} ${x.in ? x.results.join(' → ') || '알림 없음' : '못 나감'}`).join(' / ')}`);
+  check(posts.every(([, x]) => (x.in ? x.ends === 1 : x.results.length === 0)), `시드 ${seed}: 플레이오프에 나간 시즌마다 끝을 한 번 알리고, 못 나간 시즌에는 알리지 않는다`);
 }
 const avg = injuries.reduce((s, x) => s + x, 0) / Math.max(1, injuries.length);
 check(avg >= 1 && avg <= 6, `주축 부상으로 멈추는 횟수: 시즌마다 평균 ${avg.toFixed(1)}번 (1~6) — ${injuries.join(' ')}`);

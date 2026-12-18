@@ -1024,6 +1024,13 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .msg-row:focus-visible { outline-offset: -2px; }
 .msg-text { display: block; min-width: 0; }
 .msg-row:active { background: var(--panel-3); }
+/* 홈의 받은 소식: 아이콘 없이 제목과 요약 두 줄. 길면 말줄임으로 자른다 */
+.msg-news { display: block; width: 100%; min-width: 0; padding: 10px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.msg-news > span { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg-news.unread b { font-weight: 800; color: var(--text); }
+.msg-news:hover { background: var(--panel-2); }
+.msg-news:active { background: var(--panel-3); }
+.msg-news:focus-visible { outline-offset: -2px; }
 .bench-row[role="button"]:focus-visible, .court g.pick:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .court g.pick:focus { outline: none; }
 .court g.pick:focus-visible .dot { stroke: var(--gold); stroke-width: 3.5; }

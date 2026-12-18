@@ -13,7 +13,7 @@ module.exports = {
   extraMetadata: { main: 'electron/main.cjs' },
   asar: true,
   npmRebuild: false,
-  win: { target: [{ target: 'dir', arch: ['x64'] }] },
-  mac: { target: [{ target: 'dir', arch: ['universal'] }], category: 'public.app-category.sports-games' },
-  linux: { target: [{ target: 'dir', arch: ['x64'] }], category: 'Game' },
+  win: { icon: 'electron/res/icon.ico', target: [{ target: 'dir', arch: ['x64'] }] },
+  mac: { icon: 'electron/res/icon.png', target: [{ target: 'dir', arch: ['universal'] }], category: 'public.app-category.sports-games' },
+  linux: { icon: 'electron/res/icon.png', target: [{ target: 'dir', arch: ['x64'] }], category: 'Game' },
 };

@@ -1,5 +1,6 @@
 // 직접 지휘하는 경기 화면: 점수판, 코트, 두 팀의 현황, 중계·전술·자동 정지, 교체와 개인 지시. 경기가 끝나면 결과 화면(ResultView)을 보여 준다.
 // 고교 판(커밋 59a5603)에서 옮겼다. 선수 사진은 싣지 않는다 (docs/NBA_PLAN.md 16절 9번). 반칙 한도는 규칙에서 읽는다 (live.ts foulLimit)
+import { SoundButton, useMatchSounds } from '../Soundtrack';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { aceIndex, denyOutlook, tacticLoad } from '@/game/match/engine';
@@ -297,6 +298,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
   // 점수판·기록은 연출 중인 공격권이 끝나기 전까지 이전 상태로 보여 준다. 선수 명단(교체)은 지금 상태.
   const live = m.game.view();
   const v = m.display?.view ?? live;
+  useMatchSounds(v.teams[0].score + v.teams[1].score, v.period, v.finished);
   const box = m.display?.box ?? m.game.result().box;
   const mine = live.teams[m.side];
   const opp = live.teams[1 - m.side];
@@ -619,6 +621,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
             <button className="btn" disabled={!mine.timeoutsLeft} onClick={() => act('timeout')}>작전 타임 ({mine.timeoutsLeft})</button>
             <button className="btn more-btn" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>{moreOpen ? '접기' : '더보기'}</button>
             <div className="ctl-more">
+            {phone && <SoundButton place="controls" />}
             <button className="btn" onClick={() => act('autosub')}>교체: {mine.auto ? 'AI 코치' : '직접'}</button>
             <span className="spacer" />
             {/* 진행 중에도 자리를 지켜 옆 버튼이 밀리지 않게 한다 */}

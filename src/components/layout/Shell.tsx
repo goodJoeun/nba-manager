@@ -1,5 +1,6 @@
 // 화면 틀: 위쪽 구단 머리띠(날짜·다음 경기·진행 버튼)와 왼쪽 메뉴. 휴대폰에서는 진행 버튼과 메뉴를 화면 아래에 고정한다.
 // 직접 지휘하는 경기 중(S.match)에는 메뉴와 진행 버튼을 감추고 경기 화면만 둔다 (경기 화면이 제 조작 버튼을 가진다)
+import { SoundButton } from '../Soundtrack';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { whenOf } from '@/game/nba/calendar';
@@ -71,6 +72,7 @@ function MoreSheet({ current, onPick, onFeedback, onExit, onClose }: { current: 
               </button>
             );
           })}
+          <SoundButton place="more" />
           <button onClick={onFeedback}>
             <Icon name="send" />
             <span><b>의견·버그 보내기</b><small>개선 의견이나 버그를 메일로 알려 주세요</small></span>
@@ -239,6 +241,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
           <span>{when.sub}</span>
         </div>
         <div className="spacer" />
+        {inMatch && <SoundButton place="match" />}
         {inMatch && <span className="pill live">{S.match!.game.finished ? '경기 종료' : S.match!.possessions > 0 || S.match!.feed.length > 0 ? '경기 중' : '경기 전'}</span>}
         {!inMatch && !phone && next && !S.sim && <div className="next-chip" data-tour="next"><span>다음 경기</span><b>{next.label}</b></div>}
         {!inMatch && <div className="hdr-act">{actions}</div>}
@@ -267,6 +270,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         <div className="side-foot">
           <div className="row"><span>팀 전력</span><Attr v={Math.round(teamPower(team))} /></div>
         </div>
+        <SoundButton place="sidebar" />
         <button className="nav-item nav-guide" data-tour="guide" onClick={() => setTour(true)}><Icon name="help" />화면 안내 보기</button>
         <button className="nav-item nav-feedback" aria-haspopup="dialog" onClick={() => setFeedbackOpen(true)}><Icon name="send" />의견·버그 보내기</button>
         <button className="nav-item nav-reset" data-tour="exit" title="지금 게임은 그대로 저장됩니다" onClick={() => act('menu')}><Icon name="back" />표지로 나가기</button>
@@ -293,6 +297,14 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
             <button className="btn ghost small" onClick={() => act('dismissNotice')}>닫기</button>
           </div>
         )}
+        {/* 결과만 보고 넘긴 경기의 요약 한 줄 (useGame simulate). 경기 화면과 받은 소식의 그 경기 글에서는 뺀다 */}
+        {S.result && !inMatch && !(S.screen === 'inbox' && S.messageId === S.result.id) && (
+          <div className={`day-note game-note ${S.result.won == null ? '' : S.result.won ? 'won' : 'lost'}`} role="status">
+            <Icon name="ball" /><b>{S.result.text}</b>{S.result.detail && <span className="muted">{S.result.detail}</span>}<span className="spacer" />
+            {S.result.id != null && <button className="btn ghost small" onClick={() => { const id = S.result!.id!; act('screen', 'inbox'); act('openMessage', id); }}>경기 소식</button>}
+            <button className="btn ghost small" onClick={() => act('dismissResult')}>닫기</button>
+          </div>
+        )}
         {children}
       </div>
       {moreOpen && !inMatch && (
@@ -301,7 +313,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
           onClose={() => setMoreOpen(false)}
           onPick={(key) => { setMoreOpen(false); act('screen', key); }}
           onFeedback={() => { setMoreOpen(false); setFeedbackOpen(true); }}
-          onExit={() => { setMoreOpen(false); act('menu'); }}
+          onExit={() => act('menu')}
         />
       )}
       {feedbackOpen && <FeedbackModal context={feedbackContext} onClose={() => setFeedbackOpen(false)} />}

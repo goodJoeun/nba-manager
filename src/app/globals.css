@@ -190,6 +190,11 @@ select {
 }
 .day-note > svg { width: 18px; height: 18px; color: var(--muted); }
 .day-note > b { margin-right: 4px; }
+/* 결과만 본 경기의 요약 한 줄: 이기면 초록, 지면 붉은 테두리 */
+.game-note.won { border-color: color-mix(in srgb, var(--good) 55%, transparent); background: color-mix(in srgb, var(--good) 10%, var(--panel)); }
+.game-note.lost { border-color: color-mix(in srgb, var(--bad) 55%, transparent); background: color-mix(in srgb, var(--bad) 10%, var(--panel)); }
+.game-note.won > svg { color: var(--good); }
+.game-note.lost > svg { color: var(--bad); }
 @keyframes day-note-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .day-note { animation: none; } }
 

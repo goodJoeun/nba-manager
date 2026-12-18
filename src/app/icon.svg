@@ -1,31 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- 만화풍 덩크: 붉은 바탕, 굵은 먹선, 내리꽂히는 공과 림 -->
-  <rect width="64" height="64" rx="13" fill="#d81f26"/>
-  <!-- 집중선 -->
-  <g stroke="#fff" stroke-linecap="round" opacity="0.9">
-    <path d="M6 7l11 9" stroke-width="2.4"/>
-    <path d="M4 20l9 4" stroke-width="1.8"/>
-    <path d="M20 4l5 8" stroke-width="1.8"/>
-    <path d="M58 7L47 16" stroke-width="2.4"/>
-    <path d="M60 20l-9 4" stroke-width="1.8"/>
-    <path d="M44 4l-5 8" stroke-width="1.8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect id="ground" width="512" height="512" rx="106" fill="#091524"/>
+  <mask id="cut">
+    <rect width="512" height="512" fill="white"/>
+    <rect x="-300" y="-99" width="600" height="198" transform="translate(256 294) rotate(-7)" fill="black"/>
+    <g fill="none" stroke="black" stroke-width="19" transform="rotate(-29 256 256)">
+      <path d="M223 38Q150 185 222 474M33 277Q210 174 480 237"/>
+      <path d="M72 131C203 192 320 164 373 68M55 373C121 290 305 239 446 369"/>
+    </g>
+  </mask>
+  <g mask="url(#cut)">
+    <g transform="rotate(-29 256 256)">
+      <circle cx="256" cy="256" r="213" fill="#ff4821"/>
+      <path fill="#c62b11" d="M62 344Q228 458 397 308Q442 266 459 190A213 213 0 0 1 62 344"/>
+      <path fill="#ffad61" d="M63 208Q97 62 248 54Q114 79 63 208"/>
+    </g>
   </g>
-  <!-- 그물 -->
-  <g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M17 42l5 17h20l5-17"/>
-    <path d="M25 43l3 16M32 43v16M39 43l-3 16M19.5 50h25M21.5 56h21"/>
+  <g fill="#ffebc8" transform="translate(256 294) rotate(-7) skewX(-17) scale(.92)">
+    <path d="M-164-86H-34L-12-64V-28H-65V-43H-122V43H-65V21H-96V-13H-12V65L-34 86H-164L-186 64V-64Z"/>
+    <path d="M6 86V-86H66L99-18L132-86H192V86H141V-9L108 56H89L57-9V86Z"/>
   </g>
-  <!-- 림 뒤쪽 (공에 가려진다) -->
-  <path d="M15 42a17 4.5 0 0 1 34 0" fill="none" stroke="#111" stroke-width="6" stroke-linecap="round"/>
-  <path d="M15 42a17 4.5 0 0 1 34 0" fill="none" stroke="#ffd23f" stroke-width="3" stroke-linecap="round"/>
-  <!-- 공: 림 안으로 반쯤 들어간 순간 -->
-  <circle cx="32" cy="27" r="15" fill="#f58220" stroke="#111" stroke-width="3"/>
-  <g fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round">
-    <path d="M17.5 24.5c9 4 20 4 29 0"/>
-    <path d="M32 12v30"/>
-    <path d="M22 15.5c5 6 5 17 1 23M42 15.5c-5 6-5 17-1 23"/>
-  </g>
-  <!-- 림 앞쪽 (공을 가린다) -->
-  <path d="M15 42a17 4.5 0 0 0 34 0" fill="none" stroke="#111" stroke-width="6" stroke-linecap="round"/>
-  <path d="M15 42a17 4.5 0 0 0 34 0" fill="none" stroke="#ffd23f" stroke-width="3" stroke-linecap="round"/>
 </svg>

@@ -58,7 +58,7 @@
 
 ## 이번에 하지 않은 것
 
-- 세이브 묶기(gzip): 43시즌 세이브가 묶지 않아도 쓸 만해 미뤘다. 앱은 IndexedDB(WebView)에 그대로 둔다. iOS를 낼 때 `Directory.Data` 파일로 옮기는 것을 다시 본다.
+- 세이브 묶기(gzip): 넣었다 (2026-12-19). 앱은 묶은 것을 IndexedDB(WebView)에 둔다. iOS를 낼 때 `Directory.Data` 파일로 옮기는 것을 다시 본다. Steam의 `saves/`에는 `.json.gz`가 생긴다 (자동 클라우드 경로는 그대로 `saves/`, `*.tmp`만 뺀다).
 - 영어 화면 (이번 출시는 한국어만).
 - GitHub Actions의 macOS·Linux 빌드, Steam Deck 확인.
 - 생성 선수의 성격 분포 (`RELEASE_PLAN.md` 4.3절).

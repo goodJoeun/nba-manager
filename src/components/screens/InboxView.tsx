@@ -10,15 +10,15 @@ import { teamName } from '@/game/nba/league';
 import { OfferActions } from './TradeView';
 
 const KIND_ICON: Record<NewsKind, IconName> = {
-  welcome: 'inbox', game: 'ball', injury: 'cross', trade: 'squad', playoffs: 'trophy', season: 'trophy', draft: 'training', offseason: 'squad', event: 'bulb', offer: 'swap', owner: 'chart', contract: 'contract', diagnosis: 'chart',
+  welcome: 'inbox', game: 'ball', injury: 'cross', trade: 'squad', playoffs: 'trophy', season: 'trophy', draft: 'training', offseason: 'squad', event: 'bulb', offer: 'swap', owner: 'chart', contract: 'contract', diagnosis: 'chart', league: 'trophy',
 };
 const FROM: Record<NewsKind, string> = {
-  welcome: '구단 프런트', game: '경기 기록원', injury: '의료진', trade: '구단 프런트', playoffs: '리그 사무국', season: '리그 사무국', draft: '스카우트', offseason: '구단 프런트', event: '코치진', offer: '구단 프런트', owner: '구단주', contract: '구단 프런트', diagnosis: '코치진',
+  welcome: '구단 프런트', game: '경기 기록원', injury: '의료진', trade: '구단 프런트', playoffs: '리그 사무국', season: '리그 사무국', draft: '스카우트', offseason: '구단 프런트', event: '코치진', offer: '구단 프런트', owner: '구단주', contract: '구단 프런트', diagnosis: '코치진', league: '리그 사무국',
 };
 const FILTERS = { all: '전체', game: '경기', team: '선수단', league: '리그' };
 type FilterKey = keyof typeof FILTERS;
 const FILTER_OF: Record<NewsKind, FilterKey> = {
-  game: 'game', injury: 'team', offseason: 'team', draft: 'team', welcome: 'team', event: 'team', offer: 'team', owner: 'team', contract: 'team', diagnosis: 'team', trade: 'league', playoffs: 'league', season: 'league',
+  game: 'game', injury: 'team', offseason: 'team', draft: 'team', welcome: 'team', event: 'team', offer: 'team', owner: 'team', contract: 'team', diagnosis: 'team', league: 'league', trade: 'league', playoffs: 'league', season: 'league',
 };
 
 function MessageBody({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
@@ -51,6 +51,7 @@ function MessageBody({ m, c, act }: { m: News; c: NbaCareer; act: Act }) {
         ? <p className="msg-go"><button className="btn small primary" onClick={() => act('recordsTab', 'summary')}>결산 보기</button></p>
         : <p className="msg-go"><button className="btn small" onClick={() => act('recordsTab', 'seasons')}>기록실 보기</button></p>)}
       {m.kind === 'diagnosis' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'squad')}><Icon name="squad" />선수단 보기</button></p>}
+      {m.kind === 'league' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'standings')}><Icon name="trophy" />순위 보기</button></p>}
       {m.kind === 'injury' && <p className="msg-go"><button className="btn small" onClick={() => act('screen', 'squad')}><Icon name="squad" />선수단 보기</button></p>}
     </>
   );
@@ -86,7 +87,7 @@ export default function InboxView({ S, act }: ViewProps) {
           {list.map((m) => (
             <li key={m.id} className={`${m.unread ? 'unread' : ''} ${selected?.id === m.id ? 'on' : ''}`}>
               <button type="button" className="msg-row" aria-current={selected?.id === m.id ? 'true' : undefined} onClick={() => act('openMessage', m.id)}>
-                <span className={`msg-ico k-${m.kind === 'game' ? 'match' : m.kind === 'injury' ? 'injury' : m.kind === 'season' || m.kind === 'playoffs' ? 'competition' : 'season'}`}><Icon name={KIND_ICON[m.kind]} /></span>
+                <span className={`msg-ico k-${m.kind === 'game' ? 'match' : m.kind === 'injury' ? 'injury' : m.kind === 'season' || m.kind === 'playoffs' || m.kind === 'league' ? 'competition' : 'season'}`}><Icon name={KIND_ICON[m.kind]} /></span>
                 <span className="msg-text">
                   <span className="msg-top"><span className="from">{m.from ?? FROM[m.kind]}{m.unread && <span className="sr-only"> (읽지 않음)</span>}</span><span>{m.when}</span></span>
                   <b>{m.title}</b>

@@ -12,8 +12,9 @@ import { HONOR } from '@/game/nba/awards';
 import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
 import { DEAL } from '@/game/nba/people';
 import type { EventOutcome } from '@/game/nba/people';
+import { monthNews, streakNews } from './leagueNews';
 
-export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer' | 'owner' | 'contract' | 'diagnosis';
+export type NewsKind = 'welcome' | 'game' | 'injury' | 'trade' | 'playoffs' | 'season' | 'draft' | 'offseason' | 'event' | 'offer' | 'owner' | 'contract' | 'diagnosis' | 'league';
 
 export interface NewsPlayer { id: string; name: string; pos: number; age: number; ovr: number; note?: string }
 
@@ -42,6 +43,7 @@ export interface Snapshot {
   season: number; phase: NbaCareer['phase']; round: number; dayIndex: number;
   roster: Map<string, { name: string; injured: number; pos: number; age: number; ovr: number }>;
   trades: number; history: number; draftIndex: number; finished: boolean; offers: number;
+  streak: number; // 우리 구단의 연속 기록 (이기면 +, 지면 -)
   goal: string; gp: number; // 구단주의 목표(시즌·구단·등급)와 우리 구단이 치른 경기 수
   promise: string; // 트레이드를 요구한 선수와의 약속과 그 결과 (people.ts keepPromise)
 }
@@ -52,6 +54,7 @@ export function snapshot(c: NbaCareer): Snapshot {
     season: c.season, phase: c.phase, round: c.playoffs?.round ?? 0, dayIndex: c.dayIndex,
     roster: new Map(userOf(c).players.map((p) => [p.id, { name: p.name, injured: p.injuredDays, pos: p.pos, age: p.age, ovr: ovrOf(p) }])),
     trades: c.trades?.length ?? 0, history: c.history.length, draftIndex: c.draft?.index ?? 0, finished: !!c.finished, offers: c.offers?.length ?? 0,
+    streak: c.standings[c.userTeamId!]?.streak ?? 0,
     goal: goalKey(c), gp: gamesPlayed(c), promise: promiseKey(c),
   };
 }
@@ -185,6 +188,12 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
       summary: mine ? (seriesWinnerOf(mine) === c.userTeamId ? '다음 라운드에 올랐습니다.' : '시리즈에서 졌습니다.') : `${done.length}개 시리즈가 끝났습니다.`,
       lines: done.map((s) => `${teamName(c, seriesWinnerOf(s)!)} ${Math.max(...s.wins)}-${Math.min(...s.wins)} ${teamName(c, seriesWinnerOf(s) === s.high ? s.low : s.high)}`),
     } as NewsDraft);
+  }
+  // 리그 소식: 달마다의 판도와 올스타, 우리 구단의 연승·연패 (leagueNews.ts)
+  if (before.season === c.season && before.phase === 'regular') {
+    const run = streakNews(c, before.streak);
+    if (run) out.push(run);
+    out.push(...monthNews(c, before.dayIndex));
   }
   // 구단주의 중간 점검 (정규 시즌의 반을 치렀다)
   if (before.season === c.season && before.gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { const n = midNews(c); if (n) out.push(n); }

@@ -1,6 +1,7 @@
 // 사용법: node scripts/check/save-check.ts [시즌 수, 기본 43]
 // 세이브 파일 (RELEASE_PLAN.md 5.4절, src/state/savefile.ts):
-//   1) 기본 세계로 무인 43시즌을 돌린 세이브를 파일로 만들고 다시 읽어 같은 커리어다. 묶은(gzip) 크기가 2MB 아래다
+//   1) 기본 세계로 무인 43시즌을 돌린 세이브를 파일로 만들고 다시 읽어 같은 커리어다. 묶은(gzip) 크기가 2MB 아래다.
+//      저장소의 묶기(src/platform/gzip.ts)로 묶었다 풀어도 같은 커리어다
 //   2) 팩이 생기기 전(커리어 version 1)의 세이브를 올려 읽으면 실제 팩(real-1984)으로 시작한 것이 되고, 그 세계를 열어 하루를 더 보낼 수 있다
 //   3) 팩이 없는 세이브를 열면 정해진 오류가 난다. 깨진 파일·다른 파일·더 새 판의 파일이 걸린다
 //   4) 무작위 세계로 시작한 세이브는 팩을 함께 담고, 담긴 팩이 검증을 통과한다
@@ -14,6 +15,7 @@ import { generateWorld } from '../../src/game/gen/world.ts';
 import { createNbaCareer, playDay, resumeNbaCareer, type LeagueContext } from '../../src/game/nba/league.ts';
 import { resolveEvent, safeChoice } from '../../src/game/nba/people.ts';
 import { makeSaveFile, missingPack, readSaveFile, CAREER_VERSION } from '../../src/state/savefile.ts';
+import { packJson, unpackJson } from '../../src/platform/gzip.ts';
 import type { NbaCareer } from '../../src/game/nba/types.ts';
 import type { WorldPack } from '../../src/game/world/pack.ts';
 
@@ -40,6 +42,13 @@ const runSeasons = (c: NbaCareer, n: number) => {
   check(same && back.ok && back.file.pack.id === 'default', `${c.history.length}시즌 세이브를 파일로 만들어 다시 읽으면 같은 커리어다 (세계 ${back.ok ? back.file.pack.id : '-'})`);
   const raw = Buffer.byteLength(text), gz = gzipSync(text).length;
   check(gz < 2 * 1024 * 1024, `크기: JSON ${mb(raw)} · 묶으면 ${mb(gz)} (2MB 아래)`);
+  // 저장소의 묶기 (src/platform/gzip.ts, 웹·앱의 IndexedDB가 쓴다): 묶었다 풀면 같은 커리어다
+  const t1 = performance.now();
+  const packed = await packJson(c);
+  const t2 = performance.now();
+  const unpacked = packed ? await unpackJson<NbaCareer>(packed) : null;
+  const t3 = performance.now();
+  check(!!packed && JSON.stringify(unpacked) === JSON.stringify(c), `저장소의 묶기: ${packed ? mb(packed.byteLength) : '묶지 못했다'} · 묶기 ${(t2 - t1).toFixed(0)}ms · 풀기 ${(t3 - t2).toFixed(0)}ms, 풀면 같은 커리어다`);
   // 읽은 세이브로 하루를 더 보낼 수 있다
   if (back.ok) { const c2 = back.file.career; resumeNbaCareer(c2); const day = c2.dayIndex; playDay(c2, ctx); check(c2.dayIndex !== day || c2.phase !== c.phase, '읽은 세이브로 하루를 더 보낸다'); }
 }

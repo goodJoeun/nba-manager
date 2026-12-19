@@ -263,10 +263,12 @@ export const world = () => current;                 // 열린 세계. 없으면 
 | 플랫폼 | 세이브가 있는 곳 | 구현 |
 |---|---|---|
 | Android·iOS | 앱의 문서 폴더 (`Directory.Data`). iOS의 웹 저장소 정리 대상이 아니고 기기 백업에 든다 | `@capacitor/filesystem` |
-| Steam (Electron) | 사용자 데이터 폴더의 `saves/`. Steam 자동 클라우드가 폴더째 맞춘다. 임시 파일(`*.tmp`)은 클라우드에서 뺀다 (`.bak`은 둔다: 다른 PC에서도 직전 판으로 돌아갈 수 있다) | Node `fs` (preload로 내준다) |
+| Steam (Electron) | 사용자 데이터 폴더의 `saves/`에 gzip으로 묶은 `.json.gz`. Steam 자동 클라우드가 폴더째 맞춘다. 임시 파일(`*.tmp`)은 클라우드에서 뺀다 (`.bak`은 둔다: 다른 PC에서도 직전 판으로 돌아갈 수 있다) | Node `fs` (preload로 내준다) |
 | 웹 | 지금처럼 IndexedDB | 지금의 `store.ts` |
 
 웹은 지금 커리어 객체를 IndexedDB에 구조화 복제로 그대로 넣는다. `store`를 바이트로 맞추면 웹에도 JSON 직렬화와 묶기의 비용이 더해지므로, `store`는 객체를 주고받고 `web` 구현은 지금의 길을 그대로 쓴다. 파일 형식(5.3절)으로 바꾸는 것은 앱의 구현과 모든 플랫폼의 내보내기 때다.
+
+**묶기를 넣었다 (2026-12-19).** 100시즌 세이브가 펴면 4.0MB, 묶으면 0.86MB라(기본 세계, 시드 7) 모든 플랫폼의 저장소가 묶는다. 웹·앱은 store.ts가 JSON으로 펴서 CompressionStream으로 묶은 것을 { hoopGzip: 1, data }로 IndexedDB에 넣는다 (없는 곳에서는 예전처럼 객체를 그대로 넣는다). Steam은 main.cjs가 zlib로 묶어 .json.gz에 쓴다. 둘 다 묶기 전의 세이브(객체, .json)를 그대로 읽고, 다음 저장 때 묶은 것으로 바꾼다. 43시즌 세이브를 PC의 Node에서 묶는 데 160ms, 푸는 데 33ms였다 (save-check). 세이브를 파일로 내보내는 것은 손으로 고칠 수 있게 묶지 않은 JSON 그대로다.
 
 ### 5.2 플랫폼 계층
 
@@ -487,7 +489,7 @@ NBA_PLAN.md 15절처럼, 단계마다 '끝났다고 보는 기준'을 확인 스
 ### C단계: 플랫폼 계층과 저장 (5절)
 
 - [x] `src/platform/`: 인터페이스와 `web`·`capacitor`·`electron` 구현 (지금 `store.ts`를 옮긴다)
-- [x] 세이브 묶기, 머리, 안전하게 쓰기, `.bak` — 머리·안전하게 쓰기·`.bak`은 Steam(파일), 웹·앱은 IndexedDB 그대로. 묶기(gzip)는 43시즌 세이브가 묶지 않고도 쓸 만해 미뤘다 (save-check가 크기를 잰다)
+- [x] 세이브 묶기, 머리, 안전하게 쓰기, `.bak` — 머리·안전하게 쓰기·`.bak`은 Steam(파일), 웹·앱은 IndexedDB 그대로. 묶기(gzip)도 넣었다: 웹·앱은 IndexedDB에 묶어 넣고, Steam은 `.json.gz`로 쓴다 (save-check, steam-smoke)
 - [x] `upgradeCareer`의 줄, 견본 세이브 (`src/state/savefile.ts`. 견본은 save-check가 그 자리에서 만든다)
 - [x] 세이브 내보내기·불러오기, 팩 불러오기·내보내기·지우기 화면 ('세계 고르기')
 - [x] `docs/PACK_FORMAT.md`와 견본 팩 (견본은 `worlds/default.pack.json`)

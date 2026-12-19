@@ -10,5 +10,5 @@ const r = exe
 const line = `${r.stdout ?? ''}`.split('\n').find((x) => x.startsWith('SMOKE '));
 if (!line) { console.log('실패  셸이 결과를 남기지 않았다'); console.log(r.stdout, r.stderr); process.exit(1); }
 const res = JSON.parse(line.slice(6));
-console.log(`${res.ok ? '통과' : '실패'}  표지 '${res.title ?? '-'}' · 저장소 ${res.store ? '쓰고 읽음' : '안 됨'} · 세계 ${res.worlds ?? 0}개 · Steam ${res.steam ? '연결' : '없음'}${res.error ? ` · ${res.error}` : ''}`);
+console.log(`${res.ok ? '통과' : '실패'}  표지 '${res.title ?? '-'}' · 저장소 ${res.store ? '쓰고 읽음' : '안 됨'} · 묶기 전 세이브 ${res.legacy ? '읽음' : '못 읽음'} · 묶어 씀 ${res.gzip ? '예' : '아니오'} · 세계 ${res.worlds ?? 0}개 · Steam ${res.steam ? '연결' : '없음'}${res.error ? ` · ${res.error}` : ''}`);
 process.exit(res.ok ? 0 : 1);

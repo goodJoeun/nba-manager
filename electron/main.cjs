@@ -1,6 +1,6 @@
 // Steam(PC) 판의 셸 (RELEASE_PLAN.md 7절, G단계). `next build`가 낸 out/을 창 하나에 띄운다.
 // - out/은 app:// 주소로 읽는다 (정적 내보내기의 /_next/… 같은 절대 경로가 그대로 맞는다)
-// - 세이브와 세계 팩은 사용자 데이터 폴더의 saves/에 JSON 파일로 둔다. Steam 자동 클라우드가 이 폴더를 맞추게 Steamworks 설정에 적는다
+// - 세이브와 세계 팩은 사용자 데이터 폴더의 saves/에 gzip으로 묶은 JSON 파일(.json.gz)로 둔다. Steam 자동 클라우드가 이 폴더를 맞추게 Steamworks 설정에 적는다
 //   (Windows: %APPDATA%/HOOP GM/saves, macOS: ~/Library/Application Support/HOOP GM/saves)
 // - Steam 연동(steamworks.js)은 설치되어 있고 Steam이 켜져 있을 때만 쓴다. 없으면 조용히 넘어간다 (업적만 빠진다)
 // CommonJS로 쓴 것은 빌드 단계 없이 electron이 바로 읽게 하려는 것이다
@@ -8,6 +8,8 @@ const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell } = require('e
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
+const zlib = require('node:zlib');
+const gzip = require('node:util').promisify(zlib.gzip);
 
 const OUT = path.join(__dirname, '..', 'out');
 const SAVES = () => path.join(app.getPath('userData'), 'saves');
@@ -32,13 +34,18 @@ function readAppId() {
 }
 
 // ---------- 저장소 ----------
-// 키를 파일 이름으로: 영문·숫자·-_.:만 남기고 :는 _로 (pack:custom-x → pack_custom-x.json)
-const fileOf = (key) => path.join(SAVES(), `${String(key).replace(/[^A-Za-z0-9._:-]/g, '_').replace(/:/g, '_')}.json`);
+// 키를 파일 이름으로: 영문·숫자·-_.:만 남기고 :는 _로 (pack:custom-x → pack_custom-x.json.gz)
+// 파일은 gzip으로 묶는다 (100시즌 세이브 4.0MB → 0.9MB, Steam 클라우드로 오가는 양도 준다). 묶기 전의 .json은 읽기만 한다
+const baseOf = (key) => path.join(SAVES(), String(key).replace(/[^A-Za-z0-9._:-]/g, '_').replace(/:/g, '_'));
+const fileOf = (key) => `${baseOf(key)}.json.gz`;
+const oldFileOf = (key) => `${baseOf(key)}.json`;
+// 파일 내용을 글로: 앞 두 바이트가 gzip 표시(1f 8b)면 푼다
+const textOf = (buf) => (buf[0] === 0x1f && buf[1] === 0x8b ? zlib.gunzipSync(buf) : buf).toString('utf8');
 
-// 읽지 못하거나 깨졌으면 .bak을 읽는다
+// 읽지 못하거나 깨졌으면 .bak을 읽는다. 묶은 파일이 없으면 묶기 전의 파일을 읽는다
 ipcMain.handle('store:read', async (_e, key) => {
-  for (const f of [fileOf(key), `${fileOf(key)}.bak`]) {
-    try { const s = await fs.readFile(f, 'utf8'); JSON.parse(s); return s; } catch { /* 다음 것 */ }
+  for (const f of [fileOf(key), `${fileOf(key)}.bak`, oldFileOf(key), `${oldFileOf(key)}.bak`]) {
+    try { const s = textOf(await fs.readFile(f)); JSON.parse(s); return s; } catch { /* 다음 것 */ }
   }
   return null;
 });
@@ -47,16 +54,20 @@ ipcMain.handle('store:write', async (_e, key, json) => {
   try {
     await fs.mkdir(SAVES(), { recursive: true });
     const file = fileOf(key), tmp = `${file}.tmp`;
-    await fs.writeFile(tmp, json, 'utf8');
+    await fs.writeFile(tmp, await gzip(Buffer.from(json, 'utf8')));
     // 직전 판 하나를 .bak으로 남긴다 (세이브만. 쓰다 깨진 세이브를 손으로 되살릴 수 있다)
     if (/^career-/.test(String(key))) await fs.copyFile(file, `${file}.bak`).catch(() => {});
     await fs.rename(tmp, file);
+    // 묶기 전의 파일은 이제 지운다 (.bak은 남긴다: 묶은 파일이 깨졌을 때의 마지막 판)
+    await fs.rm(oldFileOf(key), { force: true }).catch(() => {});
     return true;
   } catch {
     return false;
   }
 });
-ipcMain.handle('store:remove', async (_e, key) => { try { await fs.rm(fileOf(key), { force: true }); } catch { /* 없으면 그만이다 */ } });
+ipcMain.handle('store:remove', async (_e, key) => {
+  for (const f of [fileOf(key), `${fileOf(key)}.bak`, oldFileOf(key), `${oldFileOf(key)}.bak`]) await fs.rm(f, { force: true }).catch(() => {});
+});
 
 // ---------- 파일 창 ----------
 ipcMain.handle('file:save', async (e, name, text) => {
@@ -148,17 +159,27 @@ function smoke(win) {
   setTimeout(() => done({ ok: false, error: '30초 안에 표지가 뜨지 않았다' }), 30000);
   win.webContents.on('did-finish-load', async () => {
     try {
+      // 묶기 전의 세이브(.json)를 하나 둔다: 읽히고, 다시 쓰면 묶은 파일(.json.gz)로 바뀌어야 한다
+      await fs.mkdir(SAVES(), { recursive: true });
+      await fs.writeFile(oldFileOf('smoke-old'), JSON.stringify({ old: 1 }), 'utf8');
       const r = await win.webContents.executeJavaScript(`(async () => {
         const wait = async (f, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const x = f(); if (x) return x; await new Promise((r) => setTimeout(r, 100)); } return null; };
         const title = await wait(() => document.querySelector('.cover-title')?.textContent);
         const ok1 = await window.hoopNative.store.write('smoke-test', JSON.stringify({ a: 1 }));
         const back = JSON.parse(await window.hoopNative.store.read('smoke-test') || 'null');
         await window.hoopNative.store.remove('smoke-test');
+        const old = JSON.parse(await window.hoopNative.store.read('smoke-old') || 'null');
+        const ok2 = await window.hoopNative.store.write('smoke-old', JSON.stringify({ old: 2 }));
+        const again = JSON.parse(await window.hoopNative.store.read('smoke-old') || 'null');
         [...document.querySelectorAll('.cover-item')].find((b) => b.textContent.includes('새로 시작'))?.click();
         const worlds = await wait(() => document.querySelectorAll('.world-card').length);
-        return { title, store: ok1 && back?.a === 1, worlds, steam: await window.hoopNative.steam.available() };
+        return { title, store: ok1 && back?.a === 1, legacy: old?.old === 1 && ok2 && again?.old === 2, worlds, steam: await window.hoopNative.steam.available() };
       })()`);
-      done({ ok: !!r.title && r.store && r.worlds > 0, ...r });
+      const gz = await fs.readFile(fileOf('smoke-old')).catch(() => Buffer.alloc(0));
+      const oldGone = await fs.access(oldFileOf('smoke-old')).then(() => false, () => true);
+      r.gzip = gz[0] === 0x1f && gz[1] === 0x8b && oldGone;
+      for (const f of [fileOf('smoke-old'), oldFileOf('smoke-old')]) await fs.rm(f, { force: true }).catch(() => {});
+      done({ ok: !!r.title && r.store && r.legacy && r.gzip && r.worlds > 0, ...r });
     } catch (e) { done({ ok: false, error: String(e) }); }
   });
 }

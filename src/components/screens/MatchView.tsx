@@ -21,10 +21,14 @@ import {
 import { Crest, courtColorsOf } from '@/components/shared/crest';
 import { useDialog } from '@/components/shared/dialog';
 import type { ViewProps } from '@/components/shared/ui';
+import { digitOf, hotkey } from '@/components/shared/keys';
 
 const SPEED_OPTIONS = Object.entries(SPEEDS).map(([k, v]) => [k, v.label] as [string, string]);
 const TIRED_OPTIONS = TIRED_LEVELS.map((n) => [String(n), `${n} 아래`] as [string, string]);
 const NOTE_ICON ={ info: 'bulb', warn: 'alert', bad: 'alert', good: 'ball' } as const;
+
+// 코트에서 겹친 선수를 벌려 그릴 때의 거리 (선수 원의 지름보다 조금 넓게. 휴대폰은 원이 크다)
+const COURT_GAP = { wide: 0.95, phone: 1.7 };
 
 function Side({ team: t, season, mine, away = false }: { team: TeamView; season: number; mine: boolean; away?: boolean }) {
   return (
@@ -422,6 +426,28 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
   const phone = usePhone();
   const [tab, setTab] = useState<MatchTab>('tactics');
   const [moreOpen, setMoreOpen] = useState(false);
+  // 단축키 (docs/USABILITY_PLAN.md 3.2절): 1~4 재생 속도, T 작전 타임, Q·W·E 탭. 스페이스(진행·정지)는 화면 틀이 받는다 (Shell)
+  const onHotkey = useRef<(code: string) => boolean>(() => false);
+  onHotkey.current = (code) => {
+    if (v.finished) return false;
+    const n = digitOf(code);
+    if (n >= 1 && n <= SPEED_OPTIONS.length) { act('speed', SPEED_OPTIONS[n - 1][0] as SpeedKey); return true; }
+    if (code === 'KeyT') { if (mine.timeoutsLeft) act('timeout'); return true; }
+    const i = ['KeyQ', 'KeyW', 'KeyE'].indexOf(code);
+    if (i < 0) return false;
+    // 넓은 화면에는 선수 칸이 늘 보여 탭이 전술·중계·자동 정지다. 휴대폰 크기의 창에서는 전술·선수·중계
+    setCenterTab((['tactics', 'feed', 'alerts'] as const)[i]);
+    setTab((['tactics', 'squad', 'feed'] as const)[i]);
+    return true;
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const code = hotkey(e);
+      if (code && onHotkey.current(code)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // 쿼터 사이 휴식 화면은 맨 위에 뜨므로, 아래쪽을 보고 있었다면 위로 올린다
   const onBreak = Boolean(m.pause && m.breakInfo);
   useEffect(() => {
@@ -606,7 +632,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
       </div>
 
       <div className="match-dock">
-      <div className={`controls-bar ${moreOpen ? 'open' : ''}`}>
+      <div className={`controls-bar ${moreOpen ? 'open' : ''} ${started ? '' : 'pre'}`}>
         {v.finished ? (
           <button className="btn primary" onClick={() => act('finish')}>경기 종료 — 결과 반영</button>
         ) : (
@@ -617,8 +643,8 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
             {/* 시작 전에는 홈으로 돌아가 준비를 마저 할 수 있다 (휴대폰에서도 더보기를 열지 않고 보이게 재생 버튼 옆에 둔다) */}
             {!started && !m.playing && <button className="btn leave-btn" onClick={() => act('leaveMatch')} title="날짜와 경기 기록은 그대로입니다. 홈에서 선발·전술·훈련을 마저 확인하고 다시 들어올 수 있습니다"><Icon name="back" />홈으로</button>}
             {/* 전술의 '공격 템포'(팀이 공격하는 빠르기)와 헷갈리지 않게 이름을 붙인다: 이쪽은 화면이 흘러가는 빠르기 */}
-            <span className="speed-pick"><small className="d-only">재생 속도</small><Seg label="재생 속도" options={SPEED_OPTIONS} value={prefs.speed} onChange={(k) => act('speed', k as SpeedKey)} /></span>
-            <button className="btn" disabled={!mine.timeoutsLeft} onClick={() => act('timeout')}>작전 타임 ({mine.timeoutsLeft})</button>
+            <span className="speed-pick"><small className="d-only">재생 속도 <kbd className="key">1</kbd>~<kbd className="key">4</kbd></small><Seg label="재생 속도" options={SPEED_OPTIONS} value={prefs.speed} onChange={(k) => act('speed', k as SpeedKey)} /></span>
+            <button className="btn to-btn" disabled={!mine.timeoutsLeft} onClick={() => act('timeout')}>작전 타임 ({mine.timeoutsLeft})<kbd className="key">T</kbd></button>
             <button className="btn more-btn" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>{moreOpen ? '접기' : '더보기'}</button>
             <div className="ctl-more">
             {phone && <SoundButton place="controls" />}
@@ -741,6 +767,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
                 labels={courtLabels}
                 mySide={m.side}
                 selected={m.selected}
+                gap={phone ? COURT_GAP.phone : COURT_GAP.wide}
                 onPick={v.finished ? undefined : (id) => act('pick', 'court', id)}
                 onInfo={info}
               />
@@ -759,7 +786,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
           <div className="center-tabs d-only" role="tablist">
             {CENTER_TABS.map(([k, label]) => (
               <button key={k} role="tab" aria-selected={centerTab === k} className={centerTab === k ? 'on' : ''} onClick={() => setCenterTab(k)}>
-                {label}
+                {label}<kbd className="key">{k === 'tactics' ? 'Q' : k === 'feed' ? 'W' : 'E'}</kbd>
                 {k === 'feed' && m.notes.length > 0 && <i className="badge">{m.notes.length}</i>}
                 {k === 'tactics' && <small>{FOCUS[t.focus ?? 'balanced']} · {DEFENSE[t.defense ?? 'man']} · {PACE.find(([p]) => p === String(Math.round(t.pace ?? 0)))?.[1]}</small>}
               </button>
@@ -829,7 +856,10 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
       <div className="match-grid m-only">
         <Panel title="벤치 · 개인 지시" flush className="mt mt-squad">
           <div className="sub-hint">
-            {m.selected ? '뜬 창에서 지시를 내리거나, 대신 들어갈 벤치 선수를 누르세요. 다음 공격권부터 바로 적용됩니다.' : '코트 선수를 누르면 개인 지시와 교체 창이 뜹니다. 내린 지시는 이름 아래에 꼬리표로 남습니다.'}
+            {/* 휴대폰은 목록이 보이는 자리가 좁아 한 줄로 줄인다 */}
+            {phone
+              ? (m.selected ? '벤치 선수를 누르면 바로 교체됩니다.' : '선수를 누르면 개인 지시·교체 창이 뜹니다.')
+              : (m.selected ? '뜬 창에서 지시를 내리거나, 대신 들어갈 벤치 선수를 누르세요. 다음 공격권부터 바로 적용됩니다.' : '코트 선수를 누르면 개인 지시와 교체 창이 뜹니다. 내린 지시는 이름 아래에 꼬리표로 남습니다.')}
           </div>
           {mine.court.map((p) => (
             <PlayerRow key={p.id} player={p} selected={m.selected === p.id} tags={tags(p)} onClick={() => act('pick', 'court', p.id)} onInfo={info} />

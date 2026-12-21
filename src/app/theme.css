@@ -835,8 +835,8 @@ i, em { font-style: normal; }
   .sidebar .side-foot { margin: auto 12px 0; padding: 14px 14px 8px; border-top: 1px solid rgb(255 255 255 / 0.16); color: rgb(255 255 255 / 0.86); }
   .sidebar .side-foot .cond { background: rgb(0 0 0 / 0.35); }
   .sidebar .nav-guide { margin-top: 6px; }
-  .sidebar .nav-guide, .sidebar .nav-feedback, .sidebar .nav-reset { font-size: 12.5px; font-weight: 600; color: rgb(255 255 255 / 0.78); }
-  .sidebar .nav-guide svg, .sidebar .nav-feedback svg, .sidebar .nav-reset svg { width: 16px; height: 16px; }
+  .sidebar .nav-guide, .sidebar .nav-tour, .sidebar .nav-feedback, .sidebar .nav-reset { font-size: 12.5px; font-weight: 600; color: rgb(255 255 255 / 0.78); }
+  .sidebar .nav-guide svg, .sidebar .nav-tour svg, .sidebar .nav-feedback svg, .sidebar .nav-reset svg { width: 16px; height: 16px; }
 }
 
 /* ---------- 읽기 쉬움 점검 (명암 대비·크기) ----------
@@ -1104,7 +1104,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .cover-link:hover, .cover-link:focus-visible { color: #fff; }
 /* 낮은 화면(노트북 768px 등): 메뉴 끝의 보조 버튼 셋을 촘촘히 해서 '표지로 나가기'까지 스크롤 없이 보이게 한다 */
 @media (min-width: 861px) and (max-height: 860px) {
-  .sidebar .nav-guide, .sidebar .nav-feedback, .sidebar .nav-reset { padding-block: 6px; }
+  .sidebar .nav-guide, .sidebar .nav-tour, .sidebar .nav-feedback, .sidebar .nav-reset { padding-block: 6px; }
   .sidebar .nav-guide { margin-top: 4px; }
   .sidebar .side-foot { padding-top: 10px; }
   .sidebar .side-club { padding-block: 18px 16px; }
@@ -1430,3 +1430,122 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-i
 /* 키보드 초점: 따로 꾸미지 않은 누를 거리에는 기본 테두리를 준다 (:where라 따로 꾸민 규칙이 이긴다) */
 :where(button, a[href], [role="tab"], [role="button"], select, input, textarea, summary):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .world-pick:focus-visible { box-shadow: inset 0 0 0 2px var(--gold); }
+
+/* ── 경기 화면 다듬기 (docs/USABILITY_PLAN.md 3.1절) ── */
+/* 코트: 이름표 아래에 다른 선수가 있으면 이름표를 원 위로 올린다 */
+.fullcourt .dot.up .nm { transform: translateY(-1.72px); }
+@media (max-width: 700px), (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+  .fullcourt .dot.up .nm { transform: translateY(-1.95px); }
+  /* 원이 큰 휴대폰에서는 상대 이름표를 공을 든 선수만 보여 준다 (나머지는 번호와 색으로 구분한다) */
+  .fullcourt .nm:not(.mine) { display: none; }
+  .fullcourt .dot.hold .nm { display: inline; }
+}
+
+/* PC의 낮은 창(Steam 창의 최소 크기 1024×640 언저리): 코트 옆에 전술·중계 칸을 놓아 한 화면에 함께 보이게 한다 */
+@media (min-width: 861px) and (max-width: 1279px) and (max-height: 800px) {
+  .app.in-match .scorebar { padding: 8px 18px; }
+  .app.in-match .sb-score { font-size: 32px; }
+  .app.in-match .sb-mid > .faint, .app.in-match .sb-team .meta { display: none; }
+  .match-cols .court-panel { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+  .match-cols .center-tabs { grid-column: 2; grid-row: 1; align-self: start; }
+  .match-center > .match-side { grid-column: 2; grid-row: 2; align-self: start; }
+  .match-cols .court-panel > .panel-h { display: none; }
+  .app.in-match .fullcourt { max-height: calc(100vh - var(--header-h) - 230px); min-height: 180px; }
+  .match-center .side-live { height: calc(100vh - var(--header-h) - 290px); min-height: 200px; }
+  .match-center .court-tactics { grid-template-columns: minmax(0, 1fr); padding: 8px 10px; } /* 칸이 좁아 전술 고르기와 에이스·집중 마크를 위아래로 놓는다 */
+  .break-over { top: 8px; }
+  .center-tabs small { display: none; }
+}
+
+@media (max-width: 860px) {
+  /* 아래 조작부를 한 줄로: 진행·정지와 작전 타임만 두고, 재생 속도는 '더보기'에 넣는다. 시작 전에는 작전 타임 대신 '홈으로'가 온다 */
+  .match-dock .speed-pick { display: none; order: 4; flex: 1 1 100%; }
+  .match-dock .controls-bar.open .speed-pick { display: flex; }
+  .match-dock .speed-pick .seg { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .match-dock .speed-pick .seg button { min-height: 40px; padding: 5px 2px; }
+  .match-dock .controls-bar.pre > .to-btn { display: none; }
+  .app.in-match .content { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .app.in-match ~ .touch-tip { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  /* 손가락으로 누르는 '정보' 버튼과 작은 글씨 */
+  .match .bench-row .info-btn { min-height: 40px; min-width: 48px; padding: 4px 10px; font-size: 13px; }
+  .match .sb-team .nm .pill { font-size: 12px; }
+}
+
+/* 가로로 눕힌 휴대폰: 코트를 왼쪽 절반에 고정하고, 전술·선수·중계는 오른쪽에서 스크롤한다 */
+@media (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+  .app.in-match { --court-w: 50vw; } /* 내용 칸(.content)의 왼쪽 여백에도 쓰므로 바깥에 둔다 */
+  .app.in-match .content { padding-left: calc(var(--court-w) + 12px); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  .app.in-match .scorebar { margin-left: calc(-1 * var(--court-w) - 12px); }
+  .match .court-stick, .match-dock + .match-main .court-stick {
+    position: fixed; top: var(--sb-h); left: 0; width: var(--court-w); margin: 0;
+    border-right: 1px solid var(--line); box-shadow: none;
+  }
+  .app.in-match .fullcourt { max-height: calc(100dvh - var(--sb-h) - 106px - env(safe-area-inset-bottom, 0px)); min-height: 120px; }
+}
+
+/* ---------- PC 조작 다듬기 (docs/USABILITY_PLAN.md 3.2절) ---------- */
+/* 단축키 표시: 버튼 안에 작게 적는다. 키보드가 없는 휴대폰에서는 감춘다 */
+.key {
+  display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 4px;
+  background: rgb(0 0 0 / 0.28); color: rgb(255 255 255 / 0.82); font: 700 10.5px/1.4 var(--font-num), ui-monospace, monospace; text-align: center; letter-spacing: 0.02em;
+}
+.btn .key, .center-tabs .key { margin-left: 6px; }
+.sidebar .nav-item .key { margin-left: auto; opacity: 0.6; }
+.sidebar .nav-item .key + .badge { margin-left: 6px; }
+.sidebar .nav-item.on .key, .sidebar .nav-item:hover .key { opacity: 1; }
+.speed-pick .key { min-width: 0; padding: 0 4px; }
+@media (max-width: 860px) { .key { display: none; } }
+/* 좁은 창에서는 머리줄이 두 줄로 넘어가지 않게 '직접 지휘'의 글쇠 표시를 뺀다 (설정 창의 표에는 있다) */
+@media (max-width: 1199px) { .command-btn .key { display: none; } }
+
+/* 설정 창 */
+.settings-modal { width: min(680px, 100%); display: grid; gap: 16px; }
+.set-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.settings-modal h2 { font-size: 22px; }
+.set-sec { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.set-sec h3 { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; color: var(--muted); }
+.set-sec .hint { margin: 0; }
+.set-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: 13.5px; }
+.set-row .btn { min-height: 36px; }
+.set-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 24px; }
+.set-keys h4 { margin-bottom: 6px; font-size: 13px; font-weight: 800; }
+.set-keys dl { display: grid; gap: 5px; margin: 0; }
+.set-keys dl > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; gap: 10px; font-size: 13px; }
+.set-keys dt, .set-keys dd { margin: 0; }
+.set-keys dd { color: var(--text); line-height: 1.4; }
+.set-keys .key { font-size: 11.5px; white-space: nowrap; }
+
+/* 구단 고르기: 이름을 두 줄까지 보이고, 넓은 화면에서도 시작 버튼을 창 아래에 붙여 둔다 (휴대폰은 위에서 이미 고정한다) */
+.logo-btn b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-align: center; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
+@media (min-width: 861px) {
+  .pd-cta {
+    position: sticky; bottom: 0; z-index: 3; margin: 0 -12px; padding: 10px 12px;
+    background: linear-gradient(180deg, transparent, rgb(8 11 18 / 0.94) 14px);
+  }
+}
+/* 낮은 창: 두 칸의 여백과 정보 줄을 촘촘히 한다 */
+@media (min-width: 861px) and (max-height: 800px) {
+  .pick-top { padding-block: 10px; }
+  .pick-tabs { padding-block: 6px; }
+  .pick-half { padding-block: 16px; gap: 8px; }
+  .pick-detail { gap: 10px; }
+  .logo-grid { gap: 14px 8px; }
+  .logo-ring { width: min(60px, 100%); }
+  .logo-ring.big { width: 72px; height: 72px; }
+  .pick-note { margin-top: 10px; }
+}
+
+/* 낮은 창(Steam 창의 최소 높이 640px)에서 왼쪽 메뉴가 스크롤 없이 다 보이게 줄 간격을 줄인다 */
+@media (min-width: 861px) and (max-height: 720px) {
+  .sidebar { gap: 1px; padding-bottom: 6px; }
+  .sidebar .side-club { margin-bottom: 6px; padding-block: 8px; }
+  .sidebar .side-club img, .sidebar .side-club svg { width: 34px; height: 34px; }
+  .sidebar .side-club b { font-size: 16px; }
+  .sidebar .nav-item { padding-block: 4px; font-size: 13px; }
+  .sidebar .nav-item svg { width: 17px; height: 17px; }
+  .sidebar .nav-item.sep { margin-top: 9px; }
+  .sidebar .nav-item.sep::after { top: -5px; }
+  .sidebar .side-foot { padding: 6px 14px 2px; }
+  .sidebar .nav-guide, .sidebar .nav-tour, .sidebar .nav-feedback, .sidebar .nav-reset { padding-block: 4px; }
+  .sidebar .nav-guide { margin-top: 2px; }
+}

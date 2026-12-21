@@ -14,6 +14,8 @@ import { useDialog } from '@/components/shared/dialog';
 import EventModal, { eventKey, resultKey } from './EventModal';
 import JobModal, { jobKey } from './JobModal';
 import FeedbackModal from './FeedbackModal';
+import SettingsModal from './SettingsModal';
+import { digitOf, hotkey } from '@/components/shared/keys';
 import ReportBox from './ReportBox';
 import Tutorial, { tutorialDone } from './Tutorial';
 import type { IconName, ViewProps } from '@/components/shared/ui';
@@ -129,6 +131,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // 화면 안내: 새 게임의 개막 전에 한 번 저절로 뜬다
   const [tour, setTour] = useState(() => S.career.history.length === 0 && S.career.dayIndex === 0 && S.career.phase === 'regular' && !tutorialDone());
   // 오늘의 결정 창 (사건): 닫으면 그 사건은 '결정 필요' 버튼으로 다시 연다
@@ -145,16 +148,31 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       if (!S.match.game.finished) act(S.match.playing ? 'pause' : 'play');
       return;
     }
-    if (moreOpen || feedbackOpen || tour || S.playerId || popup) return;
+    if (moreOpen || feedbackOpen || settingsOpen || tour || S.playerId || popup) return;
     if (S.sim) act('stopSim');
     else if (c.event || c.jobs) setClosed(null);
     else if (myPick(c)) act('screen', 'draft');
     else if (c.phase === 'market') act('screen', 'contract');
     else if (buttons[0]) act('sim', buttons[0].target);
   };
+  // 숫자 1~9: 왼쪽 메뉴의 위에서부터 아홉 화면. D: 다음 경기를 직접 지휘. 경기 중의 글쇠는 경기 화면이 받는다 (MatchView)
+  const canCommand = !S.sim && !c.finished && !c.jobs && !c.event && c.phase !== 'draft' && c.phase !== 'market' && Boolean(nextGameOf(c));
+  const onHotkey = useRef<(code: string) => boolean>(() => false);
+  onHotkey.current = (code) => {
+    if (S.match || moreOpen || feedbackOpen || settingsOpen || tour || S.playerId || popup) return false;
+    const n = digitOf(code);
+    if (n >= 1 && n <= 9) { act('screen', NAV[n - 1].key); return true; }
+    if (code === 'KeyD' && canCommand) { act('command'); return true; }
+    return false;
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code !== 'Space') {
+        const code = hotkey(e);
+        if (code && onHotkey.current(code)) e.preventDefault();
+        return;
+      }
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if ((e.target as HTMLElement | null)?.closest?.('input, select, textarea, button, a, summary, [role="button"], [role="dialog"]')) return;
       e.preventDefault();
       onSpace.current();
@@ -217,12 +235,12 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
           title={next.inDays === 0 ? '오늘 경기를 경기장에서 직접 지휘합니다. 1쿼터를 시작하기 전에는 홈으로 돌아올 수 있습니다' : `경기 날(${next.inDays}일 뒤)까지 보낸 뒤 그 경기를 직접 지휘합니다`}
           onClick={() => act('command')}
         >
-          <Icon name="ball" />직접 지휘
+          <Icon name="ball" />직접 지휘<kbd className="key">D</kbd>
         </button>
       )}
       {buttons[0] && (
         <button className="btn continue" data-tour="continue" onClick={() => act('sim', buttons[0].target)} title="단축키: 스페이스">
-          <span className="c-main">{buttons[0].label}<Icon name="next" /></span>
+          <span className="c-main">{buttons[0].label}<Icon name="next" /><kbd className="key">Space</kbd></span>
           <small>{buttons[0].sub}</small>
         </button>
       )}
@@ -259,9 +277,10 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
           <Crest id={team.id} season={c.season} size={46} />
           <div><b>{name}</b><span>{rec ? `${rec.w}승 ${rec.l}패` : ''} · <span className="nowrap">구단 수준 {Math.round(team.prestige)}</span></span></div>
         </div>
-        {NAV.map((n) => (
+        {NAV.map((n, i) => (
           <button key={n.key} data-tour={n.key} className={`nav-item ${n.key === 'teams' ? 'sep' : ''} ${S.screen === n.key && !S.teamId ? 'on' : ''}`} onClick={() => act('screen', n.key)}>
             <Icon name={n.icon} />{n.label}
+            {i < 9 && <kbd className="key">{i + 1}</kbd>}
             {n.key === 'inbox' && unread > 0 && <span className="badge">{unread}</span>}
             {n.key === 'draft' && myPick(c) && <span className="badge">!</span>}
             {n.key === 'contract' && c.phase === 'market' && <span className="badge">!</span>}
@@ -270,8 +289,8 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         <div className="side-foot">
           <div className="row"><span>팀 전력</span><Attr v={Math.round(teamPower(team))} /></div>
         </div>
-        <SoundButton place="sidebar" />
-        <button className="nav-item nav-guide" data-tour="guide" onClick={() => setTour(true)}><Icon name="help" />화면 안내 보기</button>
+        <button className="nav-item nav-guide nav-settings" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}><Icon name="settings" />설정 · 단축키</button>
+        <button className="nav-item nav-tour" data-tour="guide" onClick={() => setTour(true)}><Icon name="help" />화면 안내 보기</button>
         <button className="nav-item nav-feedback" aria-haspopup="dialog" onClick={() => setFeedbackOpen(true)}><Icon name="send" />의견·버그 보내기</button>
         <button className="nav-item nav-reset" data-tour="exit" title="지금 게임은 그대로 저장됩니다" onClick={() => act('menu')}><Icon name="back" />표지로 나가기</button>
       </nav>}
@@ -316,6 +335,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
           onExit={() => act('menu')}
         />
       )}
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {feedbackOpen && <FeedbackModal context={feedbackContext} onClose={() => setFeedbackOpen(false)} />}
       {tour && !inMatch && <Tutorial team={name} onClose={() => setTour(false)} />}
       {popup && !tour && (popupKey === jobKey(S) ? <JobModal S={S} act={act} onClose={() => setClosed(popupKey)} /> : <EventModal S={S} act={act} onClose={() => setClosed(popupKey)} />)}

@@ -7,7 +7,7 @@ import { ballLabel } from '@/game/nba/ball';
 import { GOAL_LABEL, goalFor } from '@/game/nba/owner';
 import { SLOTS } from '@/state/useGame';
 import type { Act, GameState } from '@/state/useGame';
-import { Attr, Icon, PosBadge, Seg } from '@/components/shared/ui';
+import { Attr, Icon, PosBadge, Seg, usePhone } from '@/components/shared/ui';
 import { Crest, clubVarsOf } from '@/components/shared/crest';
 import { nameOf, ro } from '@/components/shared/nba';
 import { seasonLabel } from '@/game/nba/calendar';
@@ -43,6 +43,41 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
     if (window.matchMedia('(max-width: 860px)').matches) detailRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [picked]);
 
+  // 키보드: 화살표로 문장 사이를 옮겨 다니고(Enter로 고른다), Esc는 '다시 고르기'다. 들어오면 첫 구단에 초점을 둔다
+  const phone = usePhone();
+  const gridRef = useRef<HTMLDivElement>(null);
+  const unpick = () => {
+    const id = picked;
+    setPicked(null);
+    if (id) requestAnimationFrame(() => gridRef.current?.querySelector<HTMLElement>(`[data-club="${id}"]`)?.focus({ preventScroll: true }));
+  };
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  const unpickRef = useRef(unpick);
+  unpickRef.current = unpick;
+  useEffect(() => { if (!phone) gridRef.current?.querySelector<HTMLElement>('.logo-btn')?.focus({ preventScroll: true }); }, [conf]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (e.key === 'Escape') { if (pickedRef.current) { e.preventDefault(); unpickRef.current(); } return; }
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[e.key];
+      const grid = gridRef.current;
+      if (!step || !grid) return;
+      const at = document.activeElement as HTMLElement | null;
+      if (at?.closest('input, select, textarea, [role="radiogroup"], [role="tablist"]')) return;
+      const items = [...grid.querySelectorAll<HTMLElement>('.logo-btn')];
+      const i = items.indexOf(at as HTMLElement);
+      // 위아래는 격자의 한 줄(칸 수)만큼 옮긴다
+      const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length || 1;
+      // 격자 밖(시작 버튼 등)에 초점이 있었으면 고른 구단에서, 없으면 첫 구단에서 시작한다
+      const j = i < 0 ? Math.max(0, items.findIndex((x) => x.dataset.club === pickedRef.current)) : i + (Math.abs(step) === 2 ? Math.sign(step) * cols : step);
+      e.preventDefault();
+      if (j >= 0 && j < items.length) { items[j].focus(); items[j].scrollIntoView({ block: 'nearest' }); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const team = picked ? preview.teams[picked] : null;
   const top = team ? [...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)) : [];
   const rank = picked ? rankOf(picked) : 0;
@@ -72,12 +107,12 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
         <section className="pick-half" aria-label={CONF[conf]}>
           <h2>{CONF[conf]}</h2>
           <p className="pick-sub">{list.length}개 구단 · 전력이 강한 순서</p>
-          <div className="logo-grid">
+          <div ref={gridRef} className="logo-grid">
             {list.map(({ id, power }) => {
               const r = rankOf(id), lv = diff.get(id)!.level;
               const div = clubs.find((y) => y.id === id)!.division;
               return (
-                <button key={id} className={`logo-btn ${picked === id ? 'on' : ''}`} aria-pressed={picked === id} style={clubVarsOf(id, start)}
+                <button key={id} data-club={id} className={`logo-btn ${picked === id ? 'on' : ''}`} aria-pressed={picked === id} style={clubVarsOf(id, start)}
                   title={`${teamName(preview, id)} · ${DIV[div] ?? div} · 팀 전력 ${Math.round(power)} (리그 ${r}위) · 난이도 ${DIFF_LABEL[lv]}`}
                   onClick={() => setPicked(id)}>
                   <span className="logo-ring"><Crest id={id} season={start} size={46} /></span>
@@ -133,7 +168,7 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
                 <span className="hint">{firing === 'on' ? '신임이 바닥나면 해임되고 다른 구단으로 옮겨 이어 합니다.' : '한 구단을 끝까지 맡습니다. 시작한 뒤에는 바꿀 수 없습니다.'}</span>
               </div>
               <div className="pd-cta">
-                <button className="btn" onClick={() => setPicked(null)}>다시 고르기</button>
+                <button className="btn" onClick={unpick}>다시 고르기</button>
                 <button ref={startRef} className="btn primary" disabled={!S.slot} title={S.slot ? `${S.slot}번 칸에 저장됩니다` : '빈 세이브 칸이 없습니다'} onClick={() => act('start', picked, firing === 'on')}>
                   {ro(teamName(preview, picked))} 시작<Icon name="next" />
                 </button>

@@ -68,12 +68,43 @@ const Lines = memo(function Lines() {
   );
 });
 
+// 겹친 선수를 그릴 때만 벌린다. 경기 속 위치(장면)는 그대로 두고, 화면에 놓는 자리만 서로 gap만큼 떨어지게 민다.
+// 같은 장면이면 늘 같은 결과가 나온다 (완전히 포개진 둘은 순서에 따라 정해진 방향으로 가른다).
+const SPREAD = { rounds: 6, hit: 1.5 };
+export function spreadPlayers(players: ScenePlayer[], gap: number): ScenePlayer[] {
+  const out = players.map((p) => ({ ...p }));
+  for (let round = 0; round < SPREAD.rounds; round++) {
+    let moved = false;
+    for (let i = 0; i < out.length; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const a = out[i];
+        const b = out[j];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        if (d >= gap) continue;
+        if (d < 0.01) { const ang = (i * 5 + j) * 1.3; dx = Math.cos(ang); dy = Math.sin(ang); d = 1; }
+        const push = (gap - d) / 2;
+        a.x -= (dx / d) * push; a.y -= (dy / d) * push;
+        b.x += (dx / d) * push; b.y += (dy / d) * push;
+        moved = true;
+      }
+    }
+    for (const p of out) {
+      p.x = Math.min(COURT.length - 0.3, Math.max(0.3, p.x));
+      p.y = Math.min(COURT.width - 0.3, Math.max(0.3, p.y));
+    }
+    if (!moved) break;
+  }
+  return out;
+}
+
 // 연결된 원작 이미지(정사각형 상반신)에서 얼굴만 원 안에 오도록 놓는 자리.
 // 이미지에서 머리는 가로 가운데, 세로로 위에서 3~47% 사이에 있다: 그 중심(27%)을 원의 중심에 맞추고, 머리가 원을 거의 채우도록 키운다.
 const FACE = { size: 1.8, centerY: 0.27 };
 const FACE_BOX = { x: -FACE.size / 2, y: -FACE.size * FACE.centerY, width: FACE.size, height: FACE.size };
 
-export default function FullCourt({ anim, scene, colors, labels, faces, mySide, selected, onPick, onInfo }: {
+export default function FullCourt({ anim, scene, colors, labels, faces, mySide, selected, gap = 0.95, onPick, onInfo }: {
   anim: CourtAnimation | null;
   scene: Scene;
   colors: [string, string];
@@ -81,6 +112,7 @@ export default function FullCourt({ anim, scene, colors, labels, faces, mySide, 
   faces?: Record<string, string>; // 선수 id -> 이미지 주소. 있으면 등번호 대신 얼굴을 보여 준다
   mySide: number;
   selected?: string | null;
+  gap?: number; // 겹친 선수를 벌려 그릴 때 두 선수 사이의 가장 짧은 거리 (원이 큰 휴대폰에서는 더 넓게)
   onPick?: (id: string) => void; // 우리 팀 선수를 누르면 (교체 선택)
   onInfo?: (id: string) => void; // 상대 선수를 누르면 (능력치 보기). 교체를 고를 수 없을 때(경기 종료)는 우리 선수도 이쪽으로 간다
 }) {
@@ -106,15 +138,30 @@ export default function FullCourt({ anim, scene, colors, labels, faces, mySide, 
   }, [anim]);
 
   const frame = anim ? sampleTimeline(anim.timeline, Math.max(0, now - anim.startAt)) : { ...scene, caption: undefined };
-  const { ball } = frame;
-  const z = ball.z ?? 0;
+  const z = frame.ball.z ?? 0;
+  const shown = spreadPlayers(frame.players, gap);
+  // 공을 든 선수를 밀었으면 공도 같이 민다
+  const held = frame.ball.holder ? frame.players.findIndex((p) => p.id === frame.ball.holder) : -1;
+  const ball = held >= 0
+    ? { ...frame.ball, x: frame.ball.x + shown[held].x - frame.players[held].x, y: frame.ball.y + shown[held].y - frame.players[held].y }
+    : frame.ball;
+  // 누르는 영역은 가장 가까운 선수와의 거리 절반까지만: 붙어 있어도 누른 선수가 골라진다
+  const hitOf = (p: ScenePlayer) => {
+    let near = Infinity;
+    for (const q of shown) if (q !== p) near = Math.min(near, Math.hypot(q.x - p.x, q.y - p.y));
+    return Math.min(SPREAD.hit, near / 2);
+  };
+  // 이름표 아래에 다른 선수가 있으면 이름표를 위로 올린다
+  const crowdedBelow = (p: ScenePlayer) => shown.some((q) => q !== p && Math.abs(q.x - p.x) < gap * 1.8 && q.y - p.y > 0 && q.y - p.y < gap * 1.3);
+  // 우리 선수를 나중에 그려 위에 오게 한다 (지시·교체는 우리 선수를 누른다)
+  const order = [...shown].sort((a, b) => Number(a.side === mySide) - Number(b.side === mySide));
 
   return (
     <svg className="fullcourt" viewBox={`-1.2 -1.4 ${COURT.length + 2.4} ${COURT.width + 2.8}`} role="img" aria-label="풀코트 위 선수와 공의 위치">
       <defs><clipPath id="fc-face"><circle r="0.44" /></clipPath></defs>
       <Lines />
       {frame.caption && <text className="caption" x={COURT.length / 2} y="-0.42">{frame.caption}</text>}
-      {frame.players.map((p) => {
+      {order.map((p) => {
         const mine = p.side === mySide;
         const hasBall = ball.holder === p.id;
         const face = faces?.[p.id];
@@ -125,11 +172,11 @@ export default function FullCourt({ anim, scene, colors, labels, faces, mySide, 
           <g
             key={p.id}
             transform={`translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})`}
-            className={`dot ${press ? 'pick' : ''} ${selected === p.id ? 'sel' : ''}`}
+            className={`dot ${press ? 'pick' : ''} ${selected === p.id ? 'sel' : ''} ${hasBall ? 'hold' : ''} ${crowdedBelow(p) ? 'up' : ''}`}
             onClick={press}
           >
             {/* 손가락으로 누르기 쉽게 보이는 원보다 넓은 터치 영역 */}
-            {press && <circle className="hit" r="1.5" />}
+            {press && <circle className="hit" r={hitOf(p).toFixed(2)} />}
             {hasBall && <circle className="holder" r="0.66" />}
             <circle className="body" r="0.44" fill={colors[p.side]} />
             {face ? (
@@ -141,7 +188,7 @@ export default function FullCourt({ anim, scene, colors, labels, faces, mySide, 
                 <text className="badge-no" x="0.36" y="0.45">{p.slot + 1}</text>
               </g>
             ) : <text className="no" y="0.15">{p.slot + 1}</text>}
-            {/* 이름표가 겹치지 않게 상대는 공을 가진 선수만 이름을 보여 준다 (나머지는 마우스를 올리면 보인다) */}
+            {/* 휴대폰에서는 이름표가 겹치지 않게 상대는 공을 가진 선수만 이름을 보여 준다 (globals.css) */}
             <text className={`nm ${mine ? 'mine' : ''}`} y="1.0">{labels[p.id] ?? ''}</text>
             <title>{labels[p.id] ?? ''}</title>
           </g>

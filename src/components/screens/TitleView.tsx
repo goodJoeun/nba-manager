@@ -12,6 +12,7 @@ import { BENCH } from '@/platform/target';
 import { BRAND } from '@/platform/brand';
 import { platformKind } from '@/platform';
 import ReportBox from '@/components/layout/ReportBox';
+import SettingsModal from '@/components/layout/SettingsModal';
 
 export default function TitleView({ S, act }: { S: GameState; act: Act }) {
   const phone = usePhone();
@@ -19,6 +20,7 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
   const saved = S.slots.filter(Boolean).length;
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState(false); // 의견·버그 보내기 창
+  const [settings, setSettings] = useState(false); // 설정 창 (단축키, 전체 화면, 끝내기)
   // 켜자마자 엔터로 바로 고를 수 있게 첫 메뉴에 초점을 둔다 (키보드가 없는 휴대폰에서는 두지 않는다)
   const firstRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!phone) firstRef.current?.focus({ preventScroll: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -95,10 +97,12 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
 
         <footer className="cover-foot">
           <span className="hide-phone">Tab으로 고르고 Enter로 결정 · </span>게임은 {platformKind() === 'web' ? '이 브라우저' : '이 기기'}에 자동으로 저장됩니다 · <button type="button" className="cover-link" aria-haspopup="dialog" onClick={() => setFeedback(true)}>의견·버그 보내기</button>
+          <span className="hide-phone"> · <button type="button" className="cover-link" aria-haspopup="dialog" onClick={() => setSettings(true)}>설정 · 단축키</button></span>
           {BENCH && <> · <a className="cover-link" href="?bench">성능 재기</a></>}
         </footer>
       </div>
       {S.report && <ReportBox report={S.report} onClose={() => act('dismissReport')} />}
+      {settings && <SettingsModal onClose={() => setSettings(false)} />}
       {feedback && <FeedbackModal context={[['화면', '표지'], ['저장된 게임', `${saved}개`]]} onClose={() => setFeedback(false)} />}
     </div>
   );

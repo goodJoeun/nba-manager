@@ -16,7 +16,7 @@
     </g>
   </g>
   <g fill="#ffebc8" transform="translate(256 294) rotate(-7) skewX(-17) scale(.92)">
-    <path d="M-164-86H-34L-12-64V-28H-65V-43H-122V43H-65V21H-96V-13H-12V65L-34 86H-164L-186 64V-64Z"/>
+    <path fill-rule="evenodd" d="M-183-86H-42L-18-62V-15L-34 0L-14 17V62L-38 86H-183ZM-130-48V-17H-70V-48ZM-130 17V48H-67V17Z"/>
     <path d="M6 86V-86H66L99-18L132-86H192V86H141V-9L108 56H89L57-9V86Z"/>
   </g>
 </svg>

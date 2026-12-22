@@ -1,4 +1,4 @@
-"""Render HOOP GM instrumentals from the score. Python 3 + numpy + lameenc."""
+"""Render BASKETBALL MANAGER instrumentals from the score. Python 3 + numpy + lameenc."""
 from pathlib import Path
 import numpy as np
 import lameenc

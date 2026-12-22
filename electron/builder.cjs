@@ -4,7 +4,7 @@
 // 설치 프로그램은 만들지 않는다: Steam이 설치를 맡는다
 module.exports = {
   appId: 'com.hoopgm.app',
-  productName: 'HOOP GM',
+  productName: 'BASKETBALL MANAGER',
   directories: { output: 'dist-steam', buildResources: 'electron/res' },
   // 화면은 out/에 이미 다 묶여 있다: node_modules는 싣지 않는다 (steamworks.js를 설치했으면 그것만 싣는다)
   files: ['electron/main.cjs', 'electron/preload.cjs', 'out/**/*', 'package.json', '!node_modules/**/*', 'node_modules/steamworks.js/**/*'],

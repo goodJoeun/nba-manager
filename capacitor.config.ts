@@ -6,7 +6,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.hoopgm.app',
-  appName: 'HOOP GM',
+  appName: 'BASKETBALL MANAGER',
   webDir: 'out',
   android: { backgroundColor: '#090c13' },
 };

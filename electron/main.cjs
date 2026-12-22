@@ -12,6 +12,10 @@ const zlib = require('node:zlib');
 const gzip = require('node:util').promisify(zlib.gzip);
 
 const OUT = path.join(__dirname, '..', 'out');
+// 기존 설치의 세이브와 음량 설정을 유지하고 테스트용 프로필은 분리한다.
+if (app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'HOOP GM'));
+}
 const SAVES = () => path.join(app.getPath('userData'), 'saves');
 const isDev = process.argv.includes('--dev'); // 개발 서버(localhost:5174)를 띄운다
 
@@ -130,7 +134,7 @@ function createWindow() {
   const b = saved?.bounds && onScreen(saved.bounds) ? saved.bounds : null;
   const win = new BrowserWindow({
     width: b?.width ?? 1440, height: b?.height ?? 900, x: b?.x, y: b?.y, minWidth: 1024, minHeight: 640,
-    backgroundColor: '#090c13', title: 'HOOP GM', autoHideMenuBar: true, show: false,
+    backgroundColor: '#090c13', title: 'BASKETBALL MANAGER', autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   if (saved?.maximized) win.maximize();

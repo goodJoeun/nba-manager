@@ -1126,8 +1126,9 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 }
 .cover-inner { grid-template-rows: 1fr auto auto; max-width: 1560px; padding-inline: 7vw; padding-top: 76px; }
 .cover-title { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; display: grid; gap: 16px; align-self: center; margin: 0; }
-.ct-logo { font-family: var(--font-num); font-size: min(12vw, 24vh, 186px); font-weight: 800; line-height: .88; color: #ffebc8; transform: skewX(-10deg); letter-spacing: -.035em; white-space: nowrap; }
-.ct-logo span + span { color: #ff4a21; }
+.ct-logo { font-family: var(--font-num); font-size: min(8.7vw, 16vh, 148px); font-weight: 800; line-height: .88; color: #ffebc8; transform: none; letter-spacing: -.035em; white-space: nowrap; }
+.ct-logo span { display: block; transform: skewX(-10deg); }
+.ct-logo span + span { color: #ff4a21; white-space: normal; }
 .ct-sub { font-size: clamp(14px, 1.5vw, 22px); font-weight: 800; letter-spacing: .28em; color: #ffebc8; }
 .cover-item { border: 1px solid #ffebc85c; border-left: 5px solid #ffebc8; background: #081525eb; }
 .cover-item.main { background: #c6300e; border-color: #fb5026; border-left-color: #ffdf96; box-shadow: none; }
@@ -1159,7 +1160,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .cover-art { height: 76dvh; background: linear-gradient(transparent 42%, #091524 100%), url('/tip-off.png') 77% top / cover no-repeat; }
   .cover-inner { padding: max(36dvh, 160px) 16px calc(16px + env(safe-area-inset-bottom)); }
   .cover-title { gap: 10px; }
-  .ct-logo { font-size: min(22vw, 13dvh); text-shadow: 0 4px 14px #030d1b; }
+  .ct-logo { font-size: min(18vw, 10dvh); text-align: center; text-shadow: 0 4px 14px #030d1b; }
   .ct-sub { font-size: 14px; text-shadow: 0 2px 5px #030d1b; }
   .cover-menu:not(:has(.ci-crest)) > .cover-item { grid-column: 1 / -1; }
   .cover-item { border-radius: 4px; }
@@ -1169,7 +1170,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .cover-inner { padding: 48px 4vw 14px; }
   .sound-cover { top: 4px; left: 4vw; }
   .cover-title { gap: 8px; }
-  .ct-logo { font-size: min(12vw, 22vh); }
+  .ct-logo { font-size: min(9.5vw, 16vh); }
   .cover-menu { align-self: end; }
 }
 /* 알림 띠 안의 아이콘과 표 안의 구단 이름(문장 + 이름)은 한 줄로 */

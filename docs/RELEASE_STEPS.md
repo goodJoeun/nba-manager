@@ -14,12 +14,12 @@
 출시 빌드마다 돌린다:
 
 - `node scripts/check/no-real-check.ts`: `out/`·`worlds/`·`src/`에 실제 선수 이름과 실제 구단 별칭이 없다
-- `node scripts/check/steam-smoke.ts "dist-steam/win-unpacked/HOOP GM.exe"`: 꾸린 Steam 판이 켜지고 저장된다
+- `node scripts/check/steam-smoke.ts "dist-steam/win-unpacked/BASKETBALL MANAGER.exe"`: 꾸린 Steam 판이 켜지고 저장된다
 - `node scripts/check/pack-check.ts`, `save-check.ts`, `world-gen-check.ts`, `achievements-check.ts`
 
 ## 이름을 바꿀 때
 
-지금 이름 'HOOP GM'(`com.hoopgm.app`)은 임시다. 가게에 처음 올리기 전에 정하고 다음을 함께 바꾼다. 올린 뒤에는 앱 id를 바꿀 수 없다.
+표시 이름은 BASKETBALL MANAGER다. 기존 설치와 호환되도록 앱 ID(`com.hoopgm.app`)와 Steam 저장 경로는 유지한다.
 
 - `src/platform/brand.ts` (화면의 제목, 세이브 파일 이름)
 - `capacitor.config.ts`의 `appId`·`appName`

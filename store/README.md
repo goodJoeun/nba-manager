@@ -1,4 +1,4 @@
-# HOOP GM 상점 이미지
+# BASKETBALL MANAGER 상점 이미지
 
 ## Steam
 

@@ -22,6 +22,7 @@ import { josa, money, nameOf } from '@/components/shared/nba';
 import { TradeList } from './OffseasonView';
 
 const VIEWS = { make: '제안 만들기', offers: '받은 제안', season: '이번 시즌 트레이드' };
+type Part = 'give' | 'get' | 'deal'; // 휴대폰에서는 제안 만들기를 셋으로 나눠 한 번에 하나만 보인다 (세로로 4화면이 넘는다)
 const MODE_NAME: Record<TeamMode, string> = { contend: '우승 도전', middle: '중간', rebuild: '재건' };
 // 운영 상태에 따라 무엇을 크게 보는지 (trade.ts의 가치: 우승권은 올해, 재건은 2~4년 뒤를 크게 본다)
 const MODE_WANTS: Record<TeamMode, string> = {
@@ -76,6 +77,7 @@ export default function TradeView({ S, act }: ViewProps) {
   const waiting = (c.offers ?? []).filter((o) => o.status === 'open').length;
   // AI 구단의 제안이 기다리고 있고 만들던 제안이 비었으면 받은 제안부터 보인다
   const [view, setView] = useState<keyof typeof VIEWS>(() => (waiting && !(S.trade && (S.trade.give.length || S.trade.get.length || S.trade.givePicks.length || S.trade.getPicks.length)) ? 'offers' : 'make'));
+  const [part, setPart] = useState<Part>('give');
   const [asked, setAsked] = useState<string | null>(null); // 제안한 것 (이 제안의 답을 보인다. 제안을 고치면 사라진다)
   const others = Object.keys(c.teams).filter((id) => id !== me).sort((a, b) => teamName(c, a).localeCompare(teamName(c, b), 'ko'));
   const raw = S.trade && S.trade.partner !== me && c.teams[S.trade.partner] ? S.trade : empty(others[0]);
@@ -108,7 +110,7 @@ export default function TradeView({ S, act }: ViewProps) {
       <PageTitle title="트레이드" sub={sub} />
       <Seg label="트레이드 보기" options={{ ...VIEWS, offers: waiting ? `받은 제안 ${waiting}` : VIEWS.offers }} value={view} onChange={(v) => setView(v as keyof typeof VIEWS)} />
       {view === 'season' && <SeasonTrades c={c} />}
-      {view === 'offers' && <OfferList c={c} act={act} nameStyle={S.nameStyle} onLoad={() => { setView('make'); setAsked(null); }} />}
+      {view === 'offers' && <OfferList c={c} act={act} nameStyle={S.nameStyle} onLoad={() => { setView('make'); setPart('deal'); setAsked(null); }} />}
       {view === 'make' && !open && <div className="notice"><Icon name="swap" /><span>{closed}</span></div>}
       {view === 'make' && open && desk && (
         <>
@@ -118,19 +120,25 @@ export default function TradeView({ S, act }: ViewProps) {
               <p className="hint" style={{ marginTop: 8 }}>받은 소식과 선수단에 반영했습니다. 로스터가 넘친 구단은 가치가 낮은 선수부터 내보내고, 모자라면 자유계약 선수로 채웁니다.</p>
             </Panel>
           )}
+          {phone && (
+            <div className="trade-parts">
+              <Seg label="제안 만들기의 부분" value={part} onChange={(v) => setPart(v as Part)}
+                options={{ give: `보낼 것 ${offer.give.length + offer.givePicks.length}`, get: `받을 것 ${offer.get.length + offer.getPicks.length}`, deal: '이 제안' }} />
+            </div>
+          )}
           <div className="trade-grid">
-            <Panel title="우리가 보낸다" flush action={<span className="hint">연봉 총액 {money(c.season, payroll(team))} (캡의 {Math.round(payroll(team) * 100)}%) · {team.players.length}명</span>}>
+            {(!phone || part === 'give') && <Panel title="우리가 보낸다" flush action={<span className="hint">연봉 총액 {money(c.season, payroll(team))} (캡의 {Math.round(payroll(team) * 100)}%) · {team.players.length}명</span>}>
               <AssetTable c={c} team={team} picks={myPicks} offer={offer} side={0} held={desk.held} act={act} toggle={toggle} nameStyle={S.nameStyle} phone={phone} />
-            </Panel>
-            <Panel title="상대가 보낸다" flush action={
+            </Panel>}
+            {(!phone || part === 'get') && <Panel title="상대가 보낸다" flush action={
               <Select options={Object.fromEntries(others.map((id) => [id, `${teamName(c, id)} · ${MODE_NAME[desk.modes[id]]}`]))} value={them.id}
                 onChange={(id) => { set(empty(id, offer)); setAsked(null); }} />
             }>
               <PartnerHead c={c} team={them} mode={desk.modes[them.id]} act={act} />
               <AssetTable c={c} team={them} picks={theirPicks} offer={offer} side={1} held={desk.held} act={act} toggle={toggle} nameStyle={S.nameStyle} phone={phone} />
-            </Panel>
+            </Panel>}
           </div>
-          {answer && (
+          {answer && (!phone || part === 'deal') && (
             <DealPanel c={c} offer={offer} answer={answer} mode={desk.modes[them.id]} held={desk.held} asked={asked === key} nameStyle={S.nameStyle}
               propose={() => setAsked(key)} clear={() => { set(empty(them.id)); setAsked(null); }}
               confirm={() => { act('trade', offer); setAsked(null); }}
@@ -227,7 +235,7 @@ function DealPanel({ c, offer, answer, mode, held, asked, nameStyle, propose, cl
   const newStarters = next.filter((p) => !now.some((x) => x.id === p.id));
   return (
     <Panel title="이 제안" action={<span className="hint">{josa(themName, '은', '는')} AI 구단끼리와 같은 눈으로 판단합니다</span>}>
-      {nothing ? <p className="muted">위에서 보낼 것과 받을 것을 고르세요. 선수 이름을 누르면 선수 정보를 봅니다.</p> : (
+      {nothing ? <p className="muted">보낼 것과 받을 것을 고르세요. 선수 이름을 누르면 선수 정보를 봅니다.</p> : (
         <>
           <div className="deal-sides">
             {([0, 1] as const).map((i) => (

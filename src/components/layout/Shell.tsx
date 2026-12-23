@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { whenOf } from '@/game/nba/calendar';
 import { teamName } from '@/game/nba/league';
+import { lookOf } from '@/game/world/world';
 import type { NbaCareer } from '@/game/nba/types';
 import { myPick } from '@/state/useGame';
 import type { ScreenKey, SimTarget } from '@/state/useGame';
@@ -92,19 +93,20 @@ function MoreSheet({ current, onPick, onFeedback, onExit, onClose }: { current: 
 }
 
 // 진행 버튼들: 지금 단계에서 할 수 있는 것
-function simButtons(c: NbaCareer): { target: SimTarget; label: string; sub: string; main?: boolean }[] {
+// short: 휴대폰의 좁은 버튼에 적을 둘째 줄
+function simButtons(c: NbaCareer): { target: SimTarget; label: string; sub: string; short?: string; main?: boolean }[] {
   if (c.finished || c.jobs || c.phase === 'draft' || c.phase === 'market') return [];
   const next = nextGameOf(c);
   if (c.phase === 'regular') {
     return [
-      { target: 'nextGame', label: '다음 경기', sub: next ? `결과만 · ${next.label}` : '남은 경기 없음', main: true },
+      { target: 'nextGame', label: '다음 경기', sub: next ? `결과만 · ${next.label}` : '남은 경기 없음', short: next?.short, main: true },
       { target: 'week', label: '일주일', sub: '7일을 보낸다' },
       { target: 'regularEnd', label: '정규 시즌 끝까지', sub: '플레이오프가 열리면 멈춘다' },
     ];
   }
   const alive = !!next;
   return [
-    alive ? { target: 'nextGame', label: '다음 경기', sub: `결과만 · ${next!.label}`, main: true } : { target: 'day', label: '하루', sub: '다른 구단의 경기를 본다', main: true },
+    alive ? { target: 'nextGame', label: '다음 경기', sub: `결과만 · ${next!.label}`, short: next!.short, main: true } : { target: 'day', label: '하루', sub: '다른 구단의 경기를 본다', main: true },
     { target: 'playoffsEnd', label: '시즌 끝까지', sub: '파이널이 끝나면 드래프트나 FA 시장에서 멈춘다' },
   ];
 }
@@ -241,7 +243,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       {buttons[0] && (
         <button className="btn continue" data-tour="continue" onClick={() => act('sim', buttons[0].target)} title="단축키: 스페이스">
           <span className="c-main">{buttons[0].label}<Icon name="next" /><kbd className="key">Space</kbd></span>
-          <small>{buttons[0].sub}</small>
+          <small>{phone ? buttons[0].short ?? buttons[0].sub : buttons[0].sub}</small>
         </button>
       )}
     </>
@@ -252,7 +254,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       <header ref={headerRef} className="app-header">
         <div className="club">
           <Crest id={team.id} season={c.season} size={34} />
-          <div><b>{name}</b><span>{rec ? `${rec.w}승 ${rec.l}패` : ''}</span></div>
+          <div><b>{phone ? lookOf(team.id, c.season).abbr : name}</b><span>{rec ? `${rec.w}승 ${rec.l}패` : ''}</span></div>
         </div>
         <div className="hdr-date" data-tour="date">
           <b>{when.title}</b>

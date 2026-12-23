@@ -13,6 +13,7 @@ import { BRAND } from '@/platform/brand';
 import { platformKind } from '@/platform';
 import ReportBox from '@/components/layout/ReportBox';
 import SettingsModal from '@/components/layout/SettingsModal';
+import { askConfirm } from '@/components/shared/confirm';
 
 export default function TitleView({ S, act }: { S: GameState; act: Act }) {
   const phone = usePhone();
@@ -81,7 +82,7 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
                       <div className="slot-acts">
                         <button className="btn primary small" onClick={() => act('load', n)}>{s.done ? '기록 보기' : '이어 하기'}</button>
                         <button className="btn ghost small" title="다른 기기에서 이어 하도록 파일로 내보냅니다" onClick={() => act('exportSave', n)}>내보내기</button>
-                        <button className="btn ghost small" onClick={() => { if (window.confirm(`${n}번 칸의 게임을 지울까요? 되돌릴 수 없습니다.`)) act('deleteSlot', n); }}>지우기</button>
+                        <button className="btn ghost small" onClick={() => void askConfirm(`${n}번 칸의 게임을 지울까요?`, { detail: '되돌릴 수 없습니다.', ok: '지우기', danger: true }).then((yes) => { if (yes) act('deleteSlot', n); })}>지우기</button>
                       </div>
                     </div>
                   ) : (

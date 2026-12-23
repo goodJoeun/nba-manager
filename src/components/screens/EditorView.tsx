@@ -12,6 +12,7 @@ import { ARCHETYPE, RATING_KEYS } from '@/game/team/generate';
 import { Icon, PosBadge, RATING_SHORT } from '@/components/shared/ui';
 import { CrestMark } from '@/components/shared/crest';
 import ReportBox from '@/components/layout/ReportBox';
+import { askConfirm } from '@/components/shared/confirm';
 
 const POS = ['', 'PG', 'SG', 'SF', 'PF', 'C'];
 const ovrOfSpec = (p: PackRoster) => nbaOverall({ id: p.id, name: p.name.kr, pos: p.pos, ratings: specRatings(p) });
@@ -46,7 +47,7 @@ export default function EditorView({ S, act }: { S: GameState; act: Act }) {
     for (const k of RATING_KEYS) x.tweaks[k] = Math.round(before[k] - x.level - (k === 'ft' ? 8 : 0) - (ARCHETYPE[pos][k] ?? 0));
   });
 
-  const leave = () => { if (!dirty || window.confirm('고친 것을 저장하지 않고 나갈까요?')) act('worlds'); };
+  const leave = () => { if (!dirty) act('worlds'); else void askConfirm('고친 것을 저장하지 않고 나갈까요?', { ok: '나가기', danger: true }).then((yes) => { if (yes) act('worlds'); }); };
 
   return (
     <div className="pick editor">

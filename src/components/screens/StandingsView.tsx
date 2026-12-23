@@ -20,13 +20,13 @@ function Table({ c, conf, act }: { c: NbaCareer; conf: Conference; act: Act }) {
     .sort((a, b) => (c.playoffs?.seeds[a.id] ?? 99) - (c.playoffs?.seeds[b.id] ?? 99) || winPct(b.r) - winPct(a.r) || (b.r.pf - b.r.pa) - (a.r.pf - a.r.pa));
   return (
     <div className="table-wrap"><table className="data">
-      <thead><tr><th className="l">{CONF[conf]}</th><th>승</th><th>패</th><th>승률</th><th>승차</th><th>홈</th><th>연속</th><th>득실</th></tr></thead>
+      <thead><tr><th className="l name">{CONF[conf]}</th><th>승</th><th>패</th><th>승률</th><th>승차</th><th>홈</th><th>연속</th><th>득실</th></tr></thead>
       <tbody>
         {rows.map((x, i) => {
           const diff = x.r.w + x.r.l ? (x.r.pf - x.r.pa) / (x.r.w + x.r.l) : 0;
           return (
             <tr key={x.id} className={`${x.id === c.userTeamId ? 'me' : ''} ${i === cut - 1 || (rules.playIn && i === 9) ? 'cut' : ''}`}>
-              <td className="l"><span className="row"><span className="faint num">{i + 1}</span><Crest id={x.id} season={c.season} size={18} /><button className="name-link" onClick={() => act('openTeam', x.id)}>{teamName(c, x.id)}</button></span></td>
+              <td className="l name"><span className="row"><span className="faint num">{i + 1}</span><Crest id={x.id} season={c.season} size={18} /><button className="name-link" onClick={() => act('openTeam', x.id)}>{teamName(c, x.id)}</button></span></td>
               <td>{x.r.w}</td><td>{x.r.l}</td><td>{winPct(x.r).toFixed(3).replace(/^0/, '')}</td><td>{gamesBehind(rows[0].r, x.r) || '-'}</td>
               <td>{x.r.homeW}-{x.r.homeL}</td>
               <td className={x.r.streak > 0 ? 'good' : x.r.streak < 0 ? 'bad' : ''}>{x.r.streak > 0 ? `${x.r.streak}연승` : x.r.streak < 0 ? `${-x.r.streak}연패` : '-'}</td>

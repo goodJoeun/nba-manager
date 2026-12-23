@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import type { Act, GameState } from '@/state/useGame';
 import { Icon, usePhone } from '@/components/shared/ui';
 import ReportBox from '@/components/layout/ReportBox';
+import { askConfirm } from '@/components/shared/confirm';
 import { seasonLabel } from '@/game/nba/calendar';
 import { BRAND } from '@/platform/brand';
 import { platformKind } from '@/platform';
@@ -49,7 +50,7 @@ export default function WorldsView({ S, act }: { S: GameState; act: Act }) {
                 <button className="btn ghost small" disabled={!!S.busy} title="구단 이름·약칭·색, 선수 이름·능력치를 고쳐 새 세계로 저장합니다" onClick={() => act('editWorld', w.id)}>고치기</button>
                 <button className="btn ghost small" disabled={!!S.busy} title="세계 팩 파일(JSON)로 내보냅니다. 다른 사람과 나누거나 직접 고칠 수 있습니다" onClick={() => act('exportWorld', w.id)}>내보내기</button>
                 {!w.builtin && (
-                  <button className="btn ghost small" disabled={!!S.busy} onClick={() => { if (window.confirm(`'${w.title}' 세계를 지울까요? 이 세계로 시작한 세이브는 팩을 다시 불러와야 열립니다.`)) act('deleteWorld', w.id); }}>지우기</button>
+                  <button className="btn ghost small" disabled={!!S.busy} onClick={() => void askConfirm(`'${w.title}' 세계를 지울까요?`, { detail: '이 세계로 시작한 세이브는 팩을 다시 불러와야 열립니다.', ok: '지우기', danger: true }).then((yes) => { if (yes) act('deleteWorld', w.id); })}>지우기</button>
                 )}
               </div>
             </li>

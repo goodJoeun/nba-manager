@@ -93,11 +93,11 @@ export default function HomeView({ S, act }: ViewProps) {
 
         <Panel title={`${conf === 'east' ? '동부' : '서부'} 순위`} className="span-6" action={<button className="btn ghost small" onClick={() => act('screen', 'standings')}>전체</button>}>
           <div className="table-wrap"><table className="data">
-            <thead><tr><th className="l">구단</th><th>승</th><th>패</th><th>승률</th><th>승차</th></tr></thead>
+            <thead><tr><th className="l name">구단</th><th>승</th><th>패</th><th>승률</th><th>승차</th></tr></thead>
             <tbody>
               {around.map((x) => (
                 <tr key={x.id} className={x.id === me ? 'me' : ''}>
-                  <td className="l"><span className="faint num">{table.indexOf(x) + 1}</span> <button className="name-link" onClick={() => act('openTeam', x.id)}>{teamName(c, x.id)}</button></td>
+                  <td className="l name"><span className="faint num">{table.indexOf(x) + 1}</span> <button className="name-link" onClick={() => act('openTeam', x.id)}>{teamName(c, x.id)}</button></td>
                   <td>{x.r.w}</td><td>{x.r.l}</td><td>{winPct(x.r).toFixed(3).replace(/^0/, '')}</td><td>{gamesBehind(table[0].r, x.r) || '-'}</td>
                 </tr>
               ))}

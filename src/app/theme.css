@@ -1550,3 +1550,40 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-i
   .sidebar .nav-guide, .sidebar .nav-tour, .sidebar .nav-feedback, .sidebar .nav-reset { padding-block: 4px; }
   .sidebar .nav-guide { margin-top: 2px; }
 }
+
+/* ============================================================
+   목록과 표 다듬기 (docs/USABILITY_PLAN.md 3.3절)
+   ============================================================ */
+/* 확인 창 (shared/confirm.tsx): window.confirm을 대신한다. 다른 창 위에도 뜬다 */
+.confirm-backdrop { z-index: 70; }
+.modal.confirm-modal { width: min(420px, 100%); display: grid; gap: 10px; }
+.confirm-modal h2 { font-size: 19px; line-height: 1.4; }
+.confirm-modal .modal-acts { margin-top: 6px; }
+.confirm-modal .modal-acts .btn { min-width: 88px; justify-content: center; }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.danger:hover:not(:disabled) { filter: brightness(1.1); }
+
+/* 키보드로 초점이 간 곳의 설명 (TouchTips): 마우스를 올려야 보이던 title을 화면 아래에 띄운다 */
+.touch-tip.kbd { bottom: 20px; }
+[data-tip-stop]:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
+
+@media (min-width: 861px) {
+  /* PC: 12px보다 작던 표 머리글·포지션·알약 글씨를 12px로, 32px보다 낮던 묶음 버튼과 작은 버튼을 32px로 올린다 */
+  .data th, .data .th-sort, .pos, .pill, .ball-scale span { font-size: 12px; }
+  .seg button { min-height: 32px; }
+  .btn.small { min-height: 32px; }
+  table.data .check input { width: 18px; height: 18px; }
+}
+
+@media (max-width: 860px) {
+  /* 휴대폰 머리줄: 구단은 약칭이라 제 폭만 쓰고, 남는 폭은 날짜가 쓴다 (말줄임표가 생기지 않게) */
+  .app-header .club { flex: 0 0 auto; }
+  .app-header .hdr-date { flex: 1 1 auto; }
+  /* 트레이드의 '보낼 것 / 받을 것 / 이 제안': 목록을 내려도 위에 붙어 있다 */
+  .trade-parts { position: sticky; top: 0; z-index: 4; margin: 0 -12px; padding: 6px 12px; background: var(--bg); }
+  .trade-parts .seg { display: flex; }
+  .trade-parts .seg button { flex: 1 1 0; }
+  /* 트레이드의 선수 줄: 두 줄(이름, 포지션·나이·계약)이라 위아래 여백을 줄인다 */
+  .data.trade td { padding-block: 6px; }
+  .data.trade td .sub { margin-top: 0; line-height: 1.35; }
+}

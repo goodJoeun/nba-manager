@@ -28,6 +28,7 @@ import ContractView from './screens/ContractView';
 import PlayerView from './screens/PlayerView';
 import MatchView from './screens/MatchView';
 import TouchTips from './layout/TouchTips';
+import { askConfirm, ConfirmHost } from './shared/confirm';
 
 const SCREENS: Record<ScreenKey, ComponentType<ViewProps>> = {
   home: HomeView,
@@ -58,14 +59,14 @@ export default function Game() {
     void listenBack(() => {
       const { S, act } = latest.current;
       if (!S.career) {
-        if (S.stage === 'title') { if (window.confirm('게임을 끝낼까요?')) void exitApp(); }
+        if (S.stage === 'title') void askConfirm('게임을 끝낼까요?', { ok: '끝내기' }).then((yes) => { if (yes) void exitApp(); });
         else act(S.stage === 'editor' || S.stage === 'new' ? 'worlds' : 'title');
         return;
       }
       if (S.match) return; // 경기 화면은 Esc를 스스로 받는다
       if (S.playerId || S.teamId || S.messageId) act('screen', S.screen);
       else if (S.screen !== 'home') act('screen', 'home');
-      else if (window.confirm('표지로 나갈까요? 게임은 저장됩니다.')) act('menu');
+      else void askConfirm('표지로 나갈까요?', { detail: '게임은 저장됩니다.', ok: '표지로' }).then((yes) => { if (yes) latest.current.act('menu'); });
     }).then((f) => { off = f; });
     // 앱이 뒤로 가면(다른 앱, 화면 꺼짐) 진행 중인 게임과 경기를 바로 저장한다
     let offPause = () => {};
@@ -74,7 +75,7 @@ export default function Game() {
   }, []);
   if (!isPlaying(S)) {
     const Stage = { title: TitleView, worlds: WorldsView, new: StartView, editor: EditorView }[S.stage];
-    return <><Stage S={S} act={act} /><TouchTips /></>;
+    return <><Stage S={S} act={act} /><TouchTips /><ConfirmHost /></>;
   }
   const Screen = SCREENS[S.screen];
   const team = S.teamId ? S.career.teams[S.teamId] : undefined;
@@ -86,6 +87,7 @@ export default function Game() {
         </ScreenGuard>
       </Shell>
       <TouchTips />
+      <ConfirmHost />
     </>
   );
 }

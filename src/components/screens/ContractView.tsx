@@ -4,6 +4,7 @@
 // FA 시장은 드래프트가 끝나면 열려 감독의 제안을 기다린다 (league.ts marketOffer·closeMarket). 선수는 AI 구단들의 제안과 함께 견주어 고른다.
 // 정규 시즌에는 남은 자유계약 선수를 1년 계약으로 데려오고, 선수를 방출한다 (league.ts signInSeason·releasePlayer. 방출한 선수의 남은 연봉은 연봉 총액에 남는다)
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   budgetOf, deadOf, expiring, extensionOdds, extensionOffer, inSeasonAsk, MARKET, marketOdds, marketProblem, marketReady, marketRoom, releaseProblem, resignOdds, resignOpen,
   signOpen, signProblem, talkedTo, talkProblem, teamName,
@@ -22,6 +23,12 @@ import { josa, money, nameOf } from '@/components/shared/nba';
 const VIEWS = { book: '연봉표', resign: '재계약·연장', market: 'FA 시장' };
 type View = keyof typeof VIEWS;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+// 화면 아래의 규칙 설명. 휴대폰에서는 접어 두고 누르면 편다
+function Hints({ children }: { children: ReactNode }) {
+  const list = <ul className="hint-list">{children}</ul>;
+  return usePhone() ? <details className="hint-fold"><summary>규칙 설명</summary>{list}</details> : list;
+}
 
 // 연봉을 받는 첫 시즌: FA 시장에서는 이미 다음 시즌의 계약이다 (오프시즌에 한 해씩 줄였다)
 const firstSeason = (c: NbaCareer) => (c.phase === 'market' && c.market ? c.market.season : c.season);
@@ -108,12 +115,12 @@ function PayBook({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act
           </tfoot>
         </table></div>
       </Panel>
-      <ul className="hint-list">
+      <Hints>
         <li>밑줄 친 칸은 계약의 마지막 시즌입니다. 그 시즌이 끝나면 재계약하거나 자유계약 시장으로 나갑니다. 기울인 칸은 시즌 중에 합의한 연장 계약입니다.</li>
         <li>방출한 선수의 남은 연봉(붉은 칸)은 계약이 끝날 때까지 해마다 연봉 총액에 남습니다. 방출은 정규 시즌 동안 '자유계약' 보기에서 합니다.</li>
         <li>캡을 넘겨도 자기 선수와는 재계약할 수 있습니다 (소프트캡). 연봉 총액은 구단주가 허락하는 선({money(first, budgetOf(team))}, 캡의 {pct(budgetOf(team))})까지 씁니다.</li>
         <li>연봉 총액이 캡의 {pct(PAY.floor)}보다 적으면 개막 때 모자란 만큼을 선수들에게 나눠 줍니다.</li>
-      </ul>
+      </Hints>
     </>
   );
 }
@@ -122,8 +129,10 @@ function PayBook({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act
 
 type Choice = 'front' | 'keep' | 'go';
 const CHOICES: Record<Choice, string> = { front: '프런트에 맡김', keep: '붙잡는다', go: '놓아준다' };
+const CHOICES_SHORT: Record<Choice, string> = { front: '프런트', keep: '붙잡기', go: '놓아주기' }; // 휴대폰: '연장 제안'과 한 줄에 놓는다
 
 function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act: Act; nameStyle: NameStyle }) {
+  const phone = usePhone();
   const [talk, setTalk] = useState<string | null>(null);
   const open = resignOpen(c);
   if (!open) return <ResignDone c={c} act={act} nameStyle={nameStyle} />;
@@ -176,7 +185,7 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
                     )}</>}
                   </div>
                   {e ? <div className="resign-act"><span className="hint">시즌 중에 연장에 합의했습니다. 시즌이 끝나면 이 조건으로 남습니다.</span></div> : <div className="resign-act">
-                    <Seg label={`${p.name} 재계약`} options={CHOICES} value={choice}
+                    <Seg label={`${p.name} 재계약`} options={phone ? CHOICES_SHORT : CHOICES} value={choice}
                       onChange={(v) => act('resign', p.id, v === 'front' ? null : v === 'keep', d?.years ?? Math.min(most, 3), share)} />
                     {choice === 'keep' && (
                       <>
@@ -213,7 +222,7 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
               const e = p.contract.ext;
               const start = c.season + p.contract.years;
               return (
-                <div key={p.id} className={`resign-row ${e ? 'keep' : 'front'}`}>
+                <div key={p.id} className={`resign-row two-left ${e ? 'keep' : 'front'}`}>
                   <div className="resign-who">
                     <PosBadge pos={p.pos} />
                     <div>
@@ -236,13 +245,13 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
           </div>
         </Panel>
       )}
-      <ul className="hint-list">
+      <Hints>
         <li>파이널이 끝나면 곧바로 오프시즌이 열려 여기서 정한 대로 재계약합니다. 정하지 않은 선수는 프런트가 팀 안의 자리와 연봉 총액을 보고 정합니다.</li>
         <li>요구 연봉은 시즌이 끝날 때의 기량과 나이로 다시 매깁니다. 여기 보이는 것은 리그의 어림입니다 (젊은 선수는 오르고, 서른이 넘은 선수는 내린다). 연수는 감독이 정합니다 (나이에 따라 최대 5년, 서른넷부터는 1년).</li>
         <li>붙잡을 때 요구의 {pct(NEGO.low)}~{pct(NEGO.high)}를 부를 수 있습니다. 낮춰 부르면 선수가 거절할 수 있습니다: 제한적 FA는 다른 구단의 오퍼시트를 맞춰 요구의 {pct(NEGO.sheet)}를 주게 되고, 아니면 시장으로 나갑니다. 높여 부르면 덜 떠납니다. 이기는 팀, 이름난 구단, 뛸 자리가 있으면 덜 거절합니다.</li>
         <li>남을 마음은 지금 성적으로 본 어림입니다. 제한적 FA가 아니면 붙잡아도 이만큼의 확률로만 남습니다.</li>
         <li>계약이 한두 시즌 남은 선수에게는 시즌 중에 연장을 먼저 꺼낼 수 있습니다 (신인 계약은 마지막 시즌만, 한 선수에게 한 시즌에 한 번). 선수는 계약이 끝날 때의 요구 연봉 어림에 웃돈(마지막 시즌 {pct(NEGO.premium[0] - 1)}, 두 시즌 남으면 {pct(NEGO.premium[1] - 1)})을 얹어 부릅니다. 곧 클 젊은 선수는 시장에서 제 값을 받으려 해 덜 받아들입니다. 선수가 먼저 연장을 요청해 오기도 합니다.</li>
-      </ul>
+      </Hints>
       {c.offseason?.season === c.season && <ResignDone c={c} act={act} nameStyle={nameStyle} />}
     </>
   );
@@ -341,7 +350,9 @@ const inFilter = (p: NbaPlayer, f: string) => f === 'all' || (f === 'g' ? p.pos 
 function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act: Act; nameStyle: NameStyle }) {
   const phone = usePhone();
   const [filter, setFilter] = useState('all');
-  const [shown, setShown] = useState(40);
+  const step = phone ? 20 : 40; // 한 번에 보이는 선수 수
+  const [more, setMore] = useState(1);
+  const shown = more * step;
   const [pick, setPick] = useState<string | null>(null);
   const [closing, setClosing] = useState<'go' | 'front' | null>(null);
   const live = c.phase === 'market' && !!c.market && !c.market.done;
@@ -392,7 +403,7 @@ function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
         </Panel>
       )}
       {live && picked && <OfferMaker key={picked.id} c={c} p={picked} team={team} winPct={winPct} act={act} nameStyle={nameStyle} close={() => setPick(null)} />}
-      <Panel title={live ? `자유계약 선수 ${all.length}명` : `지금 자유계약 선수 ${all.length}명`} flush action={<Seg label="포지션" options={POS_FILTER} value={filter} onChange={(v) => { setFilter(v); setShown(40); }} />}>
+      <Panel title={live ? `자유계약 선수 ${all.length}명` : `지금 자유계약 선수 ${all.length}명`} className="fa-panel" flush action={<Seg label="포지션" options={POS_FILTER} value={filter} onChange={(v) => { setFilter(v); setMore(1); }} />}>
         <div className="table-wrap"><table className={`data fa-list ${live || inSeason ? 'pickable' : ''}`}>
           <thead><tr>
             {!phone && <th className="l">포지션</th>}<th className="l name">선수</th>{!phone && <th>나이</th>}<th>종합</th>{(!inSeason || !phone) && <th>요구 연봉</th>}
@@ -417,25 +428,25 @@ function Market({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
                   {(!inSeason || !phone) && <td>{money(season, askOf(p))}</td>}
                   {inSeason && <td>{money(season, inSeasonAsk(p))}</td>}
                   {live && !phone && <td className={tone}>{label}</td>}
-                  {live && <td>{o ? <b>{o.years}년 {money(season, o.salary)}</b> : <span className="faint">—</span>}</td>}
+                  {live && <td className="offer">{o ? <b>{o.years}년 {money(season, o.salary)}</b> : <span className="faint">—</span>}</td>}
                 </tr>
               );
             })}
           </tbody>
         </table></div>
-        {list.length > shown && <p className="pad"><button className="btn small ghost" onClick={() => setShown(shown + 40)}>더 보기 ({list.length - shown}명 남음)</button></p>}
+        {list.length > shown && <p className="pad"><button className="btn small ghost" onClick={() => setMore(more + 1)}>더 보기 ({list.length - shown}명 남음)</button></p>}
         {!list.length && <p className="muted pad">자유계약 선수가 없습니다.</p>}
       </Panel>
-      {inSeason && <ul className="hint-list">
+      {inSeason && <Hints>
         <li>정규 시즌 동안 시장에 남은 자유계약 선수를 이번 시즌이 끝날 때까지(1년) 데려올 수 있습니다. 다른 제안이 없어 요구의 {pct(0.6)}를 받아들이고, 최저 연봉({money(season, PAY.min)}) 아래로는 받지 않습니다.</li>
         <li>최저 연봉의 {MARKET.small}배가 넘는 계약은 캡 여유 안에서, 연봉 총액이 구단주가 허락하는 선 안에서만 합니다. 최저 연봉 계약은 언제나 됩니다. 다친 선수는 데려오지 않습니다.</li>
         <li>로스터가 차 있으면 먼저 방출합니다. 방출한 선수의 남은 연봉은 계약이 끝날 때까지 연봉 총액에 남고, 그 선수는 이번 시즌에 다시 데려오지 못합니다.</li>
-      </ul>}
-      {live && <ul className="hint-list">
+      </Hints>}
+      {live && <Hints>
         <li>선수는 받은 제안 가운데 연봉과 구단의 매력(지난 시즌 성적, 구단 수준, 뛸 자리)을 함께 보고 가장 나은 곳을 고릅니다. 가치가 높은 선수부터 차례로 정합니다.</li>
         <li>캡 여유만큼, 그리고 캡을 넘겨도 중간 규모 예외({money(season, marketRoom(c).mle)}, 나눠 써도 된다)만큼 큰 제안을 낼 수 있습니다. 최저 연봉의 {MARKET.small}배({money(season, PAY.min * MARKET.small)})까지는 캡과 상관없이 냅니다.</li>
         <li>로스터가 차 있어도 {MARKET.extra}명까지 더 제안할 수 있습니다. 시장이 끝나고 로스터가 넘치면 개막 전에 프런트가 가치가 낮은 선수부터 내보내고, 모자라면 최저 연봉으로 채웁니다.</li>
-      </ul>}
+      </Hints>}
     </>
   );
 }

@@ -1662,3 +1662,34 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-i
   .app:not(.in-match) .hdr-date span { font-size: 12px; }
   .squad-page .page-title p { text-wrap: balance; }
 }
+
+/* 휴대폰: 트레이드·계약의 긴 목록을 줄인다. 이름을 누르는 자리(39px)는 줄의 여백과 겹쳐 그대로 둔다 */
+.hint-fold { margin-top: 12px; }
+.hint-fold > summary { display: flex; align-items: center; min-height: 44px; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.hint-fold > summary::before { content: '▸'; margin-right: 6px; }
+.hint-fold[open] > summary::before { content: '▾'; }
+.hint-fold .hint-list { margin-top: 0; }
+@media (max-width: 860px) {
+  :is(.data.trade,.pay-book,.fa-list) tbody td { padding-block: 5px; }
+  :is(.data.trade,.pay-book,.fa-list) td.name { white-space: normal; min-width: 0; line-height: 1.35; }
+  :is(.data.trade,.pay-book,.fa-list) td.name .sub { margin-top: 0; font-size: 12px; line-height: 1.35; }
+  :is(.data.trade td.name,.pay-book,.fa-list,.resign-who) .name-link { margin-block: -10px; }
+  .trade-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px 10px; }
+  .trade-picks .hint, .trade-picks .muted { grid-column: 1 / -1; margin: 0; }
+  .trade-picks .btn { padding-inline: 4px; justify-content: center; }
+  .trade-partner { padding: 4px 12px 8px; }
+  .resign-row { gap: 6px; }
+  .resign-row.two-left { grid-template-columns: minmax(0, 1fr) auto; }
+  .resign-row.two-left > :not(.resign-facts, .resign-act) { grid-column: 1 / -1; }
+  .deal-facts { grid-template-columns: fit-content(50%) minmax(0, 1fr); }
+  .fa-list th, .fa-list td { padding-inline: 6px; }
+  .fa-list td.name { width: 100%; }
+  .fa-list td.offer { white-space: normal; line-height: 1.35; }
+  .fa-panel > .panel-h { flex-wrap: wrap; }
+  .fa-panel > .panel-h .seg { display: flex; width: 100%; }
+  .fa-panel > .panel-h .seg button { flex: 1 1 0; }
+  .resign-who .sub { font-size: 12px; }
+  .resign-act { gap: 6px; }
+  .resign-act .seg { display: flex; flex: 1 1 auto; }
+  .resign-act .seg button { flex: 1 1 auto; padding-inline: 6px; }
+}

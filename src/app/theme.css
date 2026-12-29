@@ -1196,13 +1196,10 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .data.draft-pool td:first-child, .data.draft-pool th:first-child { padding-left: 8px; padding-right: 4px; }
 }
 
-/* 직접 지휘: 홈의 다음 경기 칸에서는 버튼과 안내를 한 줄 아래에 둔다. 휴대폰의 아래 진행 줄에는 넣지 않는다
-   (일주일·끝까지·다음 경기에 더하면 '다음 경기'가 화면 밖으로 밀린다. 휴대폰에서는 홈의 다음 경기 칸에서 들어간다) */
+/* 넓은 화면의 직접 지휘 안내 */
 .versus .next-command { grid-column: 1 / -1; justify-content: center; gap: 10px; }
 .command-btn svg { width: 16px; height: 16px; }
-@media (max-width: 860px) {
-  .dock-act .command-btn { display: none; }
-}
+
 
 /* 오프시즌: 트레이드 한 건은 두 구단을 나란히 (휴대폰에서는 위아래로) */
 .trade-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -1586,4 +1583,82 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-i
   /* 트레이드의 선수 줄: 두 줄(이름, 포지션·나이·계약)이라 위아래 여백을 줄인다 */
   .data.trade td { padding-block: 6px; }
   .data.trade td .sub { margin-top: 0; line-height: 1.35; }
+}
+
+/* 휴대폰: 경기 진행과 탭 이동을 분리하고 표의 보조 정보는 두 번째 줄에 둔다. */
+@media (max-width: 860px) {
+  .app:not(.in-match) .content { padding: 14px max(12px, env(safe-area-inset-right)) calc(var(--dock-h, 120px) + 18px) max(12px, env(safe-area-inset-left)); }
+  .app:not(.in-match) .app-header { gap: 6px; padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .app-header .hdr-inbox { width: 44px; height: 44px; background: transparent; }
+  .app-header .hdr-inbox .badge { top: 0; right: 0; }
+  .dock { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .dock-act { gap: 6px; padding: 9px 10px 4px; }
+  .dock-act .btn { border-radius: 12px; padding: 5px 8px; font-size: 14px; justify-content: center; box-shadow: none; }
+  .dock-act .command-btn { flex: 1; gap: 5px; background: var(--panel-3); }
+  .dock-act .advance-btn { font-size: 13px; color: var(--muted); }
+  .dock-act .btn.continue, .dock-act .btn.continue:hover:not(:disabled) { align-items: center; background: var(--gold); color: #191409; border: none; text-shadow: none; }
+  .dock-act .btn.continue.alert, .dock-act .btn.continue.alert:hover:not(:disabled) { background: var(--warn); }
+  .tabbar button { font-size: 12px; min-height: 56px; }
+  .tabbar button.on { color: var(--gold); box-shadow: none; }
+  .more-sheet .more-h { position: sticky; top: -4px; z-index: 1; background: var(--panel); }
+  .more-h .btn, .app .page > .seg button, .panel-h .btn { min-height: 44px; }
+  .more-sheet .more-list button { border: 0; border-radius: 0; background: transparent; border-bottom: 1px solid var(--line-soft); padding-inline: 6px; }
+  .more-sheet .more-list button.on, .more-sheet .more-list button:active { background: var(--panel-2); }
+  .more-sheet .more-list button small { white-space: normal; }
+  .page-title h1 { padding: 0; border: none; }
+  .app:not(.in-match) .page > .seg, .roster-tools .seg { display: flex; width: 100%; }
+  .page > .seg button, .roster-tools .seg button { flex: 1 1 auto; padding-inline: 4px; min-height: 44px; }
+  .app:not(.in-match) .seg button.on { background: var(--panel-3); color: var(--gold); box-shadow: none; }
+  .app:not(.in-match) .panel { border: 0; border-radius: 14px; box-shadow: none; }
+  .app:not(.in-match) .panel-h { background: none; box-shadow: none; padding: 5px 12px; min-height: 44px; }
+  .panel-h h2 { font-size: 16px; letter-spacing: 0; }
+  .home-season { display: flex; justify-content: space-between; color: var(--muted); }
+  .home-season b, .game-time { color: var(--gold); font-weight: 700; }
+  .home-feed .panel:has(.matchup) { background: linear-gradient(140deg, #222e46, var(--panel) 80%); }
+  .matchup { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; }
+  .matchup button { display: grid; justify-items: center; gap: 5px; background: none; border: none; padding: 0; color: var(--text); font-size: 15px; overflow-wrap: anywhere; word-break: keep-all; }
+  .matchup button:active { opacity: .7; }
+  .matchup small, .roster-meta, .calendar-page td small { color: var(--muted); font-size: 12px; font-weight: 500; }
+  .matchup strong { grid-area: 1 / 2; font: italic 800 24px/56px var(--font-num); color: var(--gold); }
+  .home-feed .panel-b:has(.rank-preview) { padding: 0; }
+  .league-rank tr > :nth-child(n+6), .league-detail tr > :nth-child(n+2):nth-child(-n+5), .calendar-page tr > :nth-child(2) { display: none; }
+  .calendar-page td small { display: block; }
+  .calendar-page .seg button { font-size: 13px; }
+  :is(.league-page,.calendar-page) .data .row { gap: 4px; }
+  :is(.league-page,.calendar-page) .data .row > :not(button) { flex-shrink: 0; }
+  :is(.league-page,.calendar-page,.home-feed,.squad-page) .data, .roster-data { font-size: 13px; min-width: 100%; }
+  :is(.league-page .data,.calendar-page .data,.rank-preview,.roster-data) :is(th,td) { padding: 4px; }
+  :is(.league-page .data,.calendar-page .data,.rank-preview,.roster-data) tr > :first-child { padding-left: 10px; }
+  :is(.league-page .data,.calendar-page .data,.rank-preview,.roster-data) tr > :last-child { padding-right: 10px; }
+  :is(.league-page .data,.calendar-page .data,.rank-preview,.roster-data) .name-link { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; min-height: 44px; padding: 2px 0; }
+  :is(.league-page .data,.rank-preview,.roster-data) .name { position: relative; box-shadow: none; white-space: normal; }
+  .league-page .data tr.me .name-link, .rank-preview tr.me .name-link { color: var(--gold); }
+  .squad-page .page-title > .row, .squad-page .panel:has(.roster-data) > .panel-h { display: none; }
+  .roster-tools { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 6px 6px 0; margin-bottom: 0 !important; }
+  .roster-sort { display: flex; align-items: center; justify-content: space-between; padding-inline: 6px; color: var(--muted); font-size: 12px; }
+  .roster-sort button { min-width: 44px; min-height: 44px; background: none; border: 0; color: var(--text); font-size: 13px; }
+  .roster-sort button[aria-pressed=true] { color: var(--gold); }
+  .roster-data .th-sort { padding: 0; min-height: 44px; font-size: 12px; }
+  .roster-data td.name .name-link { min-height: 0; font-size: 14px; }
+  .roster-data tbody tr { height: 56px; }
+  .roster-meta { margin-top: 3px; }
+  .roster-data td.name { width: 100%; }
+  .roster-data .roster-meta { line-height: 1.35; }
+  .matchup button b { line-height: 1.3; }
+  @supports (grid-template-rows: subgrid) {
+    .matchup button { grid-row: 1 / 4; grid-template-rows: subgrid; }
+  }
+  .dock-act button:active, .pd-cta button:active { opacity: .8; }
+  .world-new > .btn, .world-acts .btn { flex: 1 1 auto; justify-content: center; }
+  .world-new > .btn { flex-basis: 100%; }
+  .pick .btn, .pick .seg button, .day-note .btn { min-height: 44px; }
+  .world-help > summary { min-height: 44px; align-items: center; }
+  .pd-ace { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
+  .pd-ace .pos { grid-row: span 2; }
+  .pd-ace .muted { grid-column: 2; font-size: 13px; }
+  .pd-head .eyebrow { font-size: 13px; }
+  .world-pick { min-width: 0; overflow-wrap: anywhere; }
+  .pd-cta .btn.primary:not(:disabled) { background: var(--gold); color: #191409; border: none; text-shadow: none; box-shadow: none; }
+  .app:not(.in-match) .hdr-date span { font-size: 12px; }
+  .squad-page .page-title p { text-wrap: balance; }
 }

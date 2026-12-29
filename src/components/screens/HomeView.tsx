@@ -27,7 +27,9 @@ export default function HomeView({ S, act }: ViewProps) {
   const table = clubsOf(c.season).filter((x) => x.conference === conf).map((x) => ({ id: x.id, r: c.standings[x.id] })).filter((x) => x.r)
     .sort((a, b) => winPct(b.r) - winPct(a.r) || (b.r.pf - b.r.pa) - (a.r.pf - a.r.pa));
   const pos = table.findIndex((x) => x.id === me);
-  const around = table.slice(Math.max(0, Math.min(pos - 3, table.length - 7)), Math.max(0, Math.min(pos - 3, table.length - 7)) + 7);
+  const count = phone ? 3 : 7;
+  const start = Math.max(0, Math.min(pos - Math.floor(count / 2), table.length - count));
+  const around = table.slice(start, start + count);
   const played = c.schedule.filter((f) => f.score && (f.home === me || f.away === me));
   const recent = played.slice(-5).reverse();
   const form = played.map((f) => (f.home === me ? f.score![0] > f.score![1] : f.score![1] > f.score![0])).reverse();
@@ -41,8 +43,8 @@ export default function HomeView({ S, act }: ViewProps) {
   const champ = c.history.at(-1);
 
   return (
-    <div className="page">
-      <PageTitle title="홈" sub={`${seasonLabel(c.season)} 시즌 · ${rec ? `${rec.w}승 ${rec.l}패` : ''}${pos >= 0 ? ` · ${conf === 'east' ? '동부' : '서부'} ${pos + 1}위` : ''}`} />
+    <div className="page home-feed">
+      {phone ? <div className="home-season">{seasonLabel(c.season)} 시즌 <b>{conf === 'east' ? '동부' : '서부'} {pos + 1}위</b></div> : <PageTitle title="홈" sub={`${seasonLabel(c.season)} 시즌 · ${rec ? `${rec.w}승 ${rec.l}패` : ''}${pos >= 0 ? ` · ${conf === 'east' ? '동부' : '서부'} ${pos + 1}위` : ''}`} />}
 
       {c.phase === 'draft' && (
         <div className="notice">
@@ -72,8 +74,19 @@ export default function HomeView({ S, act }: ViewProps) {
       )}
 
       <div className="dash">
-        <Panel title="다음 경기" className="span-6">
-          {next ? (
+        <Panel title="다음 경기" className="span-6" action={phone && next ? <span className="game-time">{next.home ? '홈' : '원정'} · {next.timeLabel}</span> : undefined}>
+          {next && phone ? (
+            <div className="matchup">
+              {[me, next.opponentId].map((id) => (
+                <button key={id} onClick={() => act('openTeam', id)}>
+                  <Crest id={id} season={c.season} size={56} />
+                  <b>{teamName(c, id)}</b>
+                  {c.standings[id] && <small>{c.standings[id].w}승 {c.standings[id].l}패</small>}
+                </button>
+              ))}
+              <strong>VS</strong>
+            </div>
+          ) : next ? (
             <div className="versus">
               <b>{next.label}</b>
               <p className="muted">{next.home ? '홈 경기' : '원정 경기'}{next.inDays > 0 ? ` · ${next.inDays}일 뒤` : ''}</p>
@@ -92,7 +105,7 @@ export default function HomeView({ S, act }: ViewProps) {
         </Panel>
 
         <Panel title={`${conf === 'east' ? '동부' : '서부'} 순위`} className="span-6" action={<button className="btn ghost small" onClick={() => act('screen', 'standings')}>전체</button>}>
-          <div className="table-wrap"><table className="data">
+          <div className="table-wrap"><table className="data rank-preview">
             <thead><tr><th className="l name">구단</th><th>승</th><th>패</th><th>승률</th><th>승차</th></tr></thead>
             <tbody>
               {around.map((x) => (

@@ -111,11 +111,35 @@ function simButtons(c: NbaCareer): { target: SimTarget; label: string; sub: stri
   ];
 }
 
+function AdvanceSheet({ options, onPick, onClose }: {
+  options: ReturnType<typeof simButtons>;
+  onPick: (target: SimTarget) => void;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
+  return (
+    <div className="more-backdrop" onClick={onClose}>
+      <div ref={box} className="more-sheet advance-sheet" role="dialog" aria-modal="true" aria-label="기간 진행" onClick={(e) => e.stopPropagation()}>
+        <div className="more-h"><b>기간 진행</b><button className="btn ghost small" onClick={onClose}>닫기</button></div>
+        <div className="more-list">
+          {options.map(({ target, label, sub }) => (
+            <button key={target} onClick={() => onPick(target)}>
+              <Icon name="calendar" /><span><b>{label}</b><small>{sub}</small></span><Icon name="next" />
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Shell({ S, act, children }: ViewProps & { children: ReactNode }) {
   const appRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const inMatch = Boolean(S.match);
+  useLayoutEffect(() => {
     const header = headerRef.current, app = appRef.current;
     if (!header || !app) return;
     const update = () => {
@@ -127,10 +151,10 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     ro.observe(header);
     if (dockRef.current) ro.observe(dockRef.current);
     return () => ro.disconnect();
-  }, []);
-  const inMatch = Boolean(S.match);
+  }, [inMatch]);
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [S.screen, S.teamId, S.messageId, inMatch]);
 
+  const [advanceOpen, setAdvanceOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -150,7 +174,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       if (!S.match.game.finished) act(S.match.playing ? 'pause' : 'play');
       return;
     }
-    if (moreOpen || feedbackOpen || settingsOpen || tour || S.playerId || popup) return;
+    if (advanceOpen || moreOpen || feedbackOpen || settingsOpen || tour || S.playerId || popup) return;
     if (S.sim) act('stopSim');
     else if (c.event || c.jobs) setClosed(null);
     else if (myPick(c)) act('screen', 'draft');
@@ -161,7 +185,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
   const canCommand = !S.sim && !c.finished && !c.jobs && !c.event && c.phase !== 'draft' && c.phase !== 'market' && Boolean(nextGameOf(c));
   const onHotkey = useRef<(code: string) => boolean>(() => false);
   onHotkey.current = (code) => {
-    if (S.match || moreOpen || feedbackOpen || settingsOpen || tour || S.playerId || popup) return false;
+    if (S.match || advanceOpen || moreOpen || feedbackOpen || settingsOpen || tour || S.playerId || popup) return false;
     const n = digitOf(code);
     if (n >= 1 && n <= 9) { act('screen', NAV[n - 1].key); return true; }
     if (code === 'KeyD' && canCommand) { act('command'); return true; }
@@ -184,6 +208,9 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
   }, []);
 
   const phone = usePhone();
+  useEffect(() => {
+    if (!phone || inMatch) setAdvanceOpen(false);
+  }, [phone, inMatch]);
   const team = userTeam(c);
   const name = teamName(c, team.id);
   const when = whenOf(c);
@@ -227,7 +254,9 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     </button>
   )) : (
     <>
-      {buttons.slice(1).map((b) => (
+      {phone ? (
+        <button className="btn ghost advance-btn" aria-haspopup="dialog" aria-expanded={advanceOpen} onClick={() => setAdvanceOpen(true)}>기간 진행</button>
+      ) : buttons.slice(1).map((b) => (
         <button key={b.target} className="btn ghost" title={b.sub} onClick={() => act('sim', b.target)}>{b.label}</button>
       ))}
       {next && (
@@ -242,7 +271,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       )}
       {buttons[0] && (
         <button className="btn continue" data-tour="continue" onClick={() => act('sim', buttons[0].target)} title="단축키: 스페이스">
-          <span className="c-main">{buttons[0].label}<Icon name="next" /><kbd className="key">Space</kbd></span>
+          <span className="c-main">{phone && next ? '결과만' : buttons[0].label}<Icon name="next" /><kbd className="key">Space</kbd></span>
           <small>{phone ? buttons[0].short ?? buttons[0].sub : buttons[0].sub}</small>
         </button>
       )}
@@ -264,7 +293,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         {inMatch && <SoundButton place="match" />}
         {inMatch && <span className="pill live">{S.match!.game.finished ? '경기 종료' : S.match!.possessions > 0 || S.match!.feed.length > 0 ? '경기 중' : '경기 전'}</span>}
         {!inMatch && !phone && next && !S.sim && <div className="next-chip" data-tour="next"><span>다음 경기</span><b>{next.label}</b></div>}
-        {!inMatch && <div className="hdr-act">{actions}</div>}
+        {!inMatch && !phone && <div className="hdr-act">{actions}</div>}
         {!inMatch && <button className="hdr-inbox hdr-guide m-only" data-tour="guide" aria-label="화면 안내 다시 보기" onClick={() => setTour(true)}><Icon name="help" /></button>}
         {!inMatch && (
           <button className={`hdr-inbox m-only ${S.screen === 'inbox' ? 'on' : ''}`} data-tour="inbox" aria-label={unread ? `받은 소식, 읽지 않은 소식 ${unread}건` : '받은 소식'} onClick={() => act('screen', 'inbox')}>
@@ -298,11 +327,11 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
       </nav>}
 
       {!inMatch && <div ref={dockRef} className="dock">
-        {actions && <div className="dock-act">{actions}</div>}
+        {phone && actions && <div className="dock-act">{actions}</div>}
         <nav className="tabbar" aria-label="아래쪽 메뉴">
           {TABS.map((n) => (
-            <button key={n.key} data-tour={n.key} className={S.screen === n.key && !S.teamId ? 'on' : ''} onClick={() => act('screen', n.key)}>
-              <Icon name={n.icon} /><span>{n.label}</span>
+            <button key={n.key} data-tour={n.key} aria-current={S.screen === n.key && !S.teamId ? 'page' : undefined} className={S.screen === n.key && !S.teamId ? 'on' : ''} onClick={() => act('screen', n.key)}>
+              <Icon name={n.icon} /><span>{n.key === 'standings' ? '순위' : n.label}</span>
             </button>
           ))}
           <button data-tour="more" className={MORE_KEYS.includes(S.screen) ? 'on' : ''} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}>
@@ -328,6 +357,10 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         )}
         {children}
       </div>
+      {advanceOpen && !inMatch && (
+        <AdvanceSheet options={buttons.slice(1)} onClose={() => setAdvanceOpen(false)}
+          onPick={(target) => { setAdvanceOpen(false); act('sim', target); }} />
+      )}
       {moreOpen && !inMatch && (
         <MoreSheet
           current={S.screen}

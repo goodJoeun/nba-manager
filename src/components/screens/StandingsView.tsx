@@ -60,12 +60,13 @@ function SeriesLine({ c, s, act }: { c: NbaCareer; s: Series; act: Act }) {
 export default function StandingsView({ S, act }: ViewProps) {
   const c = S.career;
   const phone = usePhone();
+  const [detail, setDetail] = useState(false);
   const me = clubsOf(c.season).find((x) => x.id === c.userTeamId)?.conference ?? 'east';
   const [conf, setConf] = useState<Conference>(me);
   const po = c.playoffs;
   const rounds = po ? [...new Set(po.series.map((s) => s.round))].sort((a, b) => b - a) : [];
   return (
-    <div className="page">
+    <div className="page league-page">
       <PageTitle title="순위·플레이오프" sub={`${seasonLabel(c.season)} · ${c.phase === 'regular' ? '정규 시즌' : c.phase === 'playoffs' ? `플레이오프 ${ROUND_NAME[po?.round ?? 1]}` : '시즌 종료'}`} />
       {po && (
         <Panel title={po.champion ? `플레이오프 · 우승 ${teamName(c, po.champion)}` : '플레이오프'}>
@@ -96,7 +97,9 @@ export default function StandingsView({ S, act }: ViewProps) {
       {phone ? (
         <>
           <Seg label="콘퍼런스" options={CONF} value={conf} onChange={(v) => setConf(v as Conference)} />
-          <Panel title={`${CONF[conf]} 콘퍼런스`} flush><Table c={c} conf={conf} act={act} /></Panel>
+          <Panel title={`${CONF[conf]} 콘퍼런스`} className={detail ? 'league-detail' : 'league-rank'} flush
+            action={<button className="btn ghost small" onClick={() => setDetail(!detail)}>{detail ? '승패 보기' : '세부 기록'}</button>}>
+            <Table c={c} conf={conf} act={act} /></Panel>
         </>
       ) : (
         <div className="split">

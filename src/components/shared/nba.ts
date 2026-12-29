@@ -33,7 +33,7 @@ export const money = (season: number, share: number) => {
 
 // 우리 구단의 다음 경기 (정규 시즌이면 날짜, 플레이오프면 시리즈의 다음 경기). 없으면 null
 // short: 좁은 곳에 적을 글 (상대를 약칭으로)
-export function nextGameOf(c: NbaCareer): { label: string; short: string; opponent: string; home: boolean; inDays: number } | null {
+export function nextGameOf(c: NbaCareer): { label: string; short: string; opponent: string; opponentId: string; timeLabel: string; home: boolean; inDays: number } | null {
   const ab = (id: string) => lookOf(id, c.season).abbr;
   const me = c.userTeamId!;
   if (c.phase === 'regular') {
@@ -42,20 +42,21 @@ export function nextGameOf(c: NbaCareer): { label: string; short: string; oppone
     const home = f.home === me;
     const opp = teamName(c, home ? f.away : f.home);
     const inDays = f.day - c.dayIndex;
-    const head = `${inDays === 0 ? '오늘' : dateLabel(c.season, f.day)} ${home ? 'vs' : '@'}`;
-    return { label: `${head} ${opp}`, short: `${head} ${ab(home ? f.away : f.home)}`, opponent: opp, home, inDays };
+    const timeLabel = inDays === 0 ? '오늘' : dateLabel(c.season, f.day);
+    const head = `${timeLabel} ${home ? 'vs' : '@'}`;
+    return { label: `${head} ${opp}`, short: `${head} ${ab(home ? f.away : f.home)}`, opponent: opp, timeLabel, opponentId: home ? f.away : f.home, home, inDays };
   }
   if (c.phase === 'playoffs' && c.playoffs) {
     const po = c.playoffs;
     const pi = po.playIn?.find((f) => !f.score && (f.home === me || f.away === me));
-    if (pi) { const home = pi.home === me; return { label: `플레이인 ${home ? 'vs' : '@'} ${teamName(c, home ? pi.away : pi.home)}`, short: `플레이인 ${home ? 'vs' : '@'} ${ab(home ? pi.away : pi.home)}`, opponent: teamName(c, home ? pi.away : pi.home), home, inDays: 0 }; }
+    if (pi) { const home = pi.home === me; return { label: `플레이인 ${home ? 'vs' : '@'} ${teamName(c, home ? pi.away : pi.home)}`, short: `플레이인 ${home ? 'vs' : '@'} ${ab(home ? pi.away : pi.home)}`, opponent: teamName(c, home ? pi.away : pi.home), timeLabel: '플레이인', opponentId: home ? pi.away : pi.home, home, inDays: 0 }; }
     const s = po.series.find((x) => x.round === po.round && !seriesOver(x) && (x.high === me || x.low === me));
     if (!s) return null;
     const g = nextGame(s);
     const home = g.home === me;
     const opp = teamName(c, home ? g.away : g.home);
     const n = s.wins[0] + s.wins[1] + 1;
-    return { label: `${ROUND_NAME[s.round]} ${n}차전 ${home ? 'vs' : '@'} ${opp}`, short: `${n}차전 ${home ? 'vs' : '@'} ${ab(home ? g.away : g.home)}`, opponent: opp, home, inDays: 0 };
+    return { label: `${ROUND_NAME[s.round]} ${n}차전 ${home ? 'vs' : '@'} ${opp}`, short: `${n}차전 ${home ? 'vs' : '@'} ${ab(home ? g.away : g.home)}`, opponent: opp, timeLabel: `${ROUND_NAME[s.round]} ${n}차전`, opponentId: home ? g.away : g.home, home, inDays: 0 };
   }
   return null;
 }

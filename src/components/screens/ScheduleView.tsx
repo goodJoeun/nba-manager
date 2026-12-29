@@ -17,7 +17,7 @@ export default function ScheduleView({ S, act }: ViewProps) {
   const won = games.filter((f) => f.score && (f.home === me ? f.score[0] > f.score[1] : f.score[1] > f.score[0])).length;
   const played = games.filter((f) => f.score).length;
   return (
-    <div className="page">
+    <div className="page calendar-page">
       <PageTitle title="일정" sub={`${seasonLabel(c.season)} 정규 시즌 · ${played}경기 ${won}승 ${played - won}패 · 남은 경기 ${games.length - played}`} />
       <Seg label="달" options={months.map((m) => [String(m), `${m}월`] as [string, string])} value={month} onChange={(v) => setMonth(Number(v))} />
       <Panel title={`${month}월`} flush>
@@ -30,7 +30,7 @@ export default function ScheduleView({ S, act }: ViewProps) {
               const score = f.score ? (home ? f.score : [f.score[1], f.score[0]]) : null;
               return (
                 <tr key={`${f.day}-${f.home}`} className={f.day === c.dayIndex && c.phase === 'regular' ? 'me' : ''}>
-                  <td className="l">{dateLabel(c.season, f.day)}</td>
+                  <td className="l">{dateLabel(c.season, f.day)}<small className="m-only">{home ? '홈' : '원정'}</small></td>
                   <td className="c muted">{home ? '홈' : '원정'}</td>
                   <td className="l"><span className="row"><Crest id={opp} season={c.season} size={18} /><button className="name-link" onClick={() => act('openTeam', opp)}>{teamName(c, opp)}</button></span></td>
                   <td className="c">{score ? <><b className={score[0] > score[1] ? 'good' : 'bad'}>{score[0] > score[1] ? '승' : '패'}</b> {score[0]}-{score[1]}</> : <span className="faint">-</span>}</td>

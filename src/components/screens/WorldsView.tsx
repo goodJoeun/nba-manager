@@ -40,7 +40,7 @@ export default function WorldsView({ S, act }: { S: GameState; act: Act }) {
           {S.worlds.map((w, i) => (
             <li key={w.id} className={`world-card k-${w.kind}`}>
               <button ref={i === 0 ? firstRef : undefined} className="world-pick" disabled={!!S.busy} onClick={() => act('pickWorld', w.id)}>
-                <span className="eyebrow">{KIND[w.kind]} 세계{w.real ? ' · 실제 역사' : ''}</span>
+                {(w.real || w.title !== KIND[w.kind] + ' 세계') && <span className="eyebrow">{KIND[w.kind]} 세계{w.real ? ' · 실제 역사' : ''}</span>}
                 <b>{w.title}</b>
                 <span className="muted">{seasonLabel(w.startSeason)} 시즌부터 · 구단 {w.teams}개 · 선수 {w.players}명{w.added ? ` · ${w.added}` : ''}</span>
                 {w.note && <span className="hint">{w.note}</span>}

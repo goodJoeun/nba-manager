@@ -191,7 +191,7 @@ export default function OffseasonView({ S, act }: ViewProps) {
   const count = (kind: Move['kind']) => (log?.moves ?? []).filter((m) => m.kind === kind).length;
   const sub = log
     ? `${log.season}년 여름 · ${seasonLabel(log.season)} 시즌을 앞두고${c.phase === 'draft' ? ' · 드래프트 중' : c.phase === 'market' ? ' · FA 시장' : ''} · 은퇴 ${count('retire')} · 재계약 ${count('resign')} · 자유계약 입단 ${count('sign')} · 방출 ${count('cut')}`
-    : c.history.length ? `오프시즌의 기록은 다음 오프시즌(${c.season + 1}년 여름)부터 남습니다` : '첫 오프시즌은 1985년 여름입니다';
+    : c.history.length ? `오프시즌의 기록은 다음 오프시즌(${c.season + 1}년 여름)부터 남습니다` : `첫 오프시즌은 ${c.season + 1}년 여름입니다`;
   const pay = payroll(team);
   return (
     <div className="page">

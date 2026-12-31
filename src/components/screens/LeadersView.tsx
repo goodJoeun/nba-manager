@@ -1,6 +1,7 @@
 // 리그 리더: 이번 시즌 경기당 기록 순위 (경기 수가 시즌의 70%를 넘는 선수. 시즌 초에는 우리 구단 경기 수의 70%)
 import { useState } from 'react';
 import { allPlayers, teamName } from '@/game/nba/league';
+import { lookOf } from '@/game/world/world';
 import { ovrOf, perGame, rebounds } from '@/game/nba/player';
 import { seasonLabel } from '@/game/nba/calendar';
 import type { NbaPlayer } from '@/game/nba/types';
@@ -39,7 +40,7 @@ export default function LeadersView({ S, act }: ViewProps) {
       <Seg label="기록" options={options} value={key} onChange={(v) => setKey(v as Key)} />
       <Panel title={LABEL[key]} flush>
         {rows.length ? (
-          <div className="table-wrap"><table className="data">
+          <div className="table-wrap"><table className="data fit">
             <thead><tr><th className="l">순위</th><th className="l name">선수</th><th className="l">구단</th><th>경기</th><th>{LABEL[key]}</th>{!phone && <th>종합</th>}</tr></thead>
             <tbody>
               {rows.map((p, i) => {
@@ -48,7 +49,7 @@ export default function LeadersView({ S, act }: ViewProps) {
                   <tr key={p.id} className={`click ${tid === c.userTeamId ? 'me' : ''}`} onClick={() => act('openPlayer', p.id)}>
                     <td className="l faint num">{i + 1}</td>
                     <td className="l name"><PosBadge pos={p.pos} /> <button type="button" className="name-link">{nameOf(p, S.nameStyle)}</button></td>
-                    <td className="l">{tid && <span className="row"><Crest id={tid} season={c.season} size={16} />{teamName(c, tid)}</span>}</td>
+                    <td className="l">{tid && <span className="row"><Crest id={tid} season={c.season} size={16} />{phone ? lookOf(tid, c.season).abbr : teamName(c, tid)}</span>}</td>
                     <td>{p.stats.gp}</td>
                     <td><b>{fmt(value(p, key), key)}</b></td>
                     {!phone && <td>{ovrOf(p)}</td>}

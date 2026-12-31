@@ -548,7 +548,8 @@ export function choreograph(input: ChoreoInput): { timeline: Timeline; end: Scen
 // 경기 시작 전: 센터 서클 주변에 선다
 export function tipOffScene(view: GameView): Scene {
   const players: ScenePlayer[] = [];
-  const around: Spot[] = [[-2.4, 0], [-3.5, 3.5], [-3.5, -3.5], [-1.6, 2.4], [-0.6, 0]];
+  // 다섯 명의 이름표(원 아래 한 줄)가 서로와 다른 원에 겹치지 않게 벌려 세운다: 센터만 원 안에서 마주 보고, 포워드는 서클 바깥 위아래, 가드는 뒤에
+  const around: Spot[] = [[-5.6, 2.2], [-5.6, -2.6], [-1.8, -4.2], [-1.8, 4.2], [-0.85, 0]];
   view.teams.forEach((t, side) => {
     const dir = attacksRight(side, 1) ? -1 : 1; // 자기 진영 쪽
     t.court.forEach((p, slot) => {

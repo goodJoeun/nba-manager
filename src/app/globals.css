@@ -25,6 +25,7 @@
   --a5: #43c6dd;
   --radius: 8px;
   --header-h: 62px;
+  --sat: env(safe-area-inset-top, 0px); /* 앱의 상태 표시줄 높이 (웹과 PC에서는 0). 위에 붙는 것은 이만큼 내려 붙인다 */
 }
 
 * { box-sizing: border-box; }
@@ -314,7 +315,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 .brief .lines li { padding: 5px 0; }
 .brief .lines li b { text-align: right; }
 @media (max-width: 700px) { .brief { grid-template-columns: minmax(0, 1fr); } }
-.match-side .feed > .feed-head { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 6px; padding: 4px 12px; border-bottom: 1px solid var(--line-soft); background: var(--panel); font-size: 11px; color: var(--faint); }
+.match-side .feed > .feed-head { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; padding: 4px 12px; border-bottom: 1px solid var(--line-soft); background: var(--panel); font-size: 11px; color: var(--faint); }
 .quarters { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .quarters th, .quarters td { padding: 4px 6px; text-align: center; border-bottom: 1px solid var(--line-soft); }
 .quarters th { color: var(--muted); font-weight: 600; font-size: 11.5px; }
@@ -470,8 +471,8 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
   .sb-team svg { display: none; }
 }
 .feed { display: grid; max-height: 520px; overflow-y: auto; font-size: 12.5px; }
-.feed > div { display: grid; grid-template-columns: 58px 46px minmax(0, 1fr); gap: 8px; padding: 5px 14px; border-bottom: 1px solid var(--line-soft); }
-.feed .t { color: var(--faint); font-variant-numeric: tabular-nums; }
+.feed > div { display: grid; grid-template-columns: 62px 58px minmax(0, 1fr); gap: 8px; padding: 5px 14px; border-bottom: 1px solid var(--line-soft); }
+.feed .t { color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .feed .mine { background: color-mix(in srgb, var(--club) 9%, transparent); }
 .feed .made { font-weight: 700; }
 .compare { display: grid; gap: 10px; }
@@ -596,7 +597,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 .match-side .side-live > .panel-b { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .match-side .side-live .seg button { padding: 4px 9px; font-size: 12px; }
 .match-side .feed { max-height: none; overflow: visible; }
-.match-side .feed > div { grid-template-columns: 50px 40px minmax(0, 1fr); gap: 6px; padding: 5px 12px; }
+.match-side .feed > div { grid-template-columns: 62px 58px minmax(0, 1fr); gap: 6px; padding: 5px 12px; }
 .match-side .empty { padding: 24px 12px; }
 .court-tactics { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line-soft); }
 .court-tactics > .controls { flex: 2 1 200px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -633,7 +634,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 }
 
 /* 경기 종료 창 */
-.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 0.55); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: calc(16px + var(--sat)) 16px 16px; background: rgb(0 0 0 / 0.55); }
 .modal {
   display: grid; gap: 14px; width: min(440px, 100%); padding: 22px;
   border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
@@ -804,7 +805,7 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
   .app.in-match .content { padding: 0 16px calc(230px + env(safe-area-inset-bottom, 0px)); }
   .match { --sb-h: 66px; }
   .app.in-match .scorebar {
-    top: 0; height: var(--sb-h); margin: 0 -16px; padding: 6px 12px; overflow: hidden;
+    top: var(--sat); height: var(--sb-h); margin: 0 -16px; padding: 6px 12px; overflow: hidden;
     border-radius: 0; border-width: 0 0 1px; box-shadow: none;
   }
   .match .sb-team { gap: 6px; }
@@ -820,7 +821,7 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
   .match-main, .match-side, .match-grid, .match-grid > .stack, .court-panel, .court-panel > .panel-b { display: contents; }
   .court-panel > .panel-h { display: none; }
   .court-stick {
-    display: block; position: sticky; top: var(--sb-h); z-index: 11; margin: 0 -16px;
+    display: block; position: sticky; top: calc(var(--sat) + var(--sb-h)); z-index: 11; margin: 0 -16px;
     background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 6px 12px rgb(0 0 0 / 0.22);
   }
   .match-dock + .match-main .court-stick { margin-top: -14px; } /* 점수판 바로 아래에 붙인다 */
@@ -878,7 +879,7 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
    코트를 점수판과 조작 막대 사이에 탭과 함께 들어가는 높이로 줄이고, 고정을 풀어 내용과 같이 스크롤한다 */
 @media (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
   .court-stick { position: static; box-shadow: none; }
-  .app.in-match .fullcourt { max-height: calc(100dvh - var(--sb-h) - 108px - env(safe-area-inset-bottom, 0px)); min-height: 150px; }
+  .app.in-match .fullcourt { max-height: calc(100dvh - var(--sat) - var(--sb-h) - 108px - env(safe-area-inset-bottom, 0px)); min-height: 150px; }
   .app.in-match .content { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
 }
 
@@ -896,7 +897,7 @@ button, select, summary, label, [role="tab"], tr.click, li.click, .bench-row, .m
 .modal { margin-block: auto; }
 
 /* 표지와 전체 틀: 휴대폰 주소창이 접히고 펴질 때 높이가 맞게 */
-.app, .cover { min-height: 100dvh; }
+.app, .cover { min-height: calc(100dvh - var(--sat)); }
 
 /* 설명(title)을 눌러서 보는 풍선 */
 .touch-tip {
@@ -981,7 +982,7 @@ button, select, summary, label, [role="tab"], tr.click, li.click, .bench-row, .m
 /* 표지: 세로 화면. 그림을 감독 쪽으로 잘라 위를 채우고, 제목과 버튼은 엄지가 닿는 아래쪽에 모은다 */
 @media (max-aspect-ratio: 1/1) {
   .cover-inner {
-    display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: 100dvh;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: calc(100dvh - var(--sat));
     padding: 24px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   }
   .cover-title {

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { seasonLabel } from '@/game/nba/calendar';
 import { HONOR } from '@/game/nba/awards';
-import { leagueShort, realHistory, startSeasonOf } from '@/game/world/world';
+import { hasHistory, leagueShort, realHistory, realUntil, startSeasonOf } from '@/game/world/world';
 import {
   championsVsReal, draftOf, draftYears, everyone, honorCount, LEADER_KEYS, leaders, legendsVsReal, managedSeasons, managedTeam, myDraftees,
   PPG_MIN_GAMES, roundLabel, summaryName, teamAt, type Honors, type LeaderKey, type Person,
@@ -188,22 +188,23 @@ function Drafts({ S, act }: ViewProps) {
   const phone = usePhone();
   const years = draftYears(c).reverse();
   const year = years.includes(S.recordsYear ?? 0) ? S.recordsYear! : years[0];
-  if (!year) return <Panel title="드래프트"><p className="muted">1985년 드래프트가 끝나면 여기에 쌓입니다.</p></Panel>;
+  if (!year) return <Panel title="드래프트"><p className="muted">{c.season + 1}년 드래프트가 끝나면 여기에 쌓입니다.</p></Panel>;
   const people = everyone(c);
   const lines = draftOf(c, year, people);
   const mine = (teamId: string) => teamId === managedTeam(c, year);
+  const real = year <= realUntil(); // 팩에 실린 실제 드래프트다 (그 뒤와 가상 세계는 견줄 실제가 없다)
   return (
     <Panel title={`${year} 드래프트`} flush action={<Select style={{ width: 'auto' }} options={Object.fromEntries(years.map((y) => [y, `${y}`]))} value={year} onChange={(v) => act('recordsTab', 'draft', Number(v))} />}>
-      <p className="hint pad">실제 순위는 실제 역사에서 그 선수가 뽑힌 자리입니다(없으면 실제로는 지명되지 않았다). 경력은 이 세계의 것입니다.</p>
+      {real && <p className="hint pad">실제 순위는 실제 역사에서 그 선수가 뽑힌 자리입니다(없으면 실제로는 지명되지 않았다). 경력은 이 세계의 것입니다.</p>}
       <div className="table-wrap"><table className="data">
-        <thead><tr><th>순위</th><th className="l">구단</th><th className="l name">선수</th><th>실제</th>{!phone && <><th className="l">지금</th><th>시즌</th><th>평균 득점</th></>}<th>최고 종합</th>{!phone && <th className="l">상</th>}</tr></thead>
+        <thead><tr><th>순위</th><th className="l">구단</th><th className="l name">선수</th>{real && <th>실제</th>}{!phone && <><th className="l">지금</th><th>시즌</th><th>평균 득점</th></>}<th>최고 종합</th>{!phone && <th className="l">상</th>}</tr></thead>
         <tbody>
           {lines.map((d) => (
             <tr key={d.id} className={mine(d.teamId) ? 'me' : ''}>
               <td>{d.pick}{d.round > 1 && <span className="faint"> ({d.round}R)</span>}</td>
               <td className="l"><span className="row"><Crest id={d.teamId} season={year - 1} size={16} />{!phone && teamAt(d.teamId, year - 1)}</span>{d.from && !phone && <span className="faint"> ({teamAt(d.from, year - 1)}의 지명권)</span>}</td>
               <td className="l name"><Who id={d.who ? d.id : undefined} name={d.who ? nameOf(d.who, S.nameStyle) : d.name} act={act} /></td>
-              <td>{d.realPick ?? <span className="faint">-</span>}</td>
+              {real && <td>{d.realPick ?? <span className="faint">-</span>}</td>}
               {!phone && <><td className="l muted">{d.who ? statusOf(c, d.who) : '리그를 떠남'}</td><td>{d.who?.seasons ?? 0}</td><td>{d.who ? perGame(d.who.pts, d.who.gp) : '-'}</td></>}
               <td>{d.who?.peakOvr ?? '-'}</td>
               {!phone && <td className="l muted">{d.who ? honorsShort(d.who) : ''}</td>}
@@ -220,6 +221,7 @@ function Drafts({ S, act }: ViewProps) {
 function Teams({ S }: ViewProps) {
   const c = S.career;
   const phone = usePhone();
+  const history = hasHistory(); // 가상 세계에는 견줄 실제 우승이 없다
   const real = championsVsReal(c);
   const realOf = new Map(real.teams.map((t) => [t.id, t.real]));
   const ids = [...new Set(c.history.flatMap((h) => h.standings.map((x) => x.teamId)))];
@@ -234,14 +236,14 @@ function Teams({ S }: ViewProps) {
   if (!rows.length) return <Panel title="구단별 기록"><p className="muted">아직 끝난 시즌이 없습니다.</p></Panel>;
   return (
     <Panel title="구단별 기록 (이 세계)" flush>
-      <p className="hint pad">실제 우승은 이 세계가 치른 시즌({real.rows.length}시즌)에 실제 역사에서 그 구단이 한 우승입니다.</p>
-      <div className="table-wrap"><table className="data">
-        <thead><tr><th className="l">구단</th><th>우승</th><th>실제 우승</th><th>파이널</th><th>플레이오프</th>{!phone && <><th>승률</th><th className="l">최고 성적</th></>}</tr></thead>
+      {history && <p className="hint pad">실제 우승은 이 세계가 치른 시즌({real.rows.length}시즌)에 실제 역사에서 그 구단이 한 우승입니다.</p>}
+      <div className="table-wrap"><table className="data fit">
+        <thead><tr><th className="l">구단</th><th>우승</th>{history && <th>실제 우승</th>}<th>파이널</th><th>플레이오프</th>{!phone && <><th>승률</th><th className="l">최고 성적</th></>}</tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className={r.id === c.userTeamId ? 'me' : ''}>
               <td className="l"><TeamCell id={r.id} season={c.season} size={16} /></td>
-              <td><b>{r.titles || ''}</b></td><td className="muted">{realOf.get(r.id) || ''}</td>
+              <td><b>{r.titles || ''}</b></td>{history && <td className="muted">{realOf.get(r.id) || ''}</td>}
               <td>{r.finals || ''}</td><td>{r.playoffs}<span className="faint">/{r.seasons}</span></td>
               {!phone && <><td>{(r.wins / Math.max(1, r.wins + r.losses)).toFixed(3).replace(/^0/, '')}</td><td className="l">{r.best.wins}승 {r.best.losses}패 <span className="faint">{seasonLabel(r.best.season)}</span></td></>}
             </tr>
@@ -290,6 +292,7 @@ function Summary({ S, act }: ViewProps) {
   const champs = championsVsReal(c);
   const legends = legendsVsReal(c, people);
   const draftees = myDraftees(c, people);
+  const realDraft = draftees.some((d) => d.year <= realUntil()); // 실제 드래프트에서 뽑은 선수가 있다
   const total = ms.reduce((s, m) => ({ w: s.w + m.wins, l: s.l + m.losses }), { w: 0, l: 0 });
   const count = (f: (round: number) => boolean) => ms.filter((m) => f(m.round ?? 0)).length;
   // 맡은 구단을 이어진 시즌끼리 묶는다
@@ -335,15 +338,15 @@ function Summary({ S, act }: ViewProps) {
       <Panel title="내가 뽑은 선수들" flush>
         {draftees.length ? (
           <div className="table-wrap"><table className="data">
-            <thead><tr><th className="l">드래프트</th><th className="l name">선수</th><th>실제</th>{!phone && <><th className="l">지금</th><th>경기</th><th>평균 득점</th></>}<th>최고 종합</th>{!phone && <th>실제 전성기</th>}{!phone && <th className="l">상</th>}</tr></thead>
+            <thead><tr><th className="l">드래프트</th><th className="l name">선수</th>{realDraft && <th>실제</th>}{!phone && <><th className="l">지금</th><th>경기</th><th>평균 득점</th></>}<th>최고 종합</th>{!phone && realDraft && <th>실제 전성기</th>}{!phone && <th className="l">상</th>}</tr></thead>
             <tbody>
               {draftees.map((d) => (
                 <tr key={d.id}>
                   <td className="l">{d.year} · {d.pick}순위</td>
                   <td className="l name"><Who id={d.who ? d.id : undefined} name={d.who ? nameOf(d.who, S.nameStyle) : d.name} act={act} /></td>
-                  <td>{d.realPick ?? <span className="faint">-</span>}</td>
+                  {realDraft && <td>{d.realPick ?? <span className="faint">-</span>}</td>}
                   {!phone && <><td className="l muted">{d.who ? statusOf(c, d.who) : '리그를 떠남'}</td><td>{d.who?.gp ?? 0}</td><td>{d.who ? perGame(d.who.pts, d.who.gp) : '-'}</td></>}
-                  <td><b>{d.who?.peakOvr ?? '-'}</b></td>{!phone && <td className="muted">{d.who?.real?.peak ?? '-'}</td>}
+                  <td><b>{d.who?.peakOvr ?? '-'}</b></td>{!phone && realDraft && <td className="muted">{d.who?.real?.peak ?? '-'}</td>}
                   {!phone && <td className="l muted">{d.who ? honorsShort(d.who) : ''}</td>}
                 </tr>
               ))}

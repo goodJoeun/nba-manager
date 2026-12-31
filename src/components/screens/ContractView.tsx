@@ -166,7 +166,7 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
                     {e ? <span><span className="muted">연장 합의</span> <b className="good">{e.years}년 {money(next, e.salary)}</b></span> : <>
                     <span title="시즌이 끝날 때의 기량과 나이로 다시 매긴다. 이것은 리그의 어림이다"><span className="muted">요구 연봉 어림</span> <b>{money(next, askNextOf(p))}</b></span>
                     {choice === 'keep' && share !== 1 && <span><span className="muted">부를 연봉</span> <b>{money(next, askNextOf(p) * share)}</b></span>}
-                    <span title={o.restricted ? '신인 계약이 끝났거나 1987년까지는 구단이 붙잡으면 남습니다 (제한적 FA)' : '팀 성적, 구단 수준, 뛸 자리와 그 시대의 이적 활발함으로 정해집니다. 높여 부르면 덜 떠납니다'}>
+                    <span title={o.restricted ? `${next <= 1987 ? '신인 계약이 끝났거나 1987년까지는' : '신인 계약이 끝난 선수는'} 구단이 붙잡으면 남습니다 (제한적 FA)` : '팀 성적, 구단 수준, 뛸 자리와 그 시대의 이적 활발함으로 정해집니다. 높여 부르면 덜 떠납니다'}>
                       <span className="muted">남을 마음</span> <b className={o.stay >= 0.85 ? 'good' : o.stay < 0.6 ? 'bad' : ''}>{o.restricted ? '제한적 FA' : pct(o.stay)}</b>
                     </span>
                     {choice === 'keep' && share < 1 && (

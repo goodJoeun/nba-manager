@@ -9,6 +9,8 @@ const config: CapacitorConfig = {
   appName: 'BASKETBALL MANAGER',
   webDir: 'out',
   android: { backgroundColor: '#090c13' },
+  // 화면이 늘 어두우므로 기기의 밝은·어두운 테마와 상관없이 상태 표시줄의 시계와 아이콘을 밝은 색으로 둔다 (DARK = 어두운 바탕에 밝은 글자)
+  plugins: { SystemBars: { style: 'DARK', initialViewportFitValueHint: 'cover' } },
 };
 
 export default config;

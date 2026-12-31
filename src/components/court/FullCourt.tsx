@@ -153,6 +153,10 @@ export default function FullCourt({ anim, scene, colors, labels, faces, mySide, 
   };
   // 이름표 아래에 다른 선수가 있으면 이름표를 위로 올린다
   const crowdedBelow = (p: ScenePlayer) => shown.some((q) => q !== p && Math.abs(q.x - p.x) < gap * 1.8 && q.y - p.y > 0 && q.y - p.y < gap * 1.3);
+  // 상대가 우리 선수 바로 옆에 붙어 있으면 상대의 이름표를 위로 올려 한 줄에서 겹치지 않게 한다 (위에 다른 선수가 있으면 그대로 둔다)
+  const besideMine = (p: ScenePlayer) => p.side !== mySide
+    && shown.some((q) => q.side === mySide && Math.abs(q.x - p.x) < gap * 2.2 && Math.abs(q.y - p.y) < 0.6)
+    && !shown.some((q) => q !== p && Math.abs(q.x - p.x) < gap * 1.8 && p.y - q.y > 0.6 && p.y - q.y < gap * 2.2);
   // 우리 선수를 나중에 그려 위에 오게 한다 (지시·교체는 우리 선수를 누른다)
   const order = [...shown].sort((a, b) => Number(a.side === mySide) - Number(b.side === mySide));
 
@@ -172,7 +176,7 @@ export default function FullCourt({ anim, scene, colors, labels, faces, mySide, 
           <g
             key={p.id}
             transform={`translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})`}
-            className={`dot ${press ? 'pick' : ''} ${selected === p.id ? 'sel' : ''} ${hasBall ? 'hold' : ''} ${crowdedBelow(p) ? 'up' : ''}`}
+            className={`dot ${press ? 'pick' : ''} ${selected === p.id ? 'sel' : ''} ${hasBall ? 'hold' : ''} ${crowdedBelow(p) || besideMine(p) ? 'up' : ''}`}
             onClick={press}
           >
             {/* 손가락으로 누르기 쉽게 보이는 원보다 넓은 터치 영역 */}

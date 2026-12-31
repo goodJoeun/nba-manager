@@ -304,7 +304,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 
 /* ---------- 학교 선택 화면 ----------
    위에서부터 제목 띠, 현 탭, 가운데 선으로 나뉜 두 칸(왼쪽 로고 격자 · 오른쪽 고른 학교), 아래 띠. */
-.pick { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.pick { display: flex; flex-direction: column; min-height: 100vh; min-height: calc(100dvh - var(--sat)); }
 .pick-top, .pick-foot { background: rgb(5 8 16 / 0.62); }
 .pick-top { position: relative; display: grid; place-items: center; padding: 18px 16px; border-bottom: 1px solid var(--line-soft); }
 .pick-back { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); }
@@ -407,7 +407,7 @@ input[type='checkbox'] { accent-color: var(--club); }
    내용 칸의 여백을 없애고 머리띠 아래를 꽉 채운다. 표는 그 안에서만 스크롤하고, 머리글·이름 칸·아래 합계 줄은 붙어 있다. */
 .content:has(> .sheet) {
   display: flex; flex-direction: column; padding: 0;
-  height: calc(100vh - var(--header-h, 62px)); height: calc(100dvh - var(--header-h, 62px));
+  height: calc(100vh - var(--header-h, 62px)); height: calc(100dvh - var(--sat) - var(--header-h, 62px));
 }
 .content:has(> .sheet) > .day-note { flex: none; max-width: none; margin: 10px 14px; }
 .sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #070a11; }
@@ -478,7 +478,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 @media (max-width: 860px) {
   /* 휴대폰: 아래에 고정된 메뉴 위까지만 채운다 */
   .content:has(> .sheet) {
-    height: calc(100dvh - var(--header-h, 62px) - var(--dock-h, 118px)); padding: 0;
+    height: calc(100dvh - var(--sat) - var(--header-h, 62px) - var(--dock-h, 118px)); padding: 0;
   }
   .sheet-bar { padding: 8px 12px; }
   .sheet-title .muted { display: none; }
@@ -496,7 +496,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 /* ---------- 경기 결과 화면 ----------
    위에 최종 점수 띠, 탭, 가운데 기록 표, 맨 아래에 붙어 있는 이동 버튼. */
 .content:has(> .result) { padding: 0; }
-.result { display: flex; flex-direction: column; min-height: calc(100vh - var(--header-h, 62px)); min-height: calc(100dvh - var(--header-h, 62px)); background: #070a11; }
+.result { display: flex; flex-direction: column; min-height: calc(100vh - var(--header-h, 62px)); min-height: calc(100dvh - var(--sat) - var(--header-h, 62px)); background: #070a11; }
 .rs-head {
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 28px;
   padding: 22px 24px 18px; border-bottom: 1px solid var(--line-soft);
@@ -546,7 +546,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 .rs-share > span { display: inline-block; width: 70px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--panel-3); overflow: hidden; vertical-align: middle; }
 .rs-share > span > i { display: block; height: 100%; background: var(--info); }
 .rs-log { max-height: none; }
-.rs-log > div { display: grid; grid-template-columns: 62px 52px minmax(0, 1fr); gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.rs-log > div { display: grid; grid-template-columns: 62px 58px minmax(0, 1fr); gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
 .rs-log > div.mine { background: color-mix(in srgb, var(--club) 9%, transparent); }
 .rs-log > div.q-start { border-top: 2px solid var(--line); }
 .rs-log .t { color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -575,7 +575,7 @@ input[type='checkbox'] { accent-color: var(--club); }
   .rs-panel > header { padding: 8px 12px; }
   .rs-table { font-size: 13px; }
   .rs-table td { height: 42px; }
-  .rs-log > div { grid-template-columns: 56px 46px minmax(0, 1fr); padding: 8px 12px; font-size: 13.5px; }
+  .rs-log > div { grid-template-columns: 62px 58px minmax(0, 1fr); padding: 8px 12px; font-size: 13.5px; }
   .rs-cta { flex-direction: column-reverse; align-items: stretch; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
   .rs-go { min-width: 0; }
 }
@@ -1118,6 +1118,23 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .lines.series li > span:last-child { justify-content: flex-end; }
 .lines.series .win { font-weight: 700; }
 .lines.series .row b { margin-left: 4px; }
+/* 휴대폰: 두 구단을 위아래로 놓고 이긴 수를 오른쪽에 맞춘다 (나란히 놓으면 긴 구단 이름에서 문장·이름·점수가 제각각 줄을 바꾼다) */
+@media (max-width: 860px) {
+  .lines.series li { grid-template-columns: minmax(0, 1fr) 32px; gap: 0 12px; padding: 8px 0; }
+  .lines.series li > .row { grid-column: 1; flex-wrap: nowrap; justify-content: flex-start; min-width: 0; }
+  .lines.series li > .muted { grid-area: 1 / 2 / span 2; text-align: right; }
+  .lines.series .row .name-link { min-width: 0; padding-block: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lines.series .row b { margin-left: auto; font-variant-numeric: tabular-nums; }
+}
+/* 휴대폰 표(일정·리그 리더): 옆으로 밀지 않아도 마지막 칸까지 보이게, 긴 이름은 줄을 바꾼다 */
+@media (max-width: 860px) {
+  .data.fit th, .data.fit td { padding-inline: 6px; }
+  .data.fit th:first-child, .data.fit td:first-child { padding-left: 12px; }
+  .data.fit th:last-child, .data.fit td:last-child { padding-right: 12px; }
+  .data.fit td.name, .data.fit td .row { white-space: normal; }
+  .data.fit td .row .name-link { min-width: 0; margin-block: -10px; line-height: 1.35; } /* 누르는 높이(위아래 10px)는 두고 줄 높이만 줄인다 */
+  .data.fit td .row > svg, .data.fit td .row > img { flex: none; }
+}
 .profile-nav { margin-bottom: 8px; }
 /* 표지 · Tip-Off */
 .cover { background: #091524; }
@@ -1421,7 +1438,9 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 }
 
 /* 앱(노치·제스처 막대): viewport-fit=cover로 화면 끝까지 그리므로 위와 옆의 안전 여백을 둔다 (아래는 각 화면이 이미 둔다) */
-body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+body { padding-top: var(--sat); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+/* 화면을 내렸을 때 내용이 상태 표시줄의 시계와 겹치지 않게 그 자리를 덮는다 */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat); z-index: 45; background: #090c13; pointer-events: none; }
 
 /* 접근성 (NBA_PLAN 15절 6단계) */
 /* 기기에서 '움직임 줄이기'를 켰으면 화면 전체의 애니메이션과 전환을 거의 없앤다 (군데군데 끈 것에 더해, 빠진 곳이 없게) */
@@ -1478,10 +1497,10 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-i
   .app.in-match .content { padding-left: calc(var(--court-w) + 12px); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   .app.in-match .scorebar { margin-left: calc(-1 * var(--court-w) - 12px); }
   .match .court-stick, .match-dock + .match-main .court-stick {
-    position: fixed; top: var(--sb-h); left: 0; width: var(--court-w); margin: 0;
+    position: fixed; top: calc(var(--sat) + var(--sb-h)); left: 0; width: var(--court-w); margin: 0;
     border-right: 1px solid var(--line); box-shadow: none;
   }
-  .app.in-match .fullcourt { max-height: calc(100dvh - var(--sb-h) - 106px - env(safe-area-inset-bottom, 0px)); min-height: 120px; }
+  .app.in-match .fullcourt { max-height: calc(100dvh - var(--sat) - var(--sb-h) - 106px - env(safe-area-inset-bottom, 0px)); min-height: 120px; }
 }
 
 /* ---------- PC 조작 다듬기 (docs/USABILITY_PLAN.md 3.2절) ---------- */
@@ -1580,7 +1599,7 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-i
   .app-header .club { flex: 0 0 auto; }
   .app-header .hdr-date { flex: 1 1 auto; }
   /* 트레이드의 '보낼 것 / 받을 것 / 이 제안': 목록을 내려도 위에 붙어 있다 */
-  .trade-parts { position: sticky; top: 0; z-index: 4; margin: 0 -12px; padding: 6px 12px; background: var(--bg); }
+  .trade-parts { position: sticky; top: var(--sat); z-index: 4; margin: 0 -12px; padding: 6px 12px; background: var(--bg); }
   .trade-parts .seg { display: flex; }
   .trade-parts .seg button { flex: 1 1 0; }
   /* 트레이드의 선수 줄: 두 줄(이름, 포지션·나이·계약)이라 위아래 여백을 줄인다 */

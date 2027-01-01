@@ -7,7 +7,7 @@ import { ballLabel } from '@/game/nba/ball';
 import { GOAL_LABEL, goalFor } from '@/game/nba/owner';
 import { SLOTS } from '@/state/useGame';
 import type { Act, GameState } from '@/state/useGame';
-import { Attr, Icon, PosBadge, Seg, usePhone } from '@/components/shared/ui';
+import { Attr, Icon, PHONE_QUERY, PosBadge, Seg, usePhone } from '@/components/shared/ui';
 import { Crest, clubVarsOf } from '@/components/shared/crest';
 import { nameOf, ro } from '@/components/shared/nba';
 import { seasonLabel } from '@/game/nba/calendar';
@@ -40,7 +40,7 @@ export default function StartView({ S, act }: { S: GameState; act: Act }) {
   useEffect(() => {
     if (!picked) return;
     startRef.current?.focus({ preventScroll: true });
-    if (window.matchMedia('(max-width: 860px)').matches) detailRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (window.matchMedia(PHONE_QUERY).matches) detailRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [picked]);
 
   // 키보드: 화살표로 문장 사이를 옮겨 다니고(Enter로 고른다), Esc는 '다시 고르기'다. 들어오면 첫 구단에 초점을 둔다

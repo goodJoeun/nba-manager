@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, type ComponentType } from 'react';
-import { exitApp, listenBack, onPause } from '@/platform';
+import { useEffect, useLayoutEffect, useRef, type ComponentType } from 'react';
+import { exitApp, listenBack, measureTextZoom, onPause, platformKind } from '@/platform';
 import { installErrorLog } from '@/platform/errors';
 import ScreenGuard from './shared/ScreenGuard';
 import { useGame } from '@/state/useGame';
@@ -26,7 +26,7 @@ import OffseasonView from './screens/OffseasonView';
 import TradeView from './screens/TradeView';
 import ContractView from './screens/ContractView';
 import PlayerView from './screens/PlayerView';
-import MatchView from './screens/MatchView';
+import MatchView, { leaveLiveMatch } from './screens/MatchView';
 import TouchTips from './layout/TouchTips';
 import { askConfirm, ConfirmHost } from './shared/confirm';
 
@@ -50,6 +50,7 @@ const isPlaying = (S: GameState): S is PlayingState => S.career !== null;
 
 export default function Game() {
   const { S, act } = useGame();
+  useLayoutEffect(measureTextZoom, []); // 첫 화면을 그리기 전에
   // Android의 뒤로 가기 버튼: 열린 창은 Esc처럼 닫고(platform listenBack), 아무 창도 없으면 한 화면 위로 올라간다. 표지에서는 끝낼지 묻는다
   const latest = useRef({ S, act });
   latest.current = { S, act };
@@ -63,14 +64,20 @@ export default function Game() {
         else act(S.stage === 'editor' || S.stage === 'new' ? 'worlds' : 'title');
         return;
       }
-      if (S.match) return; // 경기 화면은 Esc를 스스로 받는다
+      if (S.match) { leaveLiveMatch(S as PlayingState, act); return; } // 경기 안의 창은 경기 화면이 Esc로 먼저 닫는다
       if (S.playerId || S.teamId || S.messageId) act('screen', S.screen);
       else if (S.screen !== 'home') act('screen', 'home');
       else void askConfirm('표지로 나갈까요?', { detail: '게임은 저장됩니다.', ok: '표지로' }).then((yes) => { if (yes) latest.current.act('menu'); });
     }).then((f) => { off = f; });
-    // 앱이 뒤로 가면(다른 앱, 화면 꺼짐) 진행 중인 게임과 경기를 바로 저장한다
+    // 앱이 뒤로 가면(다른 앱, 화면 꺼짐) 진행 중인 게임을 바로 저장한다. 보고 있지 않은 동안 경기가 흘러가지 않게 경기도 멈춘다
+    // (Steam은 다른 창에 가려지기만 해도 숨은 것으로 치므로 멈추지 않는다)
     let offPause = () => {};
-    void onPause(() => { if (latest.current.S.career) latest.current.act('saveNow'); }).then((f) => { offPause = f; });
+    void onPause(() => {
+      const { S, act } = latest.current;
+      if (!S.career) return;
+      if (S.match?.playing && platformKind() !== 'electron') act('pause');
+      act('saveNow');
+    }).then((f) => { offPause = f; });
     return () => { off(); offPause(); };
   }, []);
   if (!isPlaying(S)) {

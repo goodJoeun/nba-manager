@@ -25,6 +25,7 @@
   --a5: #43c6dd;
   --radius: 8px;
   --header-h: 62px;
+  --tz: 1; /* 기기의 글씨 크기 설정이 글씨에 곱하는 배율 (platform measureTextZoom) */
   --sat: env(safe-area-inset-top, 0px); /* 앱의 상태 표시줄 높이 (웹과 PC에서는 0). 위에 붙는 것은 이만큼 내려 붙인다 */
 }
 
@@ -102,7 +103,7 @@ p { margin: 0; }
 
 .content { min-width: 0; padding: 18px 22px 48px; }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .app-header { position: static; flex-wrap: wrap; gap: 10px; padding: 10px 16px; background: linear-gradient(120deg, var(--club), color-mix(in srgb, var(--club) 25%, var(--panel)) 70%); }
   .hdr-date { padding-left: 0; border-left: 0; }
@@ -211,6 +212,7 @@ select {
 .panel-h h2 { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
 /* 제목 옆 안내가 길어도 제목('선수 명단' 등)은 한 줄을 지키고, 안내 쪽이 줄어 여러 줄로 간다 */
 .panel-h > h2 { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) { .panel-h > h2 { max-width: 100%; white-space: normal; } } /* 칸보다 긴 제목만 접힌다 */
 .panel-h > h2 ~ * { min-width: 0; }
 .panel-h > h2 + .hint { text-align: right; }
 .panel-b { display: grid; gap: 12px; align-content: start; padding: 14px; }
@@ -282,7 +284,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 .cond > i.low { background: var(--bad); }
 .cond.wide { width: 100%; height: 8px; }
 
-.pos { display: inline-block; min-width: 28px; padding: 1px 5px; border-radius: 4px; font-size: 11px; font-weight: 800; text-align: center; color: #fff; }
+.pos { display: inline-block; white-space: nowrap; min-width: 28px; padding: 1px 5px; border-radius: 4px; font-size: 11px; font-weight: 800; text-align: center; color: #fff; }
 .pos.p1 { background: #3a72c4; }
 .pos.p2 { background: #24909f; }
 .pos.p3 { background: #3c8f54; }
@@ -315,7 +317,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 .brief .lines li { padding: 5px 0; }
 .brief .lines li b { text-align: right; }
 @media (max-width: 700px) { .brief { grid-template-columns: minmax(0, 1fr); } }
-.match-side .feed > .feed-head { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; padding: 4px 12px; border-bottom: 1px solid var(--line-soft); background: var(--panel); font-size: 11px; color: var(--faint); }
+.match-side .feed > .feed-head { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: calc(62px * var(--tz)) minmax(0, 1fr); gap: 6px; padding: 4px 12px; border-bottom: 1px solid var(--line-soft); background: var(--panel); font-size: 11px; color: var(--faint); }
 .quarters { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .quarters th, .quarters td { padding: 4px 6px; text-align: center; border-bottom: 1px solid var(--line-soft); }
 .quarters th { color: var(--muted); font-weight: 600; font-size: 11.5px; }
@@ -402,7 +404,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 .msg-view h3 { font-size: 12px; color: var(--muted); font-weight: 700; }
 .msg-view .panel { border-color: var(--line-soft); }
 .msg-back { display: none; justify-self: start; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .inbox { grid-template-columns: minmax(0, 1fr); }
   .inbox.has-sel .msg-list { display: none; }
   .inbox:not(.has-sel) .msg-view { display: none; }
@@ -471,7 +473,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
   .sb-team svg { display: none; }
 }
 .feed { display: grid; max-height: 520px; overflow-y: auto; font-size: 12.5px; }
-.feed > div { display: grid; grid-template-columns: 62px 58px minmax(0, 1fr); gap: 8px; padding: 5px 14px; border-bottom: 1px solid var(--line-soft); }
+.feed > div { display: grid; grid-template-columns: calc(62px * var(--tz)) calc(58px * var(--tz)) minmax(0, 1fr); gap: 8px; padding: 5px 14px; border-bottom: 1px solid var(--line-soft); }
 .feed .t { color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .feed .mine { background: color-mix(in srgb, var(--club) 9%, transparent); }
 .feed .made { font-weight: 700; }
@@ -597,7 +599,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
 .match-side .side-live > .panel-b { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .match-side .side-live .seg button { padding: 4px 9px; font-size: 12px; }
 .match-side .feed { max-height: none; overflow: visible; }
-.match-side .feed > div { grid-template-columns: 62px 58px minmax(0, 1fr); gap: 6px; padding: 5px 12px; }
+.match-side .feed > div { grid-template-columns: calc(62px * var(--tz)) calc(58px * var(--tz)) minmax(0, 1fr); gap: 6px; padding: 5px 12px; }
 .match-side .empty { padding: 24px 12px; }
 .court-tactics { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line-soft); }
 .court-tactics > .controls { flex: 2 1 200px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -608,7 +610,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
   .match-side .side-live { flex: none; height: 320px; }
 }
 .fullcourt .caption { fill: var(--text); font-size: 0.72px; font-weight: 800; text-anchor: middle; letter-spacing: 0.02em; }
-@media (max-width: 700px), (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+@media (max-width: 700px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* 휴대폰(가로로 눕혀 코트가 작아진 때도): 선수 원과 이름을 손가락으로 고를 수 있는 크기로 키운다 */
   .fullcourt .body { r: 0.78px; }
   .fullcourt .face { transform: scale(1.77); }
@@ -623,13 +625,13 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-varia
   position: sticky; top: var(--header-h); z-index: 12;
   box-shadow: 0 -18px 0 var(--bg), 0 8px 18px rgb(0 0 0 / 0.28); /* 위 여백을 가려 아래 내용이 비치지 않게 */
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .app.in-match .scorebar { top: 0; padding: 10px 12px; box-shadow: 0 -14px 0 var(--bg), 0 6px 14px rgb(0 0 0 / 0.28); }
   .app.in-match .sb-team .meta { display: none; }
 }
 
 /* 경기 화면: 코트를 화면 높이에 맞춰 전술과 함께 한 화면에 보이게 한다 */
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   .app.in-match .fullcourt { max-height: calc(100vh - var(--header-h) - 300px); min-height: 240px; }
 }
 
@@ -729,7 +731,7 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
 .first-steps span { font-size: 12px; color: var(--muted); }
 .nav-guide, .nav-reset { font-size: 12px; font-weight: 500; }
 .nav-guide { margin-top: 8px; }
-@media (max-width: 860px) { .nav-guide { margin-top: 0; } }
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) { .nav-guide { margin-top: 0; } }
 
 /* 세이브 칸 */
 .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
@@ -775,7 +777,7 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
 .dock, .more-btn, .match-tabs { display: none; }
 .fullcourt .hit { fill: transparent; }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* '계속' 버튼과 메뉴는 화면 아래에 고정한다 */
   .hdr-act, .sidebar { display: none; }
   .app-header { flex-wrap: nowrap; min-height: 0; padding: 8px 16px; }
@@ -787,8 +789,9 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
   }
   .dock-act { display: flex; gap: 8px; padding: 8px 12px 4px; }
   .dock-act .btn { min-height: 48px; }
-  .dock-act .btn.continue { flex: 1; min-width: 0; }
-  .dock-act .btn.continue small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  /* 좁은 화면이나 큰 글씨에서는 옆 버튼의 글을 두 줄로 접고, 가장 자주 누르는 진행 버튼의 글은 자르지 않는다 */
+  .dock-act .btn.continue { flex: 1 0 auto; max-width: 100%; }
+  .dock-act .btn.ghost { flex: 0 1 auto; min-width: 0; line-height: 1.25; white-space: normal; word-break: keep-all; }
   .tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .tabbar button {
     position: relative; display: grid; justify-items: center; align-content: center; gap: 2px;
@@ -877,7 +880,7 @@ table.data tr.picked { background: color-mix(in srgb, var(--club) 10%, transpare
 
 /* 경기 화면: 높이가 낮은 가로 휴대폰. 코트가 화면보다 높아서 고정해 두면 아래 절반이 가리고 탭에 닿을 수 없다.
    코트를 점수판과 조작 막대 사이에 탭과 함께 들어가는 높이로 줄이고, 고정을 풀어 내용과 같이 스크롤한다 */
-@media (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+@media (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .court-stick { position: static; box-shadow: none; }
   .app.in-match .fullcourt { max-height: calc(100dvh - var(--sat) - var(--sb-h) - 108px - env(safe-area-inset-bottom, 0px)); min-height: 150px; }
   .app.in-match .content { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
@@ -908,7 +911,7 @@ button, select, summary, label, [role="tab"], tr.click, li.click, .bench-row, .m
 }
 .app.in-match ~ .touch-tip { bottom: calc(240px + env(safe-area-inset-bottom, 0px)); }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* 글자: 본문을 키우고, 11~12.5px로 고정돼 있던 보조 글자를 한 단계씩 올린다 */
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { font-size: 15px; }
@@ -1010,7 +1013,7 @@ button, select, summary, label, [role="tab"], tr.click, li.click, .bench-row, .m
 }
 
 /* 표지의 세이브 칸: 휴대폰에서는 아래에서 올라오는 창 */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .cover-sheet { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.62); }
   .cover-sheet .cover-slots {
     width: min(100%, 520px); max-height: 86dvh; overflow-y: auto; gap: 8px; padding: 4px 14px calc(14px + env(safe-area-inset-bottom, 0px));
@@ -1062,7 +1065,7 @@ button, select, summary, label, [role="tab"], tr.click, li.click, .bench-row, .m
 .photo-nav { padding: 10px 18px 16px; gap: 8px; }
 
 /* 선수 사진 크기: 내 선수 상세는 휴대폰에서 조금 작게, 다른 학교 선수 창은 휴대폰에서 화면을 덮지 않게 */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* 내 선수 상세: 사진 왼쪽, 이름·포지션 등 정보는 오른쪽, 능력치 요약은 그 아래 한 줄 */
   .profile-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px 14px; padding: 14px; }
   .profile-photo .portrait { width: 128px !important; height: 128px !important; }

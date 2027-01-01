@@ -49,7 +49,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .sidebar { background: linear-gradient(180deg, #111725, #0b1019); border-color: var(--line); }
 .nav-item { font-weight: 700; transition: background 0.12s, color 0.12s; }
 .nav-item.on { background: linear-gradient(90deg, var(--club), color-mix(in srgb, var(--club) 12%, transparent)); color: #fff; text-shadow: 0 1px 0 rgb(0 0 0 / 0.35); }
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   .nav-item.on { box-shadow: inset 4px 0 0 var(--gold); }
   .nav-item:hover:not(.on) { background: linear-gradient(90deg, var(--panel-3), transparent); }
 }
@@ -160,7 +160,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 .sb-score { color: #fff; text-shadow: 0 0 20px rgb(255 255 255 / 0.28), 0 2px 0 rgb(0 0 0 / 0.6); }
 .sb-mid .clock { color: var(--gold); letter-spacing: 0.04em; text-shadow: 0 0 14px rgb(255 201 60 / 0.5); }
 .sb-mid .q { color: #c9d2e0; letter-spacing: 0.04em; }
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   .sb-mid { padding: 5px 16px; border: 1px solid #2a3348; border-radius: 6px; background: #000; box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.8); }
   /* 재생/일시정지 글자가 바뀌어도 옆 버튼이 밀리지 않게 */
   .controls-bar .play-btn { min-width: 118px; justify-content: center; }
@@ -181,7 +181,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 }
 .deny-pick .dp-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deny-pick .btn { flex: none; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .court-tactics { grid-template-columns: minmax(0, 1fr); }
   .court-tactics .deny-pick { flex-wrap: wrap; }
   .deny-pick .dp-text { white-space: normal; }
@@ -189,7 +189,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 
 /* 쿼터 사이 휴식 요약: 넓은 화면에서는 코트 위에 겹쳐 띄워 화면이 밀리지 않게 한다 */
 .break-over { display: none; }
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   .break-flow { display: none; }
   .court-panel { position: relative; }
   .break-over { display: block; position: absolute; left: 10px; right: 10px; top: 50px; z-index: 6; }
@@ -203,7 +203,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 .role-edit > div { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; }
 .role-edit > div > .hint { font-weight: 700; }
 .role-edit .seg button { padding: 4px 9px; font-size: 12px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .role-tags, .role-edit { padding-left: 14px; }
   .role-edit > div { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .role-edit .seg button { min-height: 36px; font-size: 13px; }
@@ -211,7 +211,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 
 /* 지시와 교체 창 안의 개인 지시 */
 .sub-sheet .role-edit { padding-left: 14px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* 좁은 화면: 전술 묶음 버튼의 글자가 잘리지 않게 이름표 칸을 줄이고 글자를 조금 좁힌다 */
   .tac-row { grid-template-columns: 34px minmax(0, 1fr); gap: 6px; }
   .tac-picks label { grid-template-columns: 68px minmax(0, 1fr); gap: 6px; white-space: nowrap; }
@@ -238,7 +238,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 
 /* 경기 종료 창: 이름표가 두 줄로 꺾이지 않게 한다. 좁은 화면에서는 이름표를 값 위에 올린다 */
 .modal .lines li > .muted { flex: none; white-space: nowrap; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .modal .lines li { flex-direction: column; align-items: flex-start; gap: 3px; }
   .modal .lines li > .muted { font-size: 12px; }
 }
@@ -276,7 +276,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 .pc-box small { font-size: 11px; color: var(--muted); }
 .pc-box b { font-variant-numeric: tabular-nums; }
 .pc-foot { gap: 8px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .tac-brief { display: block; margin-top: -2px; padding-left: 40px; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
   .tac-load { padding: 6px 0 0; border-top: 1px solid var(--line-soft); }
   .role-info { padding-left: 0; font-size: 12.5px; }
@@ -374,7 +374,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 .pick-save.ok { color: var(--good); }
 .pick-save.full { color: var(--bad); }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .pick-top { justify-items: stretch; gap: 4px; padding: 10px 12px 12px; }
   .pick-back { position: static; transform: none; justify-self: start; }
   .pick-brand h1 { font-size: 22px; }
@@ -475,7 +475,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 .gt .rank.top { color: var(--gold); }
 .gt td.hot { color: #fff; font-weight: 800; background: color-mix(in srgb, var(--club) 12%, transparent); }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* 휴대폰: 아래에 고정된 메뉴 위까지만 채운다 */
   .content:has(> .sheet) {
     height: calc(100dvh - var(--sat) - var(--header-h, 62px) - var(--dock-h, 118px)); padding: 0;
@@ -546,7 +546,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 .rs-share > span { display: inline-block; width: 70px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--panel-3); overflow: hidden; vertical-align: middle; }
 .rs-share > span > i { display: block; height: 100%; background: var(--info); }
 .rs-log { max-height: none; }
-.rs-log > div { display: grid; grid-template-columns: 62px 58px minmax(0, 1fr); gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.rs-log > div { display: grid; grid-template-columns: calc(62px * var(--tz)) calc(58px * var(--tz)) minmax(0, 1fr); gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
 .rs-log > div.mine { background: color-mix(in srgb, var(--club) 9%, transparent); }
 .rs-log > div.q-start { border-top: 2px solid var(--line); }
 .rs-log .t { color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -561,7 +561,7 @@ input[type='checkbox'] { accent-color: var(--club); }
 .rs-cta .btn { min-height: 44px; }
 .rs-go { min-width: 230px; justify-content: center; font-size: 15px; box-shadow: 0 0 26px color-mix(in srgb, var(--club) 55%, transparent); }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .app.in-match .content:has(> .result) { padding: 0; }
   .rs-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 8px; padding: 14px 12px; }
   .rs-mid { grid-column: 1 / -1; grid-row: 2; }
@@ -575,7 +575,7 @@ input[type='checkbox'] { accent-color: var(--club); }
   .rs-panel > header { padding: 8px 12px; }
   .rs-table { font-size: 13px; }
   .rs-table td { height: 42px; }
-  .rs-log > div { grid-template-columns: 62px 58px minmax(0, 1fr); padding: 8px 12px; font-size: 13.5px; }
+  .rs-log > div { grid-template-columns: calc(62px * var(--tz)) calc(58px * var(--tz)) minmax(0, 1fr); padding: 8px 12px; font-size: 13.5px; }
   .rs-cta { flex-direction: column-reverse; align-items: stretch; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
   .rs-go { min-width: 0; }
 }
@@ -585,11 +585,11 @@ input[type='checkbox'] { accent-color: var(--club); }
    1280px 이상  [홈 팀 | 코트·중계 | 원정 팀] 세 칸
    861~1279px   코트·중계를 위에 한 줄로, 그 아래에 두 팀을 나란히
    860px 이하   휴대폰 구성 (코트 아래를 탭으로 나눠 본다). d-only는 넓은 화면 전용, m-only는 휴대폰 전용 */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .d-only { display: none !important; }
   .match-center, .team-col { display: contents; } /* 휴대폰: 칸 묶음을 풀어 예전처럼 코트 아래에 탭별 내용이 이어지게 한다 */
 }
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   .m-only { display: none !important; }
   .page.match { max-width: none; }
   .match-main.match-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -619,7 +619,7 @@ input[type='checkbox'] { accent-color: var(--club); }
   }
   .team-col > .sub-sheet > .panel-b { flex: none; overflow: visible; }
 }
-@media (min-width: 861px) and (max-width: 1279px) {
+@media (min-width: 1001px) and (max-width: 1279px), (min-width: 861px) and (min-height: 500.02px) and (max-width: 1279px) {
   /* 중간 폭(태블릿·작은 노트북): 코트를 낮게 깔고 바로 아래에 두 팀 표를 나란히, 그 아래에 중계와 나머지를 둔다.
      칸 묶음(match-center, team-col)을 풀어 그 안의 것들을 순서대로 다시 놓는다 */
   .match-main.match-cols { position: relative; }
@@ -782,7 +782,7 @@ body { font-family: var(--font-ui); font-feature-settings: "ss05"; -webkit-font-
 .eyebrow, .rs-pill { font-size: 1.05em; }
 /* 표 머리글의 영문·숫자 */
 .gt thead th, .tb th, .qt th, .rs-quarters th { font-family: var(--font-num); font-size: 11.5px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .match .sb-score { font-size: 32px; }
   .match .sb-mid .clock { font-size: 23px; }
   .rs-score { font-size: 40px; }
@@ -796,7 +796,7 @@ i, em { font-style: normal; }
    넓은 화면에서 메뉴가 화면 맨 위부터 바닥까지 차지하고, 머리띠는 그 오른쪽에서 시작한다.
    메뉴 맨 위에 우리 학교를 두고, 항목은 넉넉한 간격의 흰 글씨로 둔다. */
 .side-club { display: none; }
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   .app:not(.in-match) { grid-template-columns: 224px minmax(0, 1fr); }
   .app:not(.in-match) > .app-header, .app:not(.in-match) > .content { grid-column: 2; }
   .app:not(.in-match) > .app-header .club { display: none; }
@@ -862,7 +862,7 @@ i, em { font-style: normal; }
 .sheet-title b { font-size: 16px; }
 .btn.continue .c-main { font-size: 15px; }
 .btn.continue small { font-size: 12px; opacity: 0.92; }
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   .btn.small { padding: 5px 11px; font-size: 12.5px; min-height: 30px; }
   .sheet-bar .seg button, .match-side .side-live .seg button, .rs-panel > header .seg button { padding: 6px 12px; font-size: 12.5px; }
   .bench-row .info-btn, .mu-line .btn { min-height: 28px; padding: 4px 10px; font-size: 12px; }
@@ -886,7 +886,7 @@ i, em { font-style: normal; }
 .badge { font-size: 12px; min-width: 20px; height: 20px; border-radius: 10px; }
 
 /* ---------- 휴대폰: 시즌 운영과 경기에 꼭 필요한 것만 ---------- */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* 받은 소식은 탭 대신 머리띠 오른쪽 아이콘 */
   .hdr-inbox {
     position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
@@ -966,7 +966,7 @@ i, em { font-style: normal; }
   .tour-hole, .tour-card { transition: none; animation: none; }
   .tour-dim { animation: none; }
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .tour-card p { font-size: 14.5px; }
   .tour-skip { min-height: 40px; padding-inline: 8px; font-size: 13.5px; }
 }
@@ -1035,7 +1035,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .court g.pick:focus { outline: none; }
 .court g.pick:focus-visible .dot { stroke: var(--gold); stroke-width: 3.5; }
 .modal:focus, .more-sheet:focus { outline: none; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .line-btn { min-height: 44px; }
 }
 
@@ -1047,8 +1047,11 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .speed-pick { display: inline-flex; align-items: center; gap: 6px; }
 .speed-pick small { font-size: 11px; color: var(--faint); white-space: nowrap; }
 .sub-hint b { color: var(--text); }
-@media (max-width: 860px) {
-  .match .bench-row.has-info { grid-template-columns: 30px minmax(0, 1fr) 46px 32px 24px auto; }
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
+  .match .bench-row.has-info { grid-template-columns: calc(30px * var(--tz)) minmax(0, 1fr) 46px calc(32px * var(--tz)) calc(24px * var(--tz)) auto; }
+  /* 긴 이름은 자르지 않고 두 줄로 (교체할 선수를 이름으로 알아본다) */
+  .match .bench-row .nm-text { flex-wrap: wrap; column-gap: 4px; row-gap: 0; line-height: 1.25; }
+  .match .bench-row .nm-name { white-space: normal; word-break: keep-all; }
 }
 .cond-cell .en { font-family: var(--font-num); }
 .cond-cell .en.green { color: var(--good); }
@@ -1103,7 +1106,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .cover-link { padding: 0; border: 0; background: none; color: rgb(255 255 255 / 0.8); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .cover-link:hover, .cover-link:focus-visible { color: #fff; }
 /* 낮은 화면(노트북 768px 등): 메뉴 끝의 보조 버튼 셋을 촘촘히 해서 '표지로 나가기'까지 스크롤 없이 보이게 한다 */
-@media (min-width: 861px) and (max-height: 860px) {
+@media (min-width: 1001px) and (max-height: 860px), (min-width: 861px) and (min-height: 500.02px) and (max-height: 860px) {
   .sidebar .nav-guide, .sidebar .nav-tour, .sidebar .nav-feedback, .sidebar .nav-reset { padding-block: 6px; }
   .sidebar .nav-guide { margin-top: 4px; }
   .sidebar .side-foot { padding-top: 10px; }
@@ -1119,7 +1122,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .lines.series .win { font-weight: 700; }
 .lines.series .row b { margin-left: 4px; }
 /* 휴대폰: 두 구단을 위아래로 놓고 이긴 수를 오른쪽에 맞춘다 (나란히 놓으면 긴 구단 이름에서 문장·이름·점수가 제각각 줄을 바꾼다) */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .lines.series li { grid-template-columns: minmax(0, 1fr) 32px; gap: 0 12px; padding: 8px 0; }
   .lines.series li > .row { grid-column: 1; flex-wrap: nowrap; justify-content: flex-start; min-width: 0; }
   .lines.series li > .muted { grid-area: 1 / 2 / span 2; text-align: right; }
@@ -1127,7 +1130,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .lines.series .row b { margin-left: auto; font-variant-numeric: tabular-nums; }
 }
 /* 휴대폰 표(일정·리그 리더): 옆으로 밀지 않아도 마지막 칸까지 보이게, 긴 이름은 줄을 바꾼다 */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .data.fit th, .data.fit td { padding-inline: 6px; }
   .data.fit th:first-child, .data.fit td:first-child { padding-left: 12px; }
   .data.fit th:last-child, .data.fit td:last-child { padding-right: 12px; }
@@ -1177,7 +1180,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .cover-art { height: 76dvh; background: linear-gradient(transparent 42%, #091524 100%), url('/tip-off.png') 77% top / cover no-repeat; }
   .cover-inner { padding: max(36dvh, 160px) 16px calc(16px + env(safe-area-inset-bottom)); }
   .cover-title { gap: 10px; }
-  .ct-logo { font-size: min(18vw, 10dvh); text-align: center; text-shadow: 0 4px 14px #030d1b; }
+  .ct-logo { font-size: calc(min(18vw, 10dvh) / var(--tz)); text-align: center; text-shadow: 0 4px 14px #030d1b; }
   .ct-sub { font-size: 14px; text-shadow: 0 2px 5px #030d1b; }
   .cover-menu:not(:has(.ci-crest)) > .cover-item { grid-column: 1 / -1; }
   .cover-item { border-radius: 4px; }
@@ -1187,7 +1190,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .cover-inner { padding: 48px 4vw 14px; }
   .sound-cover { top: 4px; left: 4vw; }
   .cover-title { gap: 8px; }
-  .ct-logo { font-size: min(9.5vw, 16vh); }
+  .ct-logo { font-size: calc(min(9.5vw, 16vh) / var(--tz)); }
   .cover-menu { align-self: end; }
 }
 /* 알림 띠 안의 아이콘과 표 안의 구단 이름(문장 + 이름)은 한 줄로 */
@@ -1196,10 +1199,10 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .notice > span { flex: 1; }
 /* 단추가 둘인 알림 띠 (실제 역사 구간이 끝났을 때의 결산 보기·이어서 하기): 휴대폰에서는 단추를 글 아래 한 줄로 */
 .notice-acts { display: flex; gap: 6px; flex: none; }
-@media (max-width: 860px) { .notice:has(> .notice-acts) { flex-wrap: wrap; } .notice > .notice-acts { width: 100%; justify-content: flex-end; } }
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) { .notice:has(> .notice-acts) { flex-wrap: wrap; } .notice > .notice-acts { width: 100%; justify-content: flex-end; } }
 .data td .row { flex-wrap: nowrap; white-space: nowrap; }
 /* 휴대폰 머리말: NBA 구단 이름은 길어서 줄을 바꾸지 않고 말줄임으로 자른다 */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .app-header .club { flex: 1 1 auto; min-width: 0; }
   .app-header .club > div, .app-header .hdr-date { min-width: 0; }
   .app-header .hdr-date { flex: 0 1 auto; }
@@ -1207,7 +1210,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
   .app-header .spacer { display: none; }
 }
 /* 드래프트 방(휴대폰): 이름 칸은 줄을 바꿔 평가 칸이 화면 안에 들게 한다 */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .data.draft-pool td.name { white-space: normal; min-width: 0; line-height: 1.35; }
   .data.draft-pool td:first-child .btn { padding: 4px 8px; }
   .data.draft-pool td:first-child, .data.draft-pool th:first-child { padding-left: 8px; padding-right: 4px; }
@@ -1217,7 +1220,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
    (일주일·끝까지·다음 경기에 더하면 '다음 경기'가 화면 밖으로 밀린다. 휴대폰에서는 홈의 다음 경기 칸에서 들어간다) */
 .versus .next-command { grid-column: 1 / -1; justify-content: center; gap: 10px; }
 .command-btn svg { width: 16px; height: 16px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .dock-act .command-btn { display: none; }
 }
 
@@ -1227,19 +1230,19 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .trade-list li.me { border-color: var(--club); }
 .trade-list li > div { display: grid; gap: 4px; min-width: 0; }
 .trade-list .muted { font-size: 13px; line-height: 1.45; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .trade-list li { grid-template-columns: 1fr; }
 }
 /* 오프시즌의 선수 이동 표: 휴대폰에서는 내용을 이름 아래 줄로 내리고 줄바꿈을 허용한다 */
 .data.moves td.name .sub { font-size: 12px; margin-top: 2px; }
 .data.moves td.name .sub .row { flex-wrap: wrap; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .data.moves td.name { white-space: normal; min-width: 0; line-height: 1.35; }
   .data.moves td:first-child, .data.moves th:first-child { padding-left: 8px; padding-right: 4px; }
 }
 .expansion-list li { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 12px; align-items: start; }
 .expansion-list li .row { white-space: nowrap; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .expansion-list li { grid-template-columns: 1fr; gap: 4px; }
 }
 /* 트레이드: 양쪽 자산을 나란히, 고른 줄은 구단 색으로 칠한다 */
@@ -1273,7 +1276,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .counter-list .pill { margin-right: 6px; font-size: 12px; padding: 1px 6px; background: var(--panel-3); }
 .trade-list .trade-when { grid-column: 1 / -1; font-size: 12px; }
 .trade-done { margin-top: 14px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .trade-grid, .deal-sides { grid-template-columns: 1fr; }
   .trade-grid .panel-h { flex-wrap: wrap; gap: 6px; }
   .trade-grid .panel-h select { max-width: 100%; width: 100%; }
@@ -1284,7 +1287,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .modal.event-modal { width: min(640px, 100%); }
 .event-modal h2 { font-size: 22px; }
 .event-foot { justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .modal.event-modal { max-height: calc(100dvh - 32px); overflow-y: auto; padding: 16px; }
   .event-opts { grid-template-columns: 1fr; }
 }
@@ -1295,7 +1298,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .offer-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .offer-sides h3 { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
 .offer-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .offer-sides { grid-template-columns: 1fr; gap: 8px; }
 }
 
@@ -1308,7 +1311,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .job-card { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--club); border-radius: 10px; background: var(--panel-2); }
 .job-body { display: grid; gap: 2px; min-width: 0; }
 .job-body b { font-size: 15px; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .job-card { grid-template-columns: auto 1fr auto; }
   .job-card .btn { grid-column: 1 / -1; justify-content: center; }
 }
@@ -1366,7 +1369,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 /* 선수단 '공 쓰임' 보기의 뜻: 길면 말줄임, 전체는 마우스를 올려 본다 */
 .ball-mean { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bench-row.lineup-bench > .faint:last-child { text-align: right; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .pay-book th, .pay-book td { padding-left: 6px; padding-right: 6px; }
   .resign-row { grid-template-columns: 1fr; }
   .resign-act { justify-content: flex-start; }
@@ -1430,7 +1433,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 .rating-field { display: grid; grid-template-columns: 56px minmax(0, 1fr) 28px; align-items: center; gap: 8px; font-size: 12.5px; }
 .rating-field b { text-align: right; font-variant-numeric: tabular-nums; }
 .editor-empty { padding: 20px 0; }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .editor-main, .editor-players { grid-template-columns: 1fr; }
   .editor-teams { display: flex; overflow-x: auto; max-height: none; }
   .editor-teams button { flex: none; }
@@ -1440,7 +1443,7 @@ button.notice-btn:hover { background: color-mix(in srgb, var(--club) 22%, transp
 /* 앱(노치·제스처 막대): viewport-fit=cover로 화면 끝까지 그리므로 위와 옆의 안전 여백을 둔다 (아래는 각 화면이 이미 둔다) */
 body { padding-top: var(--sat); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
 /* 화면을 내렸을 때 내용이 상태 표시줄의 시계와 겹치지 않게 그 자리를 덮는다 */
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat); z-index: 45; background: #090c13; pointer-events: none; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat); z-index: 130; background: #090c13; pointer-events: none; }
 
 /* 접근성 (NBA_PLAN 15절 6단계) */
 /* 기기에서 '움직임 줄이기'를 켰으면 화면 전체의 애니메이션과 전환을 거의 없앤다 (군데군데 끈 것에 더해, 빠진 곳이 없게) */
@@ -1454,7 +1457,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
 /* ── 경기 화면 다듬기 (docs/USABILITY_PLAN.md 3.1절) ── */
 /* 코트: 이름표 아래에 다른 선수가 있으면 이름표를 원 위로 올린다 */
 .fullcourt .dot.up .nm { transform: translateY(-1.72px); }
-@media (max-width: 700px), (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+@media (max-width: 700px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .fullcourt .dot.up .nm { transform: translateY(-1.95px); }
   /* 원이 큰 휴대폰에서는 상대 이름표를 공을 든 선수만 보여 준다 (나머지는 번호와 색으로 구분한다) */
   .fullcourt .nm:not(.mine) { display: none; }
@@ -1462,7 +1465,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
 }
 
 /* PC의 낮은 창(Steam 창의 최소 크기 1024×640 언저리): 코트 옆에 전술·중계 칸을 놓아 한 화면에 함께 보이게 한다 */
-@media (min-width: 861px) and (max-width: 1279px) and (max-height: 800px) {
+@media (min-width: 1001px) and (max-width: 1279px) and (max-height: 800px), (min-width: 861px) and (min-height: 500.02px) and (max-width: 1279px) and (max-height: 800px) {
   .app.in-match .scorebar { padding: 8px 18px; }
   .app.in-match .sb-score { font-size: 32px; }
   .app.in-match .sb-mid > .faint, .app.in-match .sb-team .meta { display: none; }
@@ -1477,7 +1480,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
   .center-tabs small { display: none; }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* 아래 조작부를 한 줄로: 진행·정지와 작전 타임만 두고, 재생 속도는 '더보기'에 넣는다. 시작 전에는 작전 타임 대신 '홈으로'가 온다 */
   .match-dock .speed-pick { display: none; order: 4; flex: 1 1 100%; }
   .match-dock .controls-bar.open .speed-pick { display: flex; }
@@ -1492,7 +1495,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
 }
 
 /* 가로로 눕힌 휴대폰: 코트를 왼쪽 절반에 고정하고, 전술·선수·중계는 오른쪽에서 스크롤한다 */
-@media (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+@media (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   .app.in-match { --court-w: 50vw; } /* 내용 칸(.content)의 왼쪽 여백에도 쓰므로 바깥에 둔다 */
   .app.in-match .content { padding-left: calc(var(--court-w) + 12px); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   .app.in-match .scorebar { margin-left: calc(-1 * var(--court-w) - 12px); }
@@ -1514,7 +1517,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
 .sidebar .nav-item .key + .badge { margin-left: 6px; }
 .sidebar .nav-item.on .key, .sidebar .nav-item:hover .key { opacity: 1; }
 .speed-pick .key { min-width: 0; padding: 0 4px; }
-@media (max-width: 860px) { .key { display: none; } }
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) { .key { display: none; } }
 /* 좁은 창에서는 머리줄이 두 줄로 넘어가지 않게 '직접 지휘'의 글쇠 표시를 뺀다 (설정 창의 표에는 있다) */
 @media (max-width: 1199px) { .command-btn .key { display: none; } }
 
@@ -1537,14 +1540,14 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
 
 /* 구단 고르기: 이름을 두 줄까지 보이고, 넓은 화면에서도 시작 버튼을 창 아래에 붙여 둔다 (휴대폰은 위에서 이미 고정한다) */
 .logo-btn b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-align: center; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   .pd-cta {
     position: sticky; bottom: 0; z-index: 3; margin: 0 -12px; padding: 10px 12px;
     background: linear-gradient(180deg, transparent, rgb(8 11 18 / 0.94) 14px);
   }
 }
 /* 낮은 창: 두 칸의 여백과 정보 줄을 촘촘히 한다 */
-@media (min-width: 861px) and (max-height: 800px) {
+@media (min-width: 1001px) and (max-height: 800px), (min-width: 861px) and (min-height: 500.02px) and (max-height: 800px) {
   .pick-top { padding-block: 10px; }
   .pick-tabs { padding-block: 6px; }
   .pick-half { padding-block: 16px; gap: 8px; }
@@ -1556,7 +1559,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
 }
 
 /* 낮은 창(Steam 창의 최소 높이 640px)에서 왼쪽 메뉴가 스크롤 없이 다 보이게 줄 간격을 줄인다 */
-@media (min-width: 861px) and (max-height: 720px) {
+@media (min-width: 1001px) and (max-height: 720px), (min-width: 861px) and (min-height: 500.02px) and (max-height: 720px) {
   .sidebar { gap: 1px; padding-bottom: 6px; }
   .sidebar .side-club { margin-bottom: 6px; padding-block: 8px; }
   .sidebar .side-club img, .sidebar .side-club svg { width: 34px; height: 34px; }
@@ -1586,7 +1589,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
 .touch-tip.kbd { bottom: 20px; }
 [data-tip-stop]:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
 
-@media (min-width: 861px) {
+@media (min-width: 1001px), (min-width: 861px) and (min-height: 500.02px) {
   /* PC: 12px보다 작던 표 머리글·포지션·알약 글씨를 12px로, 32px보다 낮던 묶음 버튼과 작은 버튼을 32px로 올린다 */
   .data th, .data .th-sort, .pos, .pill, .ball-scale span { font-size: 12px; }
   .seg button { min-height: 32px; }
@@ -1594,7 +1597,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
   table.data .check input { width: 18px; height: 18px; }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
   /* 휴대폰 머리줄: 구단은 약칭이라 제 폭만 쓰고, 남는 폭은 날짜가 쓴다 (말줄임표가 생기지 않게) */
   .app-header .club { flex: 0 0 auto; }
   .app-header .hdr-date { flex: 1 1 auto; }
@@ -1605,4 +1608,27 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
   /* 트레이드의 선수 줄: 두 줄(이름, 포지션·나이·계약)이라 위아래 여백을 줄인다 */
   .data.trade td { padding-block: 6px; }
   .data.trade td .sub { margin-top: 0; line-height: 1.35; }
+}
+
+/* ---------- 큰 글씨와 가로 휴대폰 ---------- */
+/* 기기의 글씨 크기가 130%이고 폭이 360px인 휴대폰에서도 버튼과 이름이 잘리지 않게 한다 (--tz는 platform의 measureTextZoom이 잰다) */
+@media (max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
+  .dock-act .btn.ghost { padding-inline: 9px; justify-content: center; text-align: center; }
+  .match-dock .controls-bar > .btn { padding-inline: 9px; }
+  /* 점수판은 높이가 정해져 있으므로 이미 큰 점수와 시계는 더 키우지 않고, 그 자리를 구단 이름에 준다 */
+  .match .sb-score { font-size: calc(32px / var(--tz)); }
+  .match .sb-mid .clock { font-size: calc(23px / var(--tz)); }
+  .match .sb-team .nm-t { font-size: calc(15px / var(--tz)); }
+  /* 이름과 값이 나란한 목록: 이름이 길면 접는다. 한 줄로 두면 페이지가 옆으로 넘쳐 아래 메뉴가 화면 밖으로 밀린다 */
+  .deal-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+  /* 멈춘 까닭을 알리는 띠가 떠 있는 동안에도 맨 아래 줄까지 올려 볼 수 있게 한다 */
+  .app.in-match .content:has(.pause-banner) { padding-bottom: calc(230px + env(safe-area-inset-bottom, 0px)); }
+}
+/* 가로: 멈춘 까닭을 알리는 띠는 오른쪽 절반에만 띄워, 왼쪽의 코트와 탭을 가리지 않게 한다 */
+@media (max-width: 1000px) and (orientation: landscape) and (max-height: 500px) {
+  .match-dock { padding-bottom: 0; border: 0; background: none; box-shadow: none; pointer-events: none; }
+  .match-dock > * { pointer-events: auto; }
+  .match-dock .controls-bar { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--panel); }
+  .match-dock .pause-banner { max-height: 30vh; margin-left: var(--court-w); border-width: 1px 0 0; }
+  .app.in-match .content:has(.pause-banner) { padding-bottom: calc(170px + env(safe-area-inset-bottom, 0px)); }
 }

@@ -12,8 +12,9 @@ export interface ViewProps {
   act: Act;
 }
 
-// 휴대폰 화면인가 (CSS의 860px 기준과 같다). 휴대폰에서는 시즌 운영과 경기에 꼭 필요한 것만 보여 준다
-const PHONE_QUERY = '(max-width: 860px)';
+// 휴대폰 화면인가 (CSS의 휴대폰 기준과 같다). 휴대폰에서는 시즌 운영과 경기에 꼭 필요한 것만 보여 준다
+// 큰 휴대폰은 가로로 눕히면 860px을 넘으므로 높이가 낮은 가로 화면도 휴대폰으로 친다 (PC 창은 가장 작아도 1024×640이다)
+export const PHONE_QUERY = '(max-width: 860px), (max-width: 1000px) and (orientation: landscape) and (max-height: 500px)';
 const onPhoneChange = (notify: () => void) => {
   const query = window.matchMedia(PHONE_QUERY);
   query.addEventListener('change', notify);

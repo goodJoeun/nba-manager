@@ -386,7 +386,9 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
       const games = runDay(S);
       S.sim.days++;
       for (const g of games) { const side = g.home === c.userTeamId ? 0 : 1; tally.n++; if (g.box[side].score > g.box[1 - side].score) tally.w++; }
-      if (reached(games) || (c.offers?.length ?? 0) > offers || S.report) { stop(); return; } // AI 구단의 트레이드 제안이 왔다, 우리 시리즈가 끝났다
+      if (reached(games) || S.report) { stop(); return; } // 갈 곳까지 갔다, 우리 시리즈가 끝났다
+      const offer = (c.offers?.length ?? 0) > offers ? c.offers!.at(-1)! : null; // AI 구단의 트레이드 제안이 왔다
+      if (offer) { S.notice = `건너뛰기를 멈췄습니다 · ${teamName(c, offer.partner)}의 트레이드 제안이 왔습니다`; stop(); return; }
       const why = target === 'day' ? null : pauseReason(c, pb); // 주축 부상, 트레이드 마감 (pause.ts)
       if (why) { S.notice = `건너뛰기를 멈췄습니다 · ${why}`; stop(); return; }
       if (c.goal && gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { stop(); return; } // 구단주의 중간 점검

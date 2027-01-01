@@ -82,6 +82,7 @@ export async function pickFile(extensions: string[]): Promise<{ name: string; te
 }
 
 // 글 파일 하나를 내보낸다: 브라우저는 내려받기, 앱은 공유 창(파일 앱·메일·드라이브), Steam은 저장 창. 내보냈으면 true
+// 앱의 공유 창을 감독이 그냥 닫은 것은 실패가 아니므로 true다 (공유 플러그인은 이것도 오류로 던진다)
 export async function saveFile(name: string, text: string): Promise<boolean> {
   const n = window.hoopNative;
   if (n) return n.saveFile(name, text);
@@ -92,8 +93,8 @@ export async function saveFile(name: string, text: string): Promise<boolean> {
       const r = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
       await Share.share({ title: name, files: [r.uri] });
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      return /cancel/i.test(String((e as Error)?.message ?? e));
     }
   }
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -136,6 +137,36 @@ export async function onPause(handler: () => void): Promise<() => void> {
   const f = () => { if (document.visibilityState === 'hidden') handler(); };
   document.addEventListener('visibilitychange', f);
   return () => document.removeEventListener('visibilitychange', f);
+}
+
+// ---------- 글씨 크기 ----------
+
+// 기기의 '글씨 크기' 설정을 안드로이드의 WebView는 모든 글씨에 곱한다 (앱에서는 130%까지만 받는다: MainActivity).
+// 그 배율을 재어 --tz에 둔다. 폭이 정해진 칸과 표지의 제목처럼 글씨와 함께 커지거나 커지면 안 되는 곳이 쓴다. 웹과 Steam에서는 1이다
+export function measureTextZoom() {
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;visibility:hidden;font-size:100px';
+  document.body.appendChild(probe);
+  const zoom = parseFloat(getComputedStyle(probe).fontSize) / 100 || 1;
+  probe.remove();
+  document.documentElement.style.setProperty('--tz', String(zoom));
+}
+
+// ---------- 화면 켜 두기 ----------
+
+// 경기를 보는 동안에는 손을 대지 않아도 화면이 꺼지지 않게 한다 (Screen Wake Lock). 앱이 뒤로 가면 운영체제가 저절로 푼다.
+// 받치지 않는 기기에서는 조용히 넘긴다. Steam(PC)은 화면 끄기를 건드리지 않는다
+let awake = false;
+let lock: WakeLockSentinel | null = null;
+export function keepAwake(on: boolean) {
+  awake = on;
+  if (!on) { void lock?.release().catch(() => {}); lock = null; return; }
+  if (lock && !lock.released) return;
+  if (window.hoopNative || !navigator.wakeLock) return;
+  navigator.wakeLock.request('screen').then((l) => {
+    if (!awake || (lock && !lock.released)) { void l.release().catch(() => {}); return; } // 기다리는 사이 경기가 멈췄다
+    lock = l;
+  }, () => {});
 }
 
 // ---------- Steam ----------

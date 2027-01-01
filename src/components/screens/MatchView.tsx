@@ -7,7 +7,7 @@ import { aceIndex, denyOutlook, tacticLoad } from '@/game/match/engine';
 import { seasonRules } from '@/game/nba/rules';
 import type { NbaPlayer } from '@/game/nba/types';
 import type { BoxPlayer, BoxTeam, PlayerRole, PlayerView, RatingKey, Tactics, TeamView } from '@/game/types';
-import type { ActiveMatch } from '@/state/useGame';
+import type { Act, ActiveMatch, PlayingState } from '@/state/useGame';
 import { ALERTS, FEED_MODES, FRESH_ENERGY, KEY_EVENT, SPEEDS, TIRED_LEVELS, breakLabel, foulLimit, periodLabel, teamTotals } from '@/state/live';
 import type { AlertKey, BreakInfo, FeedMode, SpeedKey } from '@/state/live';
 import FullCourt from '@/components/court/FullCourt';
@@ -16,16 +16,29 @@ import { FlowChart, Leaders, QuarterTable, TeamBoard } from './MatchBoards';
 import { tipOffScene } from '@/components/court/choreo';
 import {
   ATTR_GROUPS, Attr, CondBar, DEFENSE, DEFENSE_ROLE, DEFENSE_ROLE_INFO, FOCUS, Icon, OFFENSE_ROLE, OFFENSE_ROLE_INFO, PACE, POS_NAME, Panel, PosBadge, RATING_SHORT, Seg, Select,
-  ModalBox, TacticSelects, condClass, pressable, usePhone,
+  ModalBox, PHONE_QUERY, TacticSelects, condClass, pressable, usePhone,
 } from '@/components/shared/ui';
 import { Crest, courtColorsOf } from '@/components/shared/crest';
+import { askConfirm } from '@/components/shared/confirm';
 import { useDialog } from '@/components/shared/dialog';
 import type { ViewProps } from '@/components/shared/ui';
 import { digitOf, hotkey } from '@/components/shared/keys';
+import { keepAwake } from '@/platform';
 
 const SPEED_OPTIONS = Object.entries(SPEEDS).map(([k, v]) => [k, v.label] as [string, string]);
 const TIRED_OPTIONS = TIRED_LEVELS.map((n) => [String(n), `${n} 아래`] as [string, string]);
 const NOTE_ICON ={ info: 'bulb', warn: 'alert', bad: 'alert', good: 'ball' } as const;
+
+// 경기장에서 나간다 (안드로이드의 뒤로 가기, 휴대폰 '더보기'의 표지로 나가기). 시작 전이면 홈으로, 끝났으면 결과를 반영하고 홈으로,
+// 경기 중이면 멈추고 물어본 뒤 표지로 간다. 경기는 공격권마다 저장되어 있어 이어하기로 그 자리에서 이어진다
+export function leaveLiveMatch(S: PlayingState, act: Act) {
+  const m = S.match;
+  if (!m) return;
+  if (m.game.finished) { act('finish', 'home'); return; }
+  if (!m.feed.length && !m.possessions && !m.playing) { act('leaveMatch'); return; }
+  if (m.playing) act('pause');
+  void askConfirm('경기를 멈추고 표지로 나갈까요?', { detail: '여기까지 저장됩니다. 이어하기를 누르면 이 경기부터 이어서 합니다.', ok: '표지로' }).then((yes) => { if (yes) act('menu'); });
+}
 
 // 코트에서 겹친 선수를 벌려 그릴 때의 거리 (선수 원의 지름보다 조금 넓게. 휴대폰은 원이 크다)
 const COURT_GAP = { wide: 0.95, phone: 1.7 };
@@ -387,6 +400,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
     if (!selectedId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault(); // 뒤로 가기가 이 창만 닫고 그치게 (platform listenBack)
       act('pick', 'court', selectedId);
     };
     window.addEventListener('keydown', onKey);
@@ -426,6 +440,19 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
   const phone = usePhone();
   const [tab, setTab] = useState<MatchTab>('tactics');
   const [moreOpen, setMoreOpen] = useState(false);
+  // 경기가 흐르는 동안에는 손을 대지 않아도 화면이 꺼지지 않게 한다
+  useEffect(() => { keepAwake(m.playing); return () => keepAwake(false); }, [m.playing]);
+  // 휴대폰에서 펼친 조작부는 뒤로 가기로 접는다
+  useEffect(() => {
+    if (!phone || !moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phone, moreOpen]);
   // 단축키 (docs/USABILITY_PLAN.md 3.2절): 1~4 재생 속도, T 작전 타임, Q·W·E 탭. 스페이스(진행·정지)는 화면 틀이 받는다 (Shell)
   const onHotkey = useRef<(code: string) => boolean>(() => false);
   onHotkey.current = (code) => {
@@ -451,7 +478,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
   // 쿼터 사이 휴식 화면은 맨 위에 뜨므로, 아래쪽을 보고 있었다면 위로 올린다
   const onBreak = Boolean(m.pause && m.breakInfo);
   useEffect(() => {
-    if (onBreak && window.matchMedia('(max-width: 860px)').matches) window.scrollTo({ top: 0 });
+    if (onBreak && window.matchMedia(PHONE_QUERY).matches) window.scrollTo({ top: 0 });
   }, [onBreak]);
 
   // 자동 정지 알림의 해결 버튼: 문제가 된 선수와, 대신 넣을 만한 벤치 선수(같은 포지션·체력·파울 여유 우선)
@@ -662,6 +689,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
               <>
                 <button className="btn ghost" onClick={() => act('skip', 'period')} title="이번 쿼터가 끝날 때까지만 AI 코치에게 맡기고, 다음 쿼터부터 다시 직접 지휘합니다">이번 쿼터만 맡기기</button>
                 <button className="btn ghost" onClick={() => setConfirmSkip(true)}>끝까지 AI에게 맡기기</button>
+                {phone && started && <button className="btn ghost exit-btn" onClick={() => leaveLiveMatch(S, act)}><Icon name="back" />표지로 나가기</button>}
               </>
             )}
             </div>

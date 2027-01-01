@@ -35,6 +35,7 @@ export default function PlayerView({ S, act }: ViewProps) {
     back.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault(); // 안드로이드의 뒤로 가기가 이 창만 닫고 그치게 (platform listenBack)
       act('openPlayer', null);
     };
     window.addEventListener('keydown', onKey);

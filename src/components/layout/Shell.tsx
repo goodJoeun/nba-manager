@@ -129,7 +129,23 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     return () => ro.disconnect();
   }, []);
   const inMatch = Boolean(S.match);
-  useLayoutEffect(() => { window.scrollTo(0, 0); }, [S.screen, S.teamId, S.messageId, inMatch]);
+  // 선수 정보는 맨 위부터 보이고, 닫으면 목록에서 보던 자리로 돌아간다. 열릴 때는 이미 화면이 바뀌어 있어, 목록의 자리는 스크롤할 때마다 적어 둔다
+  const listY = useRef(0);
+  const playerOpen = useRef(false);
+  useEffect(() => {
+    const note = () => { if (!playerOpen.current) listY.current = window.scrollY; };
+    window.addEventListener('scroll', note, { passive: true });
+    return () => window.removeEventListener('scroll', note);
+  }, []);
+  const place = `${S.screen}|${S.teamId ?? ''}|${S.messageId ?? ''}|${inMatch}`;
+  const lastPlace = useRef('');
+  useLayoutEffect(() => {
+    const back = playerOpen.current && !S.playerId && lastPlace.current === place;
+    playerOpen.current = Boolean(S.playerId);
+    lastPlace.current = place;
+    if (!back && !S.playerId) listY.current = 0; // 다른 화면의 자리를 물려받지 않는다
+    window.scrollTo(0, back ? listY.current : 0);
+  }, [place, S.playerId]);
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);

@@ -10,6 +10,7 @@ import { ovrOf } from '@/game/nba/player';
 import { dateLabel, ROUND_NAME, seasonLabel } from '@/game/nba/calendar';
 import { HONOR } from '@/game/nba/awards';
 import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
+import { postseasonSpot } from '@/game/nba/pause';
 import { DEAL } from '@/game/nba/people';
 import type { EventOutcome } from '@/game/nba/people';
 import { monthNews, streakNews } from './leagueNews';
@@ -99,8 +100,9 @@ export function gameNews(c: NbaCareer, g: GameNote, when: string): NewsDraft {
 
 // 하루 뒤의 소식들. games: 그동안 치른 우리 경기
 // 감독이 고른 사건의 결과 (people.ts resolveEvent)
-export function eventNews(r: EventOutcome): NewsDraft {
-  return { season: r.season, when: dateLabel(r.season, r.day), kind: 'event', from: r.from, title: r.title, summary: `감독의 결정: ${r.chosen}`, lines: [...r.body, ...r.result] };
+// auto: 건너뛰는 동안 감독 대신 무난한 쪽으로 정했다 (useGame simulate)
+export function eventNews(r: EventOutcome, auto = false): NewsDraft {
+  return { season: r.season, when: dateLabel(r.season, r.day), kind: 'event', from: r.from, title: r.title, summary: `${auto ? '건너뛰는 동안 정한 것' : '감독의 결정'}: ${r.chosen}`, lines: [...r.body, ...r.result] };
 }
 
 // AI 구단이 낸 트레이드 제안 (league.ts rollOffers)
@@ -169,12 +171,12 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
 
   // 정규 시즌이 끝나 플레이오프가 열렸다
   if (before.phase === 'regular' && c.phase === 'playoffs') {
-    const seed = c.playoffs?.seeds[c.userTeamId!];
+    const spot = postseasonSpot(c);
     const rec = c.standings[c.userTeamId!];
     out.push({
       when: '정규 시즌 종료', kind: 'playoffs',
-      title: seed ? `플레이오프 진출: ${seed}번 시드` : '플레이오프 탈락',
-      summary: `${rec.w}승 ${rec.l}패로 정규 시즌을 마쳤습니다.${seed ? '' : ' 남은 시즌은 다른 구단의 플레이오프를 지켜봅니다.'}`,
+      title: spot?.kind === 'in' ? `플레이오프 진출: ${spot.seed}번 시드` : spot?.kind === 'playIn' ? `플레이인 진출: ${spot.seed}위` : '플레이오프 탈락',
+      summary: `${rec.w}승 ${rec.l}패로 정규 시즌을 마쳤습니다.${spot?.kind === 'in' ? '' : spot?.kind === 'playIn' ? ` 플레이인 토너먼트에서 ${spot.seed <= 8 ? '한 번만 이기면' : '두 번을 내리 이겨야'} 플레이오프에 오릅니다.` : ' 남은 시즌은 다른 구단의 플레이오프를 지켜봅니다.'}`,
     } as NewsDraft);
     const r = resignNews(c);
     if (r) out.push(r);

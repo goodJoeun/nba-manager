@@ -1530,6 +1530,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
 .set-sec .hint { margin: 0; }
 .set-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: 13.5px; }
 .set-row .btn { min-height: 36px; }
+/* 건너뛸 때 멈출 일: 끄면 그 일이 어떻게 되는지 이름 아래에 적는다 */
+.set-stops { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 24px; }
+.set-stops .toggle { align-items: flex-start; padding: 5px 0; font-size: 13.5px; }
+.set-stops .toggle input { flex: none; margin: 2px 0 0; }
+.set-stops .toggle span { display: grid; gap: 1px; }
+.set-stops .toggle small { font-size: 12px; line-height: 1.4; color: var(--muted); }
 .set-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 24px; }
 .set-keys h4 { margin-bottom: 6px; font-size: 13px; font-weight: 800; }
 .set-keys dl { display: grid; gap: 5px; margin: 0; }
@@ -1619,6 +1625,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat)
   .match .sb-score { font-size: calc(32px / var(--tz)); }
   .match .sb-mid .clock { font-size: calc(23px / var(--tz)); }
   .match .sb-team .nm-t { font-size: calc(15px / var(--tz)); }
+  /* 정렬 머리글: 손가락으로 누르기 쉬운 높이 */
+  .data th.sortable { height: 44px; }
   /* 이름과 값이 나란한 목록: 이름이 길면 접는다. 한 줄로 두면 페이지가 옆으로 넘쳐 아래 메뉴가 화면 밖으로 밀린다 */
   .deal-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
   /* 멈춘 까닭을 알리는 띠가 떠 있는 동안에도 맨 아래 줄까지 올려 볼 수 있게 한다 */

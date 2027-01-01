@@ -12,6 +12,21 @@ import type { NbaCareer, Series } from './types.ts';
 
 export const PAUSE = { injuryDays: 7, rotation: 8 };
 
+// 여러 날을 건너뛸 때(일주일, 시즌 끝까지) 멈출 일. 감독이 설정에서 고른다 (useGame simulate, SettingsModal).
+// 끄면 사건은 무난한 답으로 정하고(people.ts safeChoice) 제안과 부상은 소식으로만 남긴다. 해임·시리즈 결과·단계가 바뀌는 때는 늘 멈춘다
+export type SkipStop = 'event' | 'owner' | 'offer' | 'injury' | 'deadline';
+export type SkipStops = Record<SkipStop, boolean>;
+export const ALL_STOPS: SkipStops = { event: true, owner: true, offer: true, injury: true, deadline: true };
+export const SKIP_STOPS: { key: SkipStop; label: string; off: string }[] = [
+  { key: 'event', label: '오늘의 결정', off: '무난한 쪽으로 정하고 소식에 남깁니다' },
+  { key: 'offer', label: '트레이드 제안', off: '받은 제안에 쌓입니다. 기한이 지나면 사라집니다' },
+  { key: 'injury', label: '주축 선수의 부상', off: '소식으로만 알립니다' },
+  { key: 'owner', label: '구단주의 연락', off: '전화는 묵묵히 듣고, 중간 점검은 소식에 남깁니다' },
+  { key: 'deadline', label: '트레이드 마감 전날', off: '마감을 그냥 지나칩니다' },
+];
+// 이 사건에서 멈추는가 (구단주의 전화는 '구단주의 연락'을 따른다)
+export const stopsAtEvent = (stops: SkipStops, key: string) => (key === 'ownerCall' ? stops.owner : stops.event);
+
 type PlayInFate = 'none' | 'pending' | 'in' | 'out';
 
 // 하루를 보내기 전의 모습 (pauseReason·seriesResult에 넘긴다).
@@ -39,6 +54,20 @@ function playInFate(c: NbaCareer): PlayInFate {
   return fate;
 }
 
+// 정규 시즌이 끝난 뒤 우리 구단의 자리 (플레이오프가 아니면 null). playoffs.seeds에는 콘퍼런스의 모든 구단이 순위대로 적혀 있어, 그것만으로는 나갔는지 알 수 없다.
+// in: 1라운드에 나간다 (seed는 시드), playIn: 플레이인을 치른다 (seed는 순위), out: 나가지 못했거나 플레이인에서 떨어졌다
+export function postseasonSpot(c: NbaCareer): { kind: 'in' | 'playIn' | 'out'; seed: number } | null {
+  const me = c.userTeamId, po = c.playoffs;
+  if (!me || !po || c.phase !== 'playoffs') return null;
+  const seed = po.seeds[me];
+  if (po.series.some((s) => s.round === 1 && inSeries(s, me))) return { kind: 'in', seed };
+  const fate = playInFate(c);
+  if (fate === 'pending') return { kind: 'playIn', seed };
+  // 시드는 플레이인이 모두 끝나야 다시 적히므로(league.ts resolvePlayIn) 여기서 읽는다: 7·8위 경기를 이기면 7번, 마지막 경기를 이기면 8번
+  if (fate === 'in') return { kind: 'in', seed: po.playIn!.some((f) => f.playIn?.endsWith('-78') && f.score && (f.score[0] > f.score[1] ? f.home : f.away) === me) ? 7 : 8 };
+  return { kind: fate === 'none' && po.playIn && !po.series.length && seed <= 6 ? 'in' : 'out', seed };
+}
+
 export function pauseBefore(c: NbaCareer): PauseBefore {
   const team = userTeam(c);
   const po = c.phase === 'playoffs' ? c.playoffs : undefined;
@@ -59,7 +88,7 @@ export function seriesResult(c: NbaCareer, before: PauseBefore): SeriesResult | 
   if (before.playIn === 'pending') {
     const fate = playInFate(c);
     if (fate === 'in') {
-      const seed = c.playoffs?.seeds[me];
+      const seed = postseasonSpot(c)?.seed;
       return { won: true, title: '플레이인 통과', lines: [`${mine}: 플레이오프에 올랐습니다.${seed ? ` ${seed}번 시드로 1라운드를 치릅니다.` : ''}`] };
     }
     if (fate === 'out') return { won: false, title: '플레이인 탈락', lines: [`${mine}의 시즌이 여기서 끝났습니다.`, '남은 플레이오프는 다른 구단의 경기를 지켜봅니다.'] };
@@ -86,13 +115,13 @@ export function seriesResult(c: NbaCareer, before: PauseBefore): SeriesResult | 
 }
 
 // 하루를 보낸 뒤 멈출 까닭 (없으면 null). 감독이 쉬게 한 결장(absence)은 부상이 아니다
-export function pauseReason(c: NbaCareer, before: PauseBefore): string | null {
+export function pauseReason(c: NbaCareer, before: PauseBefore, stops: SkipStops = ALL_STOPS): string | null {
   const team = userTeam(c);
   if (!team || c.finished) return null;
   const core = new Set([...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, PAUSE.rotation).map((p) => p.id));
   const hurt = team.players.filter((p) => core.has(p.id) && !before.hurt.has(p.id) && !p.absence && p.injuredDays >= PAUSE.injuryDays);
-  if (hurt.length) return `주축 부상: ${hurt.map((p) => `${p.name} (${p.injuredDays}일)`).join(', ')}`;
-  if (c.phase === 'regular' && before.phase === 'regular' && tradeOpen(c)) {
+  if (hurt.length && stops.injury) return `주축 부상: ${hurt.map((p) => `${p.name} (${p.injuredDays}일)`).join(', ')}`;
+  if (stops.deadline && c.phase === 'regular' && before.phase === 'regular' && tradeOpen(c)) {
     const last = tradeDay(c, 'deadline') - 1;
     if (before.dayIndex < last && c.dayIndex >= last) return '오늘이 트레이드 마감 전 마지막 날입니다';
   }

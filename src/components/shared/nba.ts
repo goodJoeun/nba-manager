@@ -3,6 +3,7 @@ import type { NbaCareer, NbaPlayer, NbaTeam, StatTotals } from '@/game/nba/types
 import { teamName, teamStrength } from '@/game/nba/league';
 import { ovrOf, perGame, rebounds } from '@/game/nba/player';
 import { dateLabel, ROUND_NAME } from '@/game/nba/calendar';
+import { postseasonSpot } from '@/game/nba/pause';
 import { nextGame, seriesOver } from '@/game/nba/playoffs';
 import { capOf } from '@/game/nba/rules';
 import { lookOf } from '@/game/world/world';
@@ -73,11 +74,10 @@ export function playoffStatus(c: NbaCareer): { series: string | null; wait: stri
     if (my < their) return { series, wait: `${ROUND_NAME[mine.round]}에서 탈락했습니다. 남은 플레이오프는 다른 구단의 경기를 지켜봅니다.` };
     return { series, wait: `${josa(ROUND_NAME[mine.round], "을", "를")} 통과했습니다. 다른 시리즈가 끝나면 ${ROUND_NAME[mine.round + 1] ?? '다음 라운드'} 상대가 정해집니다.` };
   }
-  const playIn = (po.playIn ?? []).filter((f) => f.home === me || f.away === me);
-  const lost = playIn.some((f) => f.score && (f.score[0] > f.score[1]) !== (f.home === me) && !f.playIn?.endsWith('-78'));
-  if (po.seeds[me]) return { series: null, wait: `${po.seeds[me]}번 시드입니다. 플레이인 토너먼트가 끝나면 1라운드 상대가 정해집니다.` };
-  if (lost) return { series: null, wait: '플레이인에서 탈락했습니다. 남은 플레이오프는 다른 구단의 경기를 지켜봅니다.' };
-  if (playIn.length) return { series: null, wait: '플레이인 토너먼트를 치르는 중입니다. 다음 상대가 정해지기를 기다립니다.' };
+  const spot = postseasonSpot(c);
+  if (spot?.kind === 'in') return { series: null, wait: `${spot.seed}번 시드입니다. 플레이인 토너먼트가 끝나면 1라운드 상대가 정해집니다.` };
+  if (spot?.kind === 'playIn') return { series: null, wait: '플레이인 토너먼트를 치르는 중입니다. 다음 상대가 정해지기를 기다립니다.' };
+  if (po.playIn?.some((f) => f.home === me || f.away === me)) return { series: null, wait: '플레이인에서 탈락했습니다. 남은 플레이오프는 다른 구단의 경기를 지켜봅니다.' };
   return { series: null, wait: '플레이오프에 오르지 못했습니다. 남은 시즌은 다른 구단의 플레이오프를 지켜봅니다.' };
 }
 

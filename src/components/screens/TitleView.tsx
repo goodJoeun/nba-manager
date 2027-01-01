@@ -103,7 +103,7 @@ export default function TitleView({ S, act }: { S: GameState; act: Act }) {
         </footer>
       </div>
       {S.report && <ReportBox report={S.report} onClose={() => act('dismissReport')} />}
-      {settings && <SettingsModal onClose={() => setSettings(false)} />}
+      {settings && <SettingsModal S={S} act={act} onClose={() => setSettings(false)} />}
       {feedback && <FeedbackModal context={[['화면', '표지'], ['저장된 게임', `${saved}개`]]} onClose={() => setFeedback(false)} />}
     </div>
   );

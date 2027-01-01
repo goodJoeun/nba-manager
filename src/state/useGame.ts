@@ -15,10 +15,11 @@ import {
   talkExtension, teamName, userManager, userPairing,
 } from '@/game/nba/league';
 import { gamesPlayed, OWNER } from '@/game/nba/owner';
-import { pauseBefore, pauseReason, seriesResult } from '@/game/nba/pause';
+import { ALL_STOPS, pauseBefore, pauseReason, seriesResult, stopsAtEvent } from '@/game/nba/pause';
+import type { SkipStop, SkipStops } from '@/game/nba/pause';
 import type { GameSetup, LeagueContext, TradeOffer } from '@/game/nba/league';
 import { onTheClock } from '@/game/nba/draft';
-import { resolveEvent } from '@/game/nba/people';
+import { resolveEvent, safeChoice } from '@/game/nba/people';
 import type { EventOutcome } from '@/game/nba/people';
 import { nextGame } from '@/game/nba/playoffs';
 import type { NbaCareer, TrainingIntensity } from '@/game/nba/types';
@@ -50,6 +51,7 @@ const KEY = {
   names: 'nba-manager-names-v1', // 이름 표기 (한글/영문)
   match: (slot: number) => `nba-manager-match-v1-s${slot}`, // 직접 지휘하던 경기 (localStorage. 공격권마다 쓴다)
   prefs: 'nba-manager-match-prefs-v1', // 경기 속도·자동 정지·중계 보기·교체 방식
+  stops: 'nba-manager-skip-stops-v1', // 건너뛸 때 멈출 일
 };
 const INBOX_LIMIT = 200;
 export const SLOTS = [1, 2, 3];
@@ -87,6 +89,7 @@ export interface GameState {
   result: { text: string; detail?: string; won?: boolean; id?: number } | null;
   match: ActiveMatch | null; // 직접 지휘하는 경기 (있으면 경기 화면을 보여 준다)
   prefs: MatchPrefs;
+  stops: SkipStops; // 여러 날을 건너뛸 때 멈출 일 (pause.ts)
   trade: TradeOffer | null; // 트레이드 화면에서 만들고 있는 제안 (선수 정보를 보고 돌아와도 남는다. 저장하지 않는다)
   lastEvent: EventOutcome | null; // 방금 고른 사건의 결과 (그날 결정 창에 보여 준다. 저장하지 않는다)
   recordsTab: RecordsTab | null; recordsYear: number | null; // 기록실에서 보던 보기와 드래프트 해 (다른 화면에서 결산·드래프트로 바로 열 수 있게. 저장하지 않는다)
@@ -128,7 +131,7 @@ const initialState = (): GameState => {
     screen: 'home', startSeed: randomSeed(),
     nameStyle: readJson<NameStyle>(KEY.names, 'kr') === 'en' ? 'en' : 'kr',
     inbox: [], messageId: null, playerId: null, teamId: null,
-    sim: null, notice: null, result: null, match: null, prefs: loadPrefs(), trade: null, lastEvent: null, recordsTab: null, recordsYear: null,
+    sim: null, notice: null, result: null, match: null, prefs: loadPrefs(), stops: { ...ALL_STOPS, ...readJson<Partial<SkipStops>>(KEY.stops, {}) }, trade: null, lastEvent: null, recordsTab: null, recordsYear: null,
   };
 };
 
@@ -342,6 +345,7 @@ export const myPick = (c: NbaCareer) => c.phase === 'draft' && !!c.draft && onTh
 
 // 여러 날을 보낸다. 한 번에 40ms 안팎씩 나눠 돌려 화면이 멈추지 않게 하고, 멈출 때가 되면 저장한다.
 // command: 우리 경기가 있는 날에 멈췄으면 그 경기를 직접 지휘하러 들어간다
+// 일주일이나 시즌 끝까지 건너뛸 때는 감독이 고른 일(S.stops)에만 멈춘다. 다음 경기까지 갈 때는 모든 일에 멈춘다
 function simulate(S: PlayingState, rerender: () => void, target: SimTarget, command = false) {
   if (S.sim || S.match || S.career.finished || S.career.event || S.career.jobs || S.career.phase === 'market') return; // 감독의 결정을 기다리는 사건, 해임 뒤의 제안, FA 시장이 있으면 날을 보내지 않는다
   const c = S.career;
@@ -349,10 +353,12 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
   S.notice = null; S.report = null; S.result = null; // 지난번에 멈춘 까닭과 결과 창은 날을 다시 보내면 지운다
   S.sim = { target, days: 0, command };
   const firstNews = S.inbox[0]?.id ?? 0; // 이 건너뛰기에서 온 경기 소식을 가린다
+  const stops = target === 'week' || target === 'regularEnd' || target === 'playoffsEnd' ? S.stops : ALL_STOPS;
+  const passed = { events: 0, offers: 0 }; // 멈추지 않고 지나온 일
   const tally = { n: 0, w: 0 }; // 그동안 치른 우리 경기와 이긴 경기 (받은 소식은 한도를 넘으면 지워지므로 따로 센다)
   const reached = (games: GameNote[]) => {
     if (c.finished || c.season !== start.season || c.phase === 'draft' || c.phase === 'market') return true;
-    if (c.event || c.jobs) return true; // 감독이 결정할 사건이 생겼거나 해임되었다
+    if (c.jobs || (c.event && stopsAtEvent(stops, c.event.key))) return true; // 해임되었거나 감독이 결정할 사건이 생겼다
     if (c.phase !== start.phase) return true; // 플레이오프가 열렸다
     if (target === 'day') return true;
     if (target === 'nextGame') return games.length > 0;
@@ -363,9 +369,10 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
   const sumUp = () => {
     const last = S.inbox.find((x) => x.id > firstNews && x.kind === 'game');
     if (!tally.n || !last) return;
+    const by = [passed.events && `대신 정한 일 ${passed.events}건`, passed.offers && `지나온 트레이드 제안 ${passed.offers}건`].filter(Boolean).join(' · ');
     S.result = tally.n === 1
-      ? { text: last.title, detail: last.summary, won: last.won, id: last.id }
-      : { text: `${tally.n}경기 ${tally.w}승 ${tally.n - tally.w}패`, detail: `마지막 경기: ${last.title}`, id: last.id };
+      ? { text: last.title, detail: [last.summary, by].filter(Boolean).join(' · '), won: last.won, id: last.id }
+      : { text: `${tally.n}경기 ${tally.w}승 ${tally.n - tally.w}패`, detail: [`마지막 경기: ${last.title}`, by].filter(Boolean).join(' · '), id: last.id };
   };
   const stop = () => {
     if (!(S.sim?.command && userPairing(c))) sumUp();
@@ -382,16 +389,21 @@ function simulate(S: PlayingState, rerender: () => void, target: SimTarget, comm
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
       if (target === 'gameDay' && userPairing(c)) { stop(); return; }
+      if (c.event) { // 멈추지 않기로 한 사건: 무난한 쪽으로 정하고 소식에 남긴다
+        const r = resolveEvent(c, safeChoice(c.event.key));
+        if (r) { deliver(S, [eventNews(r, true)]); passed.events++; }
+      }
       const offers = c.offers?.length ?? 0, gp = gamesPlayed(c), pb = pauseBefore(c);
       const games = runDay(S);
       S.sim.days++;
       for (const g of games) { const side = g.home === c.userTeamId ? 0 : 1; tally.n++; if (g.box[side].score > g.box[1 - side].score) tally.w++; }
       if (reached(games) || S.report) { stop(); return; } // 갈 곳까지 갔다, 우리 시리즈가 끝났다
       const offer = (c.offers?.length ?? 0) > offers ? c.offers!.at(-1)! : null; // AI 구단의 트레이드 제안이 왔다
-      if (offer) { S.notice = `건너뛰기를 멈췄습니다 · ${teamName(c, offer.partner)}의 트레이드 제안이 왔습니다`; stop(); return; }
-      const why = target === 'day' ? null : pauseReason(c, pb); // 주축 부상, 트레이드 마감 (pause.ts)
+      if (offer && !stops.offer) passed.offers++;
+      else if (offer) { S.notice = `건너뛰기를 멈췄습니다 · ${teamName(c, offer.partner)}의 트레이드 제안이 왔습니다`; stop(); return; }
+      const why = target === 'day' ? null : pauseReason(c, pb, stops); // 주축 부상, 트레이드 마감 (pause.ts)
       if (why) { S.notice = `건너뛰기를 멈췄습니다 · ${why}`; stop(); return; }
-      if (c.goal && gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { stop(); return; } // 구단주의 중간 점검
+      if (stops.owner && c.goal && gp < OWNER.half && gamesPlayed(c) >= OWNER.half) { S.notice = '건너뛰기를 멈췄습니다 · 구단주의 중간 점검이 왔습니다'; stop(); return; }
     }
     rerender();
     setTimeout(step, 0);
@@ -546,6 +558,7 @@ const actions = {
     S.lastSlot = S.slot || S.lastSlot; S.slot = firstEmpty(S.slots);
   },
   dismissNotice({ S }: Ctx) { S.notice = null; },
+  toggleStop({ S }: Ctx, key: SkipStop) { S.stops[key] = !S.stops[key]; writeJson(KEY.stops, S.stops); },
   dismissResult({ S }: Ctx) { S.result = null; },
   saveNow({ S }: Ctx) { if (S.career) save(S); }, // 앱이 뒤로 갈 때 (Game.tsx)
   // 세이브를 파일로 내보낸다 (다른 기기·플랫폼에서 이어 하기). 기본 세계가 아니면 팩을 함께 담는다

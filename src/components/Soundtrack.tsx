@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialog } from './shared/dialog';
+import { otherMusic } from '@/platform';
 
 const tracks = [
   ['tip-off', 'Tip-Off', 'Boom Bap'],
@@ -51,6 +52,10 @@ export function Soundtrack({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
+  // 다른 앱의 음악이 나오고 있으면 배경음악을 저절로 틀지 않는다 (틀면 그 음악이 멈춘다). 감독이 '재생'이나 곡을 누르면 튼다
+  const [quiet, setQuiet] = useState(false);
+  const yielding = useRef(false);
+  const giveWay = (on: boolean) => { yielding.current = on; setQuiet(on); };
   const box = useRef<HTMLDivElement>(null);
   useDialog(box, () => setOpen(false), { open });
   const player = useRef<HTMLAudioElement>(null);
@@ -108,7 +113,7 @@ export function Soundtrack({ children }: { children: ReactNode }) {
     if (!a) return;
     const p = latest.current;
     a.volume = p.music / 100;
-    if (!p.enabled || !p.music || document.hidden || !unlocked.current) return a.pause();
+    if (!p.enabled || !p.music || document.hidden || !unlocked.current || yielding.current) return a.pause();
     if (!a.paused) return;
     void a.play().catch(e => {
       if (e.name === 'NotAllowedError') unlocked.current = false;
@@ -121,13 +126,15 @@ export function Soundtrack({ children }: { children: ReactNode }) {
   }, [prefs]);
 
   useEffect(() => {
+    // 게임의 소리가 나기 전에(켤 때, 다른 앱에서 돌아올 때) 물어야 다른 앱의 음악인지 가릴 수 있다
+    let heard = otherMusic().then(giveWay);
     function activate(e: Event) {
       if (document.hidden) return;
       if (!context.current && window.AudioContext) context.current = new AudioContext();
       if (context.current?.state === 'suspended') void context.current.resume();
       if (!unlocked.current) {
         unlocked.current = true;
-        sync();
+        void heard.then(sync);
       }
       const button = e.target instanceof Element && e.target.closest('button:not(:disabled)');
       if (e.type === 'click' && button && !button.closest('.sound-panel')) {
@@ -135,9 +142,13 @@ export function Soundtrack({ children }: { children: ReactNode }) {
       }
     }
     function visibility() {
-      sync();
-      if (document.hidden) void context.current?.suspend();
-      else if (unlocked.current) void context.current?.resume();
+      if (document.hidden) { sync(); void context.current?.suspend(); return; }
+      heard = otherMusic().then(giveWay);
+      void heard.then(() => {
+        if (document.hidden) return;
+        sync();
+        if (unlocked.current) void context.current?.resume();
+      });
     }
     document.addEventListener('click', activate, true);
     document.addEventListener('keydown', activate, true);
@@ -153,6 +164,7 @@ export function Soundtrack({ children }: { children: ReactNode }) {
 
   function select(index: number) {
     setError(false);
+    giveWay(false);
     if (index === prefs.index && error) player.current?.load();
     setPrefs({ ...prefs, index, enabled: true, music: prefs.music || defaults.music });
   }
@@ -171,6 +183,7 @@ export function Soundtrack({ children }: { children: ReactNode }) {
               <span>{i === prefs.index && playing ? '▶' : '0' + (i + 1)}</span><b>{title}</b><small>{style}</small>
             </button>
           ))}</div>
+          {quiet && !playing && <span role="status">다른 앱에서 음악이 나오고 있어 배경음악을 틀지 않았습니다. 재생을 누르면 그 음악이 멈추고 게임 음악이 나옵니다.</span>}
           {error && <span role="alert">음악을 재생하지 못했습니다. 곡을 다시 선택해 주세요.</span>}
           <div className="sound-controls">
             <button className="btn" onClick={() => select((prefs.index + tracks.length - 1) % tracks.length)}>이전 곡</button>

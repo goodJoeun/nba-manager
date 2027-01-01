@@ -11,7 +11,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(PhonePlugin.class);
         super.onCreate(savedInstanceState);
+        PhonePlugin.holdPortrait(this, true); // 경기 화면만 눕혀 볼 수 있다 (경기가 열리면 웹 화면이 푼다)
         WebSettings settings = getBridge().getWebView().getSettings();
         if (settings.getTextZoom() > MAX_TEXT_ZOOM) settings.setTextZoom(MAX_TEXT_ZOOM);
     }

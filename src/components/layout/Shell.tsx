@@ -22,13 +22,14 @@ import Tutorial, { tutorialDone } from './Tutorial';
 import type { IconName, ViewProps } from '@/components/shared/ui';
 import { nextGameOf, teamPower, userTeam } from '@/components/shared/nba';
 
-const NAV: { key: ScreenKey; label: string; icon: IconName }[] = [
+// short: 휴대폰의 아래쪽 탭에 적을 짧은 이름 (긴 이름은 좁은 화면에서 두 줄이 된다)
+const NAV: { key: ScreenKey; label: string; short?: string; icon: IconName }[] = [
   { key: 'home', label: '홈', icon: 'home' },
   { key: 'inbox', label: '받은 소식', icon: 'inbox' },
   { key: 'squad', label: '선수단', icon: 'squad' },
   { key: 'tactics', label: '전술·훈련', icon: 'tactics' },
   { key: 'schedule', label: '일정', icon: 'calendar' },
-  { key: 'standings', label: '순위·플레이오프', icon: 'trophy' },
+  { key: 'standings', label: '순위·플레이오프', short: '순위', icon: 'trophy' },
   { key: 'draft', label: '드래프트', icon: 'training' },
   { key: 'trade', label: '트레이드', icon: 'swap' },
   { key: 'contract', label: '계약·FA', icon: 'contract' },
@@ -53,7 +54,7 @@ const MORE: { key: ScreenKey; note: string }[] = [
 ];
 const MORE_KEYS = MORE.map((x) => x.key);
 
-function MoreSheet({ current, onPick, onFeedback, onExit, onClose }: { current: ScreenKey | null; onPick: (key: ScreenKey) => void; onFeedback: () => void; onExit: () => void; onClose: () => void }) {
+function MoreSheet({ current, onPick, onSettings, onFeedback, onExit, onClose }: { current: ScreenKey | null; onPick: (key: ScreenKey) => void; onSettings: () => void; onFeedback: () => void; onExit: () => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useDialog(box, onClose);
   return (
@@ -75,6 +76,11 @@ function MoreSheet({ current, onPick, onFeedback, onExit, onClose }: { current: 
               </button>
             );
           })}
+          <button onClick={onSettings}>
+            <Icon name="settings" />
+            <span><b>설정</b><small>건너뛸 때 멈출 일 고르기</small></span>
+            <Icon name="next" />
+          </button>
           <SoundButton place="more" />
           <button onClick={onFeedback}>
             <Icon name="send" />
@@ -129,23 +135,26 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
     return () => ro.disconnect();
   }, []);
   const inMatch = Boolean(S.match);
-  // 선수 정보는 맨 위부터 보이고, 닫으면 목록에서 보던 자리로 돌아간다. 열릴 때는 이미 화면이 바뀌어 있어, 목록의 자리는 스크롤할 때마다 적어 둔다
-  const listY = useRef(0);
-  const playerOpen = useRef(false);
+  // 새로 연 화면은 맨 위부터 보이고, 선수·구단·소식을 닫으면 그것을 연 화면에서 보던 자리로 돌아간다.
+  // 열릴 때는 이미 화면이 바뀌어 있어, 자리는 스크롤할 때마다 적어 둔다
+  const place = [S.screen, S.teamId ?? '', String(S.messageId ?? ''), S.playerId ?? '', inMatch ? 'm' : ''];
+  const placeKey = place.join('|');
+  const at = useRef<string[]>([]);
+  const spots = useRef(new Map<string, number>());
   useEffect(() => {
-    const note = () => { if (!playerOpen.current) listY.current = window.scrollY; };
+    const note = () => { spots.current.set(at.current.join('|'), window.scrollY); };
     window.addEventListener('scroll', note, { passive: true });
     return () => window.removeEventListener('scroll', note);
   }, []);
-  const place = `${S.screen}|${S.teamId ?? ''}|${S.messageId ?? ''}|${inMatch}`;
-  const lastPlace = useRef('');
   useLayoutEffect(() => {
-    const back = playerOpen.current && !S.playerId && lastPlace.current === place;
-    playerOpen.current = Boolean(S.playerId);
-    lastPlace.current = place;
-    if (!back && !S.playerId) listY.current = 0; // 다른 화면의 자리를 물려받지 않는다
-    window.scrollTo(0, back ? listY.current : 0);
-  }, [place, S.playerId]);
+    const was = at.current;
+    at.current = place;
+    // 위에 얹혀 있던 것만 닫혔으면 돌아온 것이다
+    const back = was.length > 0 && was[0] === place[0] && placeKey !== was.join('|') && place.every((x, i) => x === was[i] || x === '');
+    window.scrollTo(0, back ? spots.current.get(placeKey) ?? 0 : 0);
+    if (!back) spots.current.delete(placeKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeKey]);
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -318,7 +327,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         <nav className="tabbar" aria-label="아래쪽 메뉴">
           {TABS.map((n) => (
             <button key={n.key} data-tour={n.key} className={S.screen === n.key && !S.teamId ? 'on' : ''} onClick={() => act('screen', n.key)}>
-              <Icon name={n.icon} /><span>{n.label}</span>
+              <Icon name={n.icon} /><span>{n.short ?? n.label}</span>
             </button>
           ))}
           <button data-tour="more" className={MORE_KEYS.includes(S.screen) ? 'on' : ''} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}>
@@ -331,6 +340,7 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
         {S.notice && (
           <div className="day-note" role="status">
             <Icon name="alert" /><b>{S.notice}</b><span className="spacer" />
+            {S.notice.startsWith('건너뛰기를 멈췄습니다') && <button className="btn ghost small" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>멈출 일 고르기</button>}
             <button className="btn ghost small" onClick={() => act('dismissNotice')}>닫기</button>
           </div>
         )}
@@ -349,11 +359,12 @@ export default function Shell({ S, act, children }: ViewProps & { children: Reac
           current={S.screen}
           onClose={() => setMoreOpen(false)}
           onPick={(key) => { setMoreOpen(false); act('screen', key); }}
+          onSettings={() => { setMoreOpen(false); setSettingsOpen(true); }}
           onFeedback={() => { setMoreOpen(false); setFeedbackOpen(true); }}
           onExit={() => act('menu')}
         />
       )}
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsModal S={S} act={act} onClose={() => setSettingsOpen(false)} />}
       {feedbackOpen && <FeedbackModal context={feedbackContext} onClose={() => setFeedbackOpen(false)} />}
       {tour && !inMatch && <Tutorial team={name} onClose={() => setTour(false)} />}
       {popup && !tour && (popupKey === jobKey(S) ? <JobModal S={S} act={act} onClose={() => setClosed(popupKey)} /> : <EventModal S={S} act={act} onClose={() => setClosed(popupKey)} />)}

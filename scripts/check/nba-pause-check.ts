@@ -5,13 +5,16 @@
 //   - 주축 부상: 정규 시즌·플레이오프를 합쳐 시즌마다 평균 1~6번 (너무 잦으면 건너뛰기가 끊기고, 없으면 부상을 놓친다)
 //   - 시리즈 결과: 우리 구단이 플레이인·플레이오프에 나간 시즌마다, 이긴 시리즈마다 한 번씩 알리고 끝(탈락·준우승·우승)은 꼭 한 번 알린다.
 //     나가지 못한 시즌에는 알리지 않는다
+//   - 멈출 일 고르기: 부상을 끄면 부상으로, 마감을 끄면 마감으로 멈추지 않고, 끄지 않은 쪽은 그대로다
+//   - 정규 시즌이 끝났을 때의 자리: 1~6위는 진출, 7~10위는 플레이인, 그 아래는 탈락(플레이인이 없던 시대는 1~8위가 진출).
+//     플레이인을 마치면 진출이라고 한 구단이 1라운드 대진에 나온 구단과 같고, 시드도 같다
 // 맡는 구단은 시드마다 전력 순위의 위·가운데·아래에서 하나씩 고른다.
 import { readFileSync } from 'node:fs';
 import { checkPack } from '../../src/game/world/validate.ts';
 import { openWorld } from '../../src/game/world/world.ts';
 import { clubsOf, createNbaCareer, playDay, teamStrength } from '../../src/game/nba/league.ts';
 import { resolveEvent, safeChoice } from '../../src/game/nba/people.ts';
-import { pauseBefore, pauseReason, seriesResult } from '../../src/game/nba/pause.ts';
+import { ALL_STOPS, pauseBefore, pauseReason, postseasonSpot, seriesResult } from '../../src/game/nba/pause.ts';
 
 const SEASONS = Number(process.argv[2] ?? 3);
 const SEEDS = Number(process.argv[3] ?? 3);
@@ -23,6 +26,7 @@ let failed = 0;
 const check = (ok: boolean, label: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failed++; };
 const t0 = Date.now();
 const injuries: number[] = [];
+let leaks = 0; // 끈 일로 멈춘 횟수
 for (let seed = 1; seed <= SEEDS; seed++) {
   const probe = createNbaCareer({ seed });
   const order = clubsOf(probe.season).map((x) => x.id).sort((a, b) => teamStrength(probe.teams[b]) - teamStrength(probe.teams[a]));
@@ -43,8 +47,13 @@ for (let seed = 1; seed <= SEEDS; seed++) {
     if (sr) { po.results.push(sr.title); if (!sr.won || sr.title.endsWith('우승')) po.ends++; }
     const why = c.season === season ? pauseReason(c, pb) : null;
     if (!why) continue;
+    const hurt = why.startsWith('주축 부상');
+    const noInjury = pauseReason(c, pb, { ...ALL_STOPS, injury: false }), noDeadline = pauseReason(c, pb, { ...ALL_STOPS, deadline: false });
+    if (noInjury?.startsWith('주축 부상') || (!hurt && noInjury !== why)) leaks++;
+    if (hurt ? noDeadline !== why : noDeadline !== null) leaks++;
+    if (pauseReason(c, pb, { ...ALL_STOPS, injury: false, deadline: false }) !== null) leaks++;
     const row = per.get(season) ?? { deadline: 0, injury: 0 };
-    if (why.startsWith('주축 부상')) row.injury++; else row.deadline++;
+    if (hurt) row.injury++; else row.deadline++;
     per.set(season, row);
   }
   const rows = [...per.entries()];
@@ -55,7 +64,22 @@ for (let seed = 1; seed <= SEEDS; seed++) {
   console.log(`  플레이오프: ${posts.map(([s, x]) => `${s} ${x.in ? x.results.join(' → ') || '알림 없음' : '못 나감'}`).join(' / ')}`);
   check(posts.every(([, x]) => (x.in ? x.ends === 1 : x.results.length === 0)), `시드 ${seed}: 플레이오프에 나간 시즌마다 끝을 한 번 알리고, 못 나간 시즌에는 알리지 않는다`);
 }
+// 정규 시즌이 끝났을 때와 플레이인을 치르는 동안, 모든 구단의 자리를 대진과 견준다
+{
+  const c = createNbaCareer({ seed: 11, firing: false });
+  let wrong = 0, seen = 0, days = 0;
+  while (c.phase !== 'playoffs' && !c.finished) { if (c.event) resolveEvent(c, safeChoice(c.event.key)); playDay(c); }
+  const spots = () => clubsOf(c.season).map((x) => ({ id: x.id, at: postseasonSpot({ ...c, userTeamId: x.id })! }));
+  const first = spots(), early = new Map<string, number>();
+  for (const { at } of first) { seen++; if (at.kind !== (c.playoffs!.playIn ? (at.seed <= 6 ? 'in' : at.seed <= 10 ? 'playIn' : 'out') : at.seed <= 8 ? 'in' : 'out')) wrong++; }
+  check(seen === 30 && wrong === 0, `정규 시즌이 끝났을 때의 자리: 진출 ${first.filter((x) => x.at.kind === 'in').length} · 플레이인 ${first.filter((x) => x.at.kind === 'playIn').length} · 탈락 ${first.filter((x) => x.at.kind === 'out').length} (어긋남 ${wrong})`);
+  for (; !c.playoffs!.series.length && days < 10; days++) { playDay(c); for (const { id, at } of spots()) if (at.kind === 'in' && !early.has(id)) early.set(id, at.seed); }
+  const round1 = c.playoffs!.series.filter((s) => s.round === 1).flatMap((s) => [s.high, s.low]);
+  const done = spots().filter((x) => x.at.kind === 'in');
+  check(round1.length === 16 && done.length === 16 && done.every((x) => round1.includes(x.id)) && [...early].every(([id, seed]) => c.playoffs!.seeds[id] === seed), `플레이인 ${days}일 뒤: 진출 ${done.length}개 구단이 1라운드 대진과 같고, 먼저 알린 시드도 그대로다`);
+}
 const avg = injuries.reduce((s, x) => s + x, 0) / Math.max(1, injuries.length);
 check(avg >= 1 && avg <= 6, `주축 부상으로 멈추는 횟수: 시즌마다 평균 ${avg.toFixed(1)}번 (1~6) — ${injuries.join(' ')}`);
+check(leaks === 0, `멈추지 않기로 한 일로는 멈추지 않는다 (어긋남 ${leaks}번)`);
 console.log(`\n${failed ? `FAIL ${failed}개` : 'ALL OK'} (${((Date.now() - t0) / 1000).toFixed(0)}초)`);
 process.exit(failed ? 1 : 0);

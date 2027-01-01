@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, type ComponentType } from 'react';
-import { exitApp, listenBack, measureTextZoom, onPause, platformKind } from '@/platform';
+import { Activity, useEffect, useLayoutEffect, useRef, type ComponentType } from 'react';
+import { exitApp, holdPortrait, listenBack, measureTextZoom, onPause, platformKind } from '@/platform';
 import { installErrorLog } from '@/platform/errors';
 import ScreenGuard from './shared/ScreenGuard';
 import { useGame } from '@/state/useGame';
@@ -51,6 +51,8 @@ const isPlaying = (S: GameState): S is PlayingState => S.career !== null;
 export default function Game() {
   const { S, act } = useGame();
   useLayoutEffect(measureTextZoom, []); // 첫 화면을 그리기 전에
+  const inMatch = Boolean(S.match);
+  useEffect(() => holdPortrait(!inMatch), [inMatch]); // 휴대폰 앱: 경기 화면만 눕혀 볼 수 있다
   // Android의 뒤로 가기 버튼: 열린 창은 Esc처럼 닫고(platform listenBack), 아무 창도 없으면 한 화면 위로 올라간다. 표지에서는 끝낼지 묻는다
   const latest = useRef({ S, act });
   latest.current = { S, act };
@@ -90,7 +92,14 @@ export default function Game() {
     <>
       <Shell S={S} act={act}>
         <ScreenGuard resetKey={`${S.screen}|${S.playerId ?? ''}|${S.teamId ?? ''}|${S.match ? 'm' : ''}`} onHome={() => act('screen', 'home')}>
-          {S.match ? <MatchView S={S} act={act} match={S.match} /> : S.playerId ? <PlayerView S={S} act={act} /> : team ? <TeamView S={S} act={act} team={team} /> : <Screen S={S} act={act} />}
+          {/* 구단이나 선수를 열면 그 아래의 화면은 지우지 않고 감춰 둔다: 닫으면 고른 탭·정렬·거르기가 그대로다 */}
+          {S.match ? <MatchView S={S} act={act} match={S.match} /> : (
+            <>
+              <Activity mode={S.playerId || team ? 'hidden' : 'visible'}><Screen key={S.screen} S={S} act={act} /></Activity>
+              {team && <Activity mode={S.playerId ? 'hidden' : 'visible'}><TeamView key={team.id} S={S} act={act} team={team} /></Activity>}
+              {S.playerId && <PlayerView S={S} act={act} />}
+            </>
+          )}
         </ScreenGuard>
       </Shell>
       <TouchTips />

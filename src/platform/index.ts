@@ -169,6 +169,37 @@ export function keepAwake(on: boolean) {
   }, () => {});
 }
 
+// ---------- 휴대폰 앱 ----------
+
+// 안드로이드 쪽의 짝: android/app/src/main/java/com/hoopgm/app/PhonePlugin.java
+interface PhoneBridge {
+  musicPlaying(): Promise<{ playing: boolean }>;
+  portrait(o: { on: boolean }): Promise<void>;
+}
+let bridge: Promise<PhoneBridge> | null = null;
+const phoneBridge = () => (bridge ??= import('@capacitor/core').then(({ registerPlugin }) => {
+  const p = registerPlugin<PhoneBridge>('Phone');
+  return { musicPlaying: () => p.musicPlaying(), portrait: (o) => p.portrait(o) }; // 플러그인 자체를 돌려주면 Promise가 then을 불러 버린다
+}));
+
+// 다른 앱의 음악이 나오고 있는가. 게임의 소리가 멈춰 있을 때만 묻는다. 알 수 없는 곳(웹, Steam)에서는 아니라고 본다.
+// 잠깐 나갔다 바로 돌아오면 방금 멈춘 게임의 소리가 아직 잡힐 수 있어, 나온다고 하면 조금 뒤에 한 번 더 묻는다
+export async function otherMusic(): Promise<boolean> {
+  if (platformKind() !== 'capacitor') return false;
+  try {
+    const p = await phoneBridge();
+    if (!(await p.musicPlaying()).playing) return false;
+    await new Promise((r) => setTimeout(r, 700));
+    return (await p.musicPlaying()).playing;
+  } catch { return false; }
+}
+
+// 휴대폰 앱을 세로로 고정한다 (경기 화면만 눕혀 볼 수 있게 푼다)
+export function holdPortrait(on: boolean) {
+  if (platformKind() !== 'capacitor') return;
+  void phoneBridge().then((p) => p.portrait({ on })).catch(() => {});
+}
+
 // ---------- Steam ----------
 
 export const unlockAchievement = (key: string) => { try { window.hoopNative?.steam?.unlock(key); } catch { /* Steam이 없으면 조용히 넘긴다 */ } };

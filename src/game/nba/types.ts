@@ -232,6 +232,7 @@ export type SeasonPhase = 'preseason' | 'regular' | 'playoffs' | 'draft' | 'mark
 export interface Series {
   previous?: Series['last'];
   counter?: import('./seriesPlan.ts').Counter;
+  holdDefense?: boolean; // 이번 경기만 코치의 자동 변경을 취소
   last?: Record<string, ReturnType<typeof import('./seriesPlan.ts').scouting>>;
   round: number; // 1 = 1라운드 … 4 = 파이널
   high: string; // 상위 시드 (홈 어드밴티지)

@@ -662,7 +662,11 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       const job = scheme(off, shooter);
       if (job === 'popper') w.three *= 2.4;
       else if (job === 'handler') {
-        if (def.tactics.defense === 'drop') w.mid *= 1.8;
+        if (def.tactics.defense === 'drop') {
+          // 스크린 아래로 처지면 핸들러가 가장 자신 있는 거리에서 멈춘다.
+          if (def.scouting && shooter.raw.tp >= 74 && shooter.raw.drb >= 72) w.three *= 1.8;
+          else w.mid *= 1.8;
+        }
         else w.rim *= 1.35;
       } else w.rim *= 2.3;
     }
@@ -765,7 +769,9 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         const pressure = clamp(deny.power * eff(deny.marker, 'stealing'), 0, 1);
         const outlet = off.tactics.keyPlayerId && off.tactics.keyPlayerId !== deny.target.id
           && off.court.some(p => p.id === off.tactics.keyPlayerId && p.raw.pss >= 70);
-        entryRisk = 0.052 * reliance * pressure * (outlet ? 0.35 : 1);
+        // 확실한 2옵션이나 패싱이 좋은 에이스는 무리한 엔트리 패스를 피한다.
+        const read = clamp((deny.target.raw.pss - 80) / 18, 0, 1);
+        entryRisk = (0.052 + 0.03 * reliance) * reliance * pressure * (outlet ? 0.35 : 1 - 0.3 * read);
       }
       const pTov = T.turnoverBase + entryRisk + pressTov + T.turnoverSkill * gap + holdBack + paceTov - 0.003 * familiarity;
       if (!tip && rng.chance(clamp(pTov, 0.04, 0.4))) {
@@ -848,6 +854,12 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         const closeout = clamp((volume - 0.035) / 0.075, 0, 1) * chase;
         if (type === 'three') pMake -= 0.045 * closeout;
         if (type === 'rim') pMake += 0.015 * Math.max(0, closeout);
+        if (def.scouting && defender.pos >= 3) {
+          // 빅 윙의 인계 범위. 발이 빨라도 힘과 골밑 수비가 부족하면 실링을 막지 못한다.
+          const range = clamp((defender.raw.spd + defender.raw.mdf + defender.raw.diq - 190) / 45, 0, 1);
+          const hold = clamp((defender.raw.str + defender.raw.tdf - 125) / 35, 0, 1);
+          pMake -= range * (inside ? 0.032 * hold * (1 - mismatch) : 0.024);
+        }
         const mobility = clamp((avg(def, 'defPerimeter') - avg(off, 'ballHandling')) * 0.08, -0.01, 0.01);
         pMake += type === 'post' ? T.switchD.postMake + 0.045 * mismatch
           : type === 'rim' ? 0.014 + 0.02 * mismatch : T.switchD.outsideMake - mobility;
@@ -861,6 +873,14 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         const bigShooter = shooter.pos >= 4 && (def.scouting?.[shooter.id]?.outside ?? 0) >= 0.045;
         if (type === 'rim') pMake -= 0.035 * rimHelp;
         if (type === 'three' && bigShooter) pMake += 0.034 * rimHelp;
+        if (def.scouting && !inside) {
+          const handle = shooter.raw.drb;
+          const release = type === 'three' ? shooter.raw.tp : shooter.raw.mid;
+          const pull = clamp((Math.min(handle, release) - 68) / 20, 0, 1);
+          // 슈팅이 되는 핸들러가 스크린을 타거나 빅맨이 팝할 때만 추가 공간이 생긴다.
+          if (mate && job === 'popper' && type === 'three') pMake += 0.045 * spacing;
+          else pMake += (mate && job === 'handler' ? 0.055 : 0.012) * pull;
+        }
         const packed = clamp((T.shooterPivot - avg(off, 'three')) * 8, 0, 1);
         pMake += type === 'rim' ? T.drop.rimMake - 0.04 * packed : type === 'mid' ? T.drop.midMake + 0.035 * pullUp
           : type === 'three' ? T.drop.threeMake * spacing + (shooter.pos >= 4 ? 0.016 * spacing : 0.012 * pullUp) : -0.018 * packed;
@@ -887,6 +907,14 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         const late = usage == null ? 0 : clamp((0.25 - usage) / 0.10, 0, 1);
         const open = type === 'three' ? clamp((shooter.raw.tp - 50) / 30, 0, 1) : type === 'rim' ? 0.7 : 0;
         const outlet = clamp((deny.target.raw.pss - 75) / 20, 0, 1);
+        if (def.scouting && shooter !== deny.target && type === 'three') {
+          // 도움 수비 뒤의 코너 킥아웃. 패스 출구와 실제 슈터가 모두 있어야 한다.
+          const next = off.court.find(p => p.id === off.tactics.keyPlayerId && p !== deny.target && p !== shooter);
+          const creation = next ? clamp((next.raw.pss + next.raw.drb - 145) / 35, 0, 1) : 0;
+          const spotUp = clamp((shooter.raw.tp - 64) / 22, 0, 1);
+          const wing = scheme(off, shooter) === 'wing' || shooter.pos === 2 || shooter.pos === 3;
+          pMake += (wing ? 0.027 : 0.014) * spotUp * Math.max(outlet, creation);
+        }
         pMake += shooter === deny.target ? T.deny.make * deny.power * def.plan
           : Math.max(0, T.deny.othersMake + T.deny.othersHelp * (1 - deny.power)) + 0.012 * outlet + 0.038 * late * open;
       }
@@ -1033,7 +1061,8 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         periods: period,
         score: { home: teams[0].score, away: teams[1].score },
         winner: teams[0].score > teams[1].score ? 'home' : 'away',
-        box: teams.map((t) => ({
+        box: teams.map((t, i) => ({
+          response: (i === 0 ? homeTeam : awayTeam).response,
           coverage: [...t.coverages].sort((a, b) => b[1] - a[1])[0]?.[0], attempts: { ...t.attempts },
           id: t.id, name: t.name, score: t.score, possessions: t.possessions, subs: t.subs,
           players: t.players.map((p) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr, starter: p.starter, ...p.stat })),

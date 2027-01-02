@@ -705,8 +705,13 @@ const actions = {
     if (!S.career) return;
     const series = currentSeries(S.career);
     if (!series || S.match || S.sim) return;
-    if (choice) series.counter = choice;
-    else delete series.counter;
+    if (choice) {
+      series.counter = choice;
+      delete series.holdDefense;
+    } else {
+      delete series.counter;
+      series.holdDefense = true;
+    }
     save(S);
   },
   setTactics({ S }: Ctx, patch: Partial<Tactics> | null) {

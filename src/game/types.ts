@@ -91,6 +91,7 @@ export interface EnginePlayer extends BasePlayer {
   trait?: TraitKey;
 }
 export interface EngineTeam {
+  response?: BoxTeam['coverage']; // 경기 시작 때 준비한 상대 수비 공략
   scouting?: Record<string, { share: number; outside: number }>;
   starts?: import('./nba/cohesion.ts').Starts;
   id?: string;
@@ -212,6 +213,7 @@ export interface BoxPlayer extends StatLine {
 
 export interface BoxTeam {
   coverage?: Defense | 'deny';
+  response?: Defense | 'deny';
   attempts?: Record<ShotType, number>;
   id: string | undefined;
   name: string;

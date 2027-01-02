@@ -11,7 +11,7 @@ export function scouting(box: BoxTeam) {
   const usage = box.players.filter(p => p.fga).map(({ id, fga, tpa }) => ({ id, fga, tpa }));
   const fga = usage.reduce((n, p) => n + p.fga, 0);
   return { possessions: box.possessions, starters: box.players.filter(p => p.starter).map(p => p.id), usage, fga, assists: top.ast, id: top.id, points: top.pts, made, attempts, score: box.score,
-    coverage: box.coverage, shots: box.attempts };
+    coverage: box.coverage, response: box.response, shots: box.attempts };
 }
 // 직전 두 경기의 슛 점유율을 합친다. 다친 선수의 기록을 대체 선수에게 넘기지 않는다.
 export function tendencies(last: ReturnType<typeof scouting>, prev?: ReturnType<typeof scouting>) {
@@ -48,6 +48,7 @@ export function reviewSeries(s: Series, box: BoxTeam[]) {
   s.previous = s.last;
   s.last = Object.fromEntries(box.map(b => [b.id!, scouting(b)]));
   delete s.counter;
+  delete s.holdDefense;
 }
 
 // 최근 두 경기와 건강한 로스터의 정규 시즌 기록으로 한 경기의 슛 기복을 완화한다.
@@ -60,7 +61,12 @@ export function matchup(c: NbaCareer, s: Series, id: string) {
   const rate = players.reduce((n, p) => n + p.stats.tpa, 0) / Math.max(1, players.reduce((n, p) => n + p.stats.fga, 0));
   const ppg = ace ? ace.stats.pts / Math.max(1, ace.stats.gp) : 0;
   const repeated = last?.coverage && prev?.coverage === last.coverage;
-  const attack = repeated || (lost && (s.last?.[id]?.score ?? Infinity) < 100) ? last?.coverage : undefined;
+  const own = s.last?.[id], prior = s.previous?.[id];
+  const efficiency = (line: typeof own) => line && line.score / (line.possessions || 100);
+  const now = efficiency(own), before = efficiency(prior);
+  // 같은 수비에 이미 대응한 뒤 공격 효율이 뚜렷하게 하락했으면 한 경기 기본 공격으로 돌아간다.
+  const failed = repeated && own?.response === last.coverage && now != null && before != null && now < before - 0.08;
+  const attack = !failed && (repeated || (lost && (now ?? Infinity) < 1.05)) ? last?.coverage : undefined;
   const paint = last?.shots && last.shots.rim + last.shots.post;
   const post = last?.shots?.post ?? 0;
   const perimeter = !!last && (last.made >= 14 && last.made >= last.attempts * 0.36 ||
@@ -76,17 +82,25 @@ export function matchup(c: NbaCareer, s: Series, id: string) {
   let advice: Counter | undefined;
   if (last) {
     // 득점만 많은 날과 반복해서 공을 맡는 날을 구분한다. 패스가 좋으면 킥아웃을 우선 경계한다.
-    const hub = last.assists >= 8 && ace && ace.ratings.pss >= 78;
+    const hub = ace && ace.ratings.pss >= 78 && (last.assists >= 8 || last.assists >= 6 && stretches);
+    const switchable = c.teams[id].players.filter(p => !p.injuredDays && starters?.includes(p.id)
+      && p.pos >= 3 && p.ratings.spd + p.ratings.mdf + p.ratings.diq >= 205).length;
+    const mismatch = post >= 14 && players.some(p => last.starters?.includes(p.id) && p.pos >= 4 && p.ratings.ins >= 80);
     const dependent = share >= 0.25 || share >= 0.20 && (ppg >= 20 || prev?.id === last.id);
     if (ace && !hub && (last.points >= 35 || viable && dependent && last.points >= 22 && last.points >= 0.24 * last.score)) advice = 'deny';
-    else if ((perimeter || stretches) && last.attempts >= 2 * post) advice = 'switch';
+    else if ((perimeter || stretches || popper && switchable >= 2) && last.attempts >= 2 * post
+      && (!mismatch || switchable >= 2)) advice = 'switch';
     else if (!popper && paint && paint >= 40 && last.attempts <= 32 && rate < 0.37 && last.made <= 11
       && (last.shots?.rim ?? 0) > post && c.teams[id].tactics.defense !== 'zone') advice = 'drop';
   }
   // 저득점 패배 뒤에는 수비를 성급히 바꾸지 않는다. 빠른 경기의 단순 실점 대신 공격권당 실점을 본다.
   const conceded = (game: typeof last) => game && game.score >= 1.15 * (game.possessions || 100);
   const change = lost && (conceded(last) || conceded(prev));
-  return { last, ace, advice, change, attack, paint, scouting, share, popper };
+  // 위임 중에도 실점 효율이 나빴던 패배만 자동 조정한다. 감독의 경기별 지시가 우선이다.
+  const team = c.teams[id];
+  const automatic = change && !team.ownTactics && !team.tactics.denyPlayerId && !(id === c.userTeamId && s.holdDefense)
+    ? advice : undefined;
+  return { last, ace, advice, change, automatic, attack, paint, scouting, share, popper };
 }
 
 // 이미 마친 경기에서 확인한 수비에 맞춰 선발진의 공격 역할만 바꾼다.
@@ -98,20 +112,28 @@ export function answerCoverage(side: EngineTeam, coverage: BoxTeam['coverage'], 
   const t: Partial<Tactics> = { ...side.tactics };
   const schemes = { ...t.schemes };
   if (coverage === 'drop') {
-    const guard = guards.sort((a,b) => b.ratings.drb + b.ratings.mid - a.ratings.drb - a.ratings.mid)[0];
-    const big = bigs.sort((a,b) => b.ratings.tp - a.ratings.tp)[0];
-    if (!guard || !big) return;
-    schemes[guard.id] = 'handler';
-    schemes[big.id] = big.ratings.tp >= 68 ? 'popper' : 'roller';
-    if (big.ratings.tp >= 68 || guard.ratings.tp >= 75) t.focus = 'outside';
+    const creation = ({ ratings: r }: EnginePlayer) => r.drb + Math.max(r.mid, r.tp) + 0.5 * r.tp;
+    const guard = guards.filter(p => p.ratings.drb >= 68).sort((a,b) => creation(b) - creation(a))[0];
+    if (!guard) return;
+    const pop = bigs.filter(p => p.ratings.tp >= 70).sort((a,b) => b.ratings.tp - a.ratings.tp)[0];
+    const pull = Math.max(guard.ratings.tp, guard.ratings.mid) >= 74;
+    if (!pop && !pull) return;
+    const screener = pop ?? bigs.filter(p => p.ratings.ins >= 70).sort((a,b) => b.ratings.str - a.ratings.str)[0];
+    if (screener) {
+      schemes[guard.id] = 'handler';
+      schemes[screener.id] = pop ? 'popper' : 'roller';
+    }
+    if (pull) t.keyPlayerId = guard.id;
+    if (pop && guard.ratings.tp >= 72) t.focus = 'outside';
   } else if (coverage === 'switch') {
     const big = bigs.sort((a,b) => b.ratings.ins + b.ratings.str - a.ratings.ins - a.ratings.str)[0];
     if (!big || big.ratings.ins < 70) return;
     t.focus = 'inside';
     t.roles = { ...t.roles, [big.id]: { ...t.roles?.[big.id], offense: 'post' } };
   } else if (coverage === 'deny') {
-    const creators = [...five].sort((a,b) => b.ratings.pss + b.ratings.drb - a.ratings.pss - a.ratings.drb);
-    const next = creators.find(p => p.id !== marked);
+    const creator = ({ ratings: r }: EnginePlayer) => r.pss + r.drb + 0.5 * Math.max(r.ins, r.tp);
+    const next = five.filter(p => p.id !== marked && p.ratings.pss >= 70 && p.ratings.drb >= 65)
+      .sort((a,b) => creator(b) - creator(a))[0];
     if (!next) return;
     t.keyPlayerId = next.id;
   } else {
@@ -122,6 +144,7 @@ export function answerCoverage(side: EngineTeam, coverage: BoxTeam['coverage'], 
       schemes[wing.id] = 'cutter';
     } else t.focus = 'outside';
   }
+  side.response = coverage;
   side.tactics = { ...t, schemes };
 }
 
@@ -130,7 +153,7 @@ export function adjustSeries(c: NbaCareer, side: EngineTeam) {
   const id = side.id!;
   const s = currentSeries(c, id);
   if (!s) return;
-  const { ace, advice, change, attack, scouting } = matchup(c, s, id);
+  const { ace, automatic, attack, scouting } = matchup(c, s, id);
   if (scouting) side.scouting = scouting;
   const human = id === c.userTeamId;
   // 공격을 맡긴 감독에게도 같은 분석을 제공하되 직접 정한 역할·전술은 보존한다.
@@ -139,7 +162,7 @@ export function adjustSeries(c: NbaCareer, side: EngineTeam) {
     return role?.offense || role?.defense;
   });
   if (!c.teams[id].ownTactics && !assigned) answerCoverage(side, attack, s.previous?.[id]?.id);
-  const plan = human ? s.counter : change ? advice : undefined;
+  const plan = human ? s.counter ?? automatic : automatic;
   if (!plan) return;
   if (plan === 'deny') {
     if (!ace) return;

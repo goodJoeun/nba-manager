@@ -86,13 +86,14 @@ export function SeriesPlan({ S, act }: ViewProps) {
   const c = S.career;
   const s = currentSeries(c);
   if (!s) return null;
-  const { last, ace, advice, paint, share, popper } = matchup(c, s, c.userTeamId!);
+  const { last, ace, advice, automatic, paint, share, popper } = matchup(c, s, c.userTeamId!);
   const rival = matchup(c, s, s.high === c.userTeamId ? s.low : s.high);
   const expected = [
-    rival.change && rival.advice && plans[rival.advice][0],
+    rival.automatic && plans[rival.automatic][0],
     rival.attack && rival.attack in responses && responses[rival.attack as keyof typeof responses],
   ].filter(Boolean);
-  const active = s.counter;
+  const active = s.counter ?? automatic;
+  const delegated = !s.counter && automatic;
   const choices: Counter[] = ace ? ['switch', 'drop', 'deny'] : ['switch', 'drop'];
   const threat = last && ace ? `${nameOf(ace, S.nameStyle)} ${last.points}점` : '';
   const five = startersOf(c, c.teams[c.userTeamId!]);
@@ -113,11 +114,11 @@ export function SeriesPlan({ S, act }: ViewProps) {
         {choices.map(key => (
           <button key={key} className="btn small" aria-pressed={key === active} disabled={!!(S.sim || S.match)}
             onClick={() => act('seriesPlan', key === active ? null : key)}>
-            {plans[key][0]}{key === advice && <small>추천</small>}
+            {plans[key][0]}{key === advice && <small>{delegated ? '자동 적용' : '추천'}</small>}
           </button>
         ))}
       </div>
-      {active && <p aria-live="polite">{plans[active][1]} <span className="muted">다시 누르면 해제</span></p>}
+      {active && <p aria-live="polite">{plans[active][1]} <span className="muted">{delegated ? '누르면 자동 적용 취소' : '다시 누르면 해제'}</span></p>}
     </div>
   );
 }

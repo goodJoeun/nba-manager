@@ -5,6 +5,7 @@
 import { simulateGame, TUNING } from '../match/engine.ts';
 import { makeRng, type Rng } from '../rng.ts';
 import { composites } from '../match/engine.ts';
+import { applyPractice, planOf, planTactics, practice, target } from './plans.ts';
 import { develop, retireChance } from './aging.ts';
 import { HONOR, seasonAwards } from './awards.ts';
 import {
@@ -215,7 +216,7 @@ function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
     const m = managerOf(ctx, team.id);
     team.training = m.training(c, team, rng);
     team.staff = m.staff(c, team);
-    for (const p of team.players) { p.condition = 100; p.stats = emptyStats(); }
+    for (const p of team.players) { p.condition = 100; p.stats = emptyStats(); if (p.minutesPromise?.fulfilled != null) delete p.minutesPromise; }
     coachTactics(team, seasonRules(c.season));
     team.mode = m.mode(c, team);
   }
@@ -341,7 +342,7 @@ export function autoLineup(c: NbaCareer) {
 
 const engineTeam = (c: NbaCareer, team: NbaTeam, ctx: LeagueContext, rest?: Set<string>): EngineTeam => {
   const players = rotationOf(c, team, ctx, rest).map((p) => (p.injuredDays ? { ...p, injuredDays: 0 } : p));
-  return { id: team.id, name: team.id, players, tactics: team.tactics };
+  return { id: team.id, name: team.id, players, tactics: c.userTeamId === team.id ? planTactics(team, players) : team.tactics };
 };
 
 // 경기 뒤: 지침과 부상 (docs/NBA_PLAN.md 8절)
@@ -388,10 +389,24 @@ function setupGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, awa
   const ht = c.teams[home], at = c.teams[away];
   const rest = (t: NbaTeam) => (kind === 'regular' ? managerOf(ctx, t.id).rest?.(c, t, rng) : undefined);
   const hr = rest(ht), ar = rest(at);
+  // 감독이 명시적으로 기용한 건강한 선수를 개막전부터 임의로 쉬게 하지 않는다.
+  for (const [t, rested] of [[ht, hr], [at, ar]] as const) {
+    if (!rested || t.id !== c.userTeamId) continue;
+    for (const p of t.players) {
+      if (p.condition >= 90 && (target(planOf(p, t.id)) || t.lineup?.includes(p.id))) rested.delete(p.id);
+    }
+  }
   const po = kind !== 'regular';
-  // AI 구단과 화면의 감독은 로테이션을 줄인다 (무인 검사용 감독은 정한 출전 순서 그대로. 화면에는 아직 출전 순서를 정하는 곳이 없다)
+  // 플레이오프에는 선발을 유지하고 기용 시간이 지정된 벤치 선수를 먼저 남긴다.
   const shorten = (t: NbaTeam) => !ctx.managers?.[t.id] || !!ctx.managers[t.id].live;
-  const side = (t: NbaTeam, r?: Set<string>) => { const e = engineTeam(c, t, ctx, r); return po && shorten(t) ? { ...e, players: e.players.slice(0, PLAYOFF.bench) } : e; };
+  const side = (t: NbaTeam, r?: Set<string>) => {
+    const e = engineTeam(c, t, ctx, r);
+    if (!po || !shorten(t)) return e;
+    const minutes = e.tactics?.minutes;
+    const bench = e.players.slice(5);
+    if (minutes) bench.sort((a, b) => (minutes[b.id] ?? 0) - (minutes[a.id] ?? 0));
+    return { ...e, players: [...e.players.slice(0, 5), ...bench].slice(0, PLAYOFF.bench) };
+  };
   const mov = (id: string) => { const r = c.standings[id]; return r && r.w + r.l ? (r.pf - r.pa) / (r.w + r.l) : 0; };
   const edge = PLAYOFF.edge * clamp(mov(home) - mov(away), -PLAYOFF.edgeCap, PLAYOFF.edgeCap);
   const tuning = po ? { tiredEnergy: TUNING.tiredEnergy - PLAYOFF.tired, restedEnergy: TUNING.restedEnergy - PLAYOFF.rested, homeMake: TUNING.homeMake + edge } : undefined;
@@ -432,6 +447,16 @@ function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away
   if (human === home || human === away) {
     const side = human === home ? 0 : 1, me = c.teams[human], them = c.teams[side === 0 ? away : home];
     const won = side === 0 ? g.score.home > g.score.away : g.score.away > g.score.home;
+    if (kind === 'regular') for (const line of g.box[side].players) {
+      const player = me.players.find(p => p.id === line.id);
+      const pr = player?.minutesPromise;
+      if (!player || !pr || pr.team !== me.id || pr.fulfilled != null) continue;
+      pr.seconds += line.sec;
+      if (++pr.games === 5) {
+        pr.fulfilled = pr.seconds >= 5 * 12 * 60;
+        addMorale(player, pr.fulfilled ? 6 : -14);
+      }
+    }
     moraleAfterGame(me, new Map(g.box[side].players.map((line) => [line.id, line.sec])), won, kind !== 'regular', winExpect(teamStrength(me) - teamStrength(them), side === 0));
   }
   return g;
@@ -521,6 +546,7 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
       record(c, f.home, f.away, g.score.home, g.score.away);
       played.add(f.home); played.add(f.away);
     }
+    if (human) for (const p of c.teams[human].players) practice(p, c.teams[human]);
     c.dayIndex++;
     if (!c.schedule.some((f) => !f.score)) startPlayoffs(c, rng);
     overnight(c, played, human);
@@ -911,7 +937,18 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
     for (const p of team.players) {
       const minutes = p.stats.sec / 60;
       closeSeason(p, season, team.id, po2[p.id]);
+      const track = team.id === c.userTeamId;
+      const before = track ? ovrOf(p) : 0;
+      const prior = p.ratings;
       develop(rng, p, { minutes, intensity: team.training, staff: team.staff, extra: p.extraDev });
+      applyPractice(p, minutes);
+      if (track) {
+        const detail = (Object.keys(prior) as (keyof typeof prior)[]).flatMap(k => {
+          const delta = (p.ratings[k] ?? 0) - (prior[k] ?? 0);
+          return delta ? [{ key: k, delta }] : [];
+        });
+        p.lastProgress = { season, before, after: ovrOf(p), detail };
+      }
       ageUp(p); p.exp++;
     }
     for (const p of team.stash) { develop(rng, p, { minutes: 1500, intensity: 'normal', staff: 1 }); ageUp(p); }
@@ -920,7 +957,7 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
   // 사기와 결정의 몫은 시즌마다 새로 (people.ts). 감독이 쉬게 한 결장도 여기서 끝난다
   delete c.event; delete c.offers; delete c.promise;
   for (const p of [...Object.values(c.teams).flatMap((t) => t.players), ...c.freeAgents]) {
-    delete p.morale; delete p.extraDev;
+    delete p.morale; delete p.extraDev; delete p.practice;
     if (p.absence) { p.injuredDays = 0; delete p.absence; }
   }
   delete c.postStats; delete c.finalsStats;
@@ -940,7 +977,15 @@ export function takeJob(c: NbaCareer, ctx: LeagueContext, teamId: string | null)
   delete c.jobs;
   if (!teamId) { c.finished = true; c.ended = 'quit'; return true; }
   const old = c.teams[jobs.from];
-  if (old) { delete old.ownTactics; delete old.lineup; }
+  if (old) {
+    delete old.ownTactics;
+    delete old.lineup;
+    for (const p of old.players) {
+      delete p.plan;
+      delete p.minutesPromise;
+      delete p.lateWarning;
+    }
+  }
   const managers = { ...ctx.managers };
   const m = managers[jobs.from] ?? managers[teamId];
   delete managers[jobs.from];

@@ -5,6 +5,7 @@
 // 세이브는 IndexedDB에 둔다 (store.ts). 표지가 바로 그릴 수 있게 칸의 요약만 localStorage에 둔다.
 // 직접 지휘하는 경기(S.match)는 리그가 꾸린 경기(league.ts liveGame)를 엔진에서 한 공격권씩 돌린다 (진행과 알림은 live.ts).
 // 경기가 끝나면 그 결과를 넣어 하루를 보낸다(playDay의 ctx.played). 끝나기 전에 창이 닫혀도 이어 할 수 있게 조작 기록을 저장해 둔다.
+import { planOf, target, type Plan } from '@/game/nba/plans';
 import { useEffect, useReducer, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createGame } from '@/game/match/engine';
@@ -174,7 +175,7 @@ interface MatchSave {
   away: string;
   calls: Call[];
   score: [number, number]; // 다시 넣은 결과가 저장할 때와 같은지 확인한다
-  ui: Pick<ActiveMatch, 'notes' | 'flags' | 'periodMark' | 'breakInfo' | 'pause' | 'pauseFix' | 'endSeen' | 'scene' | 'lastEnd'>;
+  ui: Pick<ActiveMatch, 'tacticChanges' | 'notes' | 'flags' | 'periodMark' | 'breakInfo' | 'pause' | 'pauseFix' | 'endSeen' | 'scene' | 'lastEnd'>;
 }
 
 // 경기가 한 공격권 진행되거나 감독이 손을 쓸 때마다 부른다. 경기가 없으면 저장해 둔 것을 지운다.
@@ -189,7 +190,7 @@ function saveMatch(S: GameState) {
   const { score } = m.game.result();
   const data: MatchSave = {
     v: 1, season: c.season, phase: c.phase, dayIndex: c.dayIndex, counter: m.counter, home: m.home, away: m.away, calls, score: [score.home, score.away],
-    ui: { notes: m.notes, flags: m.flags, periodMark: m.periodMark, breakInfo: m.breakInfo, pause: m.pause, pauseFix: m.pauseFix, endSeen: m.endSeen, scene: m.scene, lastEnd: m.lastEnd },
+    ui: { tacticChanges: m.tacticChanges, notes: m.notes, flags: m.flags, periodMark: m.periodMark, breakInfo: m.breakInfo, pause: m.pause, pauseFix: m.pauseFix, endSeen: m.endSeen, scene: m.scene, lastEnd: m.lastEnd },
   };
   writeJson(KEY.match(S.slot), data);
 }
@@ -702,6 +703,19 @@ const actions = {
   setTactics({ S }: Ctx, patch: Partial<Tactics> | null) {
     const team = userTeamOf(S);
     if (patch) { team.tactics = { ...team.tactics, ...patch }; team.ownTactics = true; } else team.ownTactics = false; // null: 코치에게 맡긴다 (다음 전술 회의부터)
+    save(S);
+  },
+  playerPlan({ S }: Ctx, id: string, patch: Partial<Omit<Plan, 'team'>> | null) {
+    const team = userTeamOf(S);
+    const p = team.players.find(x => x.id === id);
+    if (!p || S.match || S.sim) return;
+    if (!patch) delete p.plan;
+    else {
+      const plan = { ...planOf(p, team.id), ...patch, team: team.id };
+      const assigned = team.players.reduce((sum, q) => sum + (target(q === p ? plan : planOf(q, team.id)) ?? 0), 0);
+      if (assigned > 240 && ('minutes' in patch || 'duty' in patch) && (target(plan) ?? 0) >= (target(p.plan) ?? 0)) return;
+      p.plan = plan;
+    }
     save(S);
   },
   setTraining({ S }: Ctx, intensity: TrainingIntensity) { userTeamOf(S).training = intensity; save(S); },

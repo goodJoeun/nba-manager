@@ -1693,3 +1693,38 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-i
   .resign-act .seg { display: flex; flex: 1 1 auto; }
   .resign-act .seg button { flex: 1 1 auto; padding-inline: 6px; }
 }
+
+/* 선수 계획은 목록과 상세 화면에서 같은 조작 방식을 쓴다. */
+.plan-panel { width: 100%; }
+.player-plan { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; min-width: 0; }
+.player-plan label { display: grid; grid-template-columns: 5.3em minmax(0, 1fr); align-items: center; gap: 8px; font-weight: 700; }
+.player-plan select, .minute-control { min-width: 0; width: 100%; min-height: 46px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+.player-plan select { padding-inline: 10px; text-overflow: ellipsis; }
+.player-plan p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.player-plan .hint span { display: block; color: var(--text); }
+.player-plan details { border-top: 1px solid var(--line); }
+.player-plan summary { cursor: pointer; line-height: 1.5; padding-block: 13px; font-weight: 700; }
+.player-plan details label { margin-bottom: 8px; }
+.minute-control { display: flex; align-items: center; justify-content: space-between; }
+.minute-control button { width: 46px; height: 44px; font-size: 21px; color: var(--gold); background: transparent; border: 0; }
+.minute-control button:disabled { opacity: .35; }
+.plan-alert, .rotation-list button > :last-child { color: var(--gold); }
+.rotation-list button { width: 100%; display: grid; grid-template-columns: 2em 1fr auto; align-items: center; gap: 8px; min-height: 60px; padding: 8px 0; color: var(--text); font: inherit; text-align: left; background: none; border: none; border-bottom: 1px solid var(--line-soft); }
+.rotation-list button:active, .minute-control button:active { background: var(--panel-3); }
+.rotation-list small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
+@media (min-width: 861px) {
+  .player-plan { max-width: 620px; }
+  .rotation-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+}
+@media (max-width: 860px) {
+  .player-plan label { grid-template-columns: 4.6em minmax(0, 1fr); }
+  .player-plan select { font-size: 16px; }
+  .plan-panel .panel-b { padding: 12px; }
+  .page-title .seg[aria-label="화면"] button { min-height: 44px; }
+}
+
+@media (max-width: 380px) {
+  .match-dock .controls-bar { gap: 5px; padding-inline: 8px; }
+  .match-dock .controls-bar > .btn { min-width: 0; padding-inline: 7px; font-size: 13px; }
+}
+.rs-review + details > summary { padding-block: 12px; cursor: pointer; }

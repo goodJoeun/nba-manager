@@ -409,6 +409,14 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
   const tags = (p: PlayerView) => tagsFor(p, t, denyName);
   // 상대의 전술: 벤치에서 보이는 그대로 (공격 중심·수비 방식·템포)
   const ot = opp.tactics;
+  const onFloor = mine.court.map(p => t.schemes?.[p.id]);
+  const screen = onFloor.includes('handler') && (onFloor.includes('roller') || onFloor.includes('popper'));
+  const reads = [
+    screen && (ot.defense === 'switch' ? '스위치 · 스크린 뒤 바뀐 상대를 공략하세요.' :
+      ot.defense === 'drop' ? (onFloor.includes('popper') ? '드롭 · 빅맨이 물러날 때 픽앤팝 3점을 노리세요.' : '드롭 · 핸들러의 풀업 기회가 늘어납니다.') :
+      '스크린 · 핸들러와 빅맨이 함께 뛰고 있습니다.'),
+    onFloor.includes('hub') && onFloor.includes('cutter') && '하이포스트 · 컷인 패스 조합이 가동 중입니다.',
+  ].filter(Boolean);
   const oppTactics = `${FOCUS[ot.focus ?? 'balanced']} 공격 · ${DEFENSE[ot.defense ?? 'man']} 수비 · ${(ot.pace ?? 0) > 0.25 ? '빠른' : (ot.pace ?? 0) < -0.25 ? '느린' : '보통'} 템포`;
   // 지금 우리 전술의 부담 (전술 화면과 같은 계산)
   const load = tacticLoad(t.defense, Math.round(t.pace ?? 0));
@@ -835,6 +843,7 @@ export default function MatchView({ S, act, match: m }: ViewProps & { match: Act
                 <p className="hint tac-load">
                   <span className={heavy ? 'bad' : ''}>{loadText ? `부담: ${loadText}` : '부담: 기본'}</span>
                   <span>상대: {oppTactics}</span>
+                  {reads.map((text, i) => <span key={i} className="good">{text}</span>)}
                 </p>
               </div>
               {/* 휴대폰: 세부 지시는 접어 두고 필요할 때 연다 */}

@@ -113,7 +113,7 @@ export default function SquadView({ S, act }: ViewProps) {
       <Panel title={teamName(c, team.id)} flush>
         <RosterTable c={c} team={team} act={act} nameStyle={S.nameStyle} />
       </Panel>
-      <p className="hint"><Icon name="alert" /> 재계약·FA·트레이드는 아직 구단 프런트가 맡습니다. 출전 순서는 코치진이 종합과 포지션으로 정합니다.</p>
+      <p className="hint"><Icon name="alert" /> 선수 이름을 눌러 출전 시간과 개인 훈련을 정하세요. 기용 계획은 전술·훈련에서 한눈에 볼 수 있습니다.</p>
     </div>
   );
 }

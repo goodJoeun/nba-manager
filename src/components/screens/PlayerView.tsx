@@ -1,4 +1,5 @@
 // 선수 상세: 사진·능력치·계약·이번 시즌과 커리어 기록·수상. 우리 선수든 다른 구단·자유계약 선수든 같은 화면이다
+import { PlayerPlan } from './PlayerPlan';
 import { useEffect, useRef } from 'react';
 import { teamName, tradeOpen } from '@/game/nba/league';
 import { ovrOf, rebounds } from '@/game/nba/player';
@@ -31,6 +32,7 @@ export default function PlayerView({ S, act }: ViewProps) {
   const c = S.career;
   const phone = usePhone();
   const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => { window.scrollTo(0, 0); }, [S.playerId]);
   useEffect(() => {
     back.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
@@ -107,6 +109,7 @@ export default function PlayerView({ S, act }: ViewProps) {
         </div>
       </div>
 
+      {mine && !abroad && <PlayerPlan key={p.id} S={S} act={act} p={p} />}
       <div className="split">
         <div className="stack">
           <Panel title="능력치">

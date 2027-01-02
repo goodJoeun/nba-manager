@@ -218,9 +218,9 @@ const EVENTS: Record<EventKey, EventDef> = {
     from: '선수 면담',
     title: (a) => `${a.name}의 면담 요청`,
     body: ({ a }) => [`${a.name}(${a.age}세, 경력 ${a.exp}년)${jong(a.name) ? '이' : '가'} 찾아왔습니다. "감독님, 이대로는 안 됩니다. 저도 코트에서 뛰고 싶습니다."`, `이번 시즌 ${a.stats.gp}경기, 경기당 ${mpg(a)}분을 뛰었습니다.`],
-    pickA: (team) => benchOf(team).filter((p) => moraleOf(p) < 55),
+    pickA: (team) => benchOf(team).filter((p) => moraleOf(p) < 55 && !(p.minutesPromise?.team === team.id && p.minutesPromise.fulfilled == null)),
     options: [
-      { label: '출전 시간을 늘려 주겠다고 약속한다', hint: '사기가 크게 오릅니다. 약속을 지킬지(로테이션)는 감독의 몫입니다.', apply: (x) => { addMorale(x.a, 12); x.out.push(`${x.a.name}의 표정이 밝아졌습니다.`); } },
+      { label: '출전 시간을 늘려 주겠다고 약속한다', hint: '다음 정규 시즌 출전 가능 5경기에서 총 60분을 약속합니다. 어기면 사기와 잔류 의사가 떨어집니다.', apply: (x) => { x.a.minutesPromise = { team: x.team.id, games: 0, seconds: 0 }; addMorale(x.a, 6); x.out.push(`${x.a.name}의 표정이 밝아졌습니다.`); } },
       { label: '연습에서 실력으로 증명하라고 한다', hint: '노력파·승부사에게는 자극이 되어 이번 시즌 성장에 더해지지만, 다른 선수는 상처받습니다.', apply: (x) => {
         const t = traitOf(x.a);
         if (t === 'worker' || t === 'clutch') { addMorale(x.a, 5); addDev(x.a, 0.05); x.out.push(`${josa(x.a.name, '이', '가')} 이를 악물고 훈련에 매달립니다. 이번 시즌 성장에 더해집니다.`); }
@@ -331,12 +331,14 @@ const EVENTS: Record<EventKey, EventDef> = {
   late: {
     from: '코치진',
     title: (a) => `${a.name}의 무단 지각`,
-    body: ({ a }) => [`${josa(a.name, '이', '가')} 오늘도 팀 훈련에 늦었습니다. 이번 달에만 세 번째입니다.`],
+    body: ({ a, team }) => [a.lateWarning === team.id ? a.name + ' 선수가 지난 면담에서 한 약속을 어기고 또 지각했습니다.' : `${josa(a.name, '이', '가')} 팀 훈련에 늦었습니다.`],
     pickA: (team) => { const lazy = healthyRank(team).filter((p) => traitOf(p) === 'lazy'); return lazy.length ? lazy : healthyRank(team).filter((p) => moraleOf(p) < 50); },
     options: [
       { label: '벌금을 물리고 다음 경기 출전을 정지한다', hint: '본인의 사기는 크게 떨어지지만 팀의 기강이 섭니다.', apply: (x) => { sitOut(x, x.a, 'ban'); addMorale(x.a, -8); everyone(x, (p) => { if (p !== x.a) addMorale(p, 2); }); x.out.push(`${josa(x.a.name, '은', '는')} 다음 경기에 나오지 못합니다. 선수들이 훈련에 임하는 태도가 달라졌습니다.`); } },
       { label: '벌금만 물린다', hint: '본인의 사기가 조금 떨어지고, 기강은 그대로입니다.', safe: true, apply: (x) => { addMorale(x.a, -4); everyone(x, (p) => { if (p !== x.a) addMorale(p, 1); }); x.out.push(`${josa(x.a.name, '은', '는')} 벌금을 내고 고개를 숙였습니다.`); } },
-      { label: '따로 불러 사정을 듣는다', hint: '사기가 오릅니다. 다만 다른 선수들이 봐준다고 느낄 수 있습니다.', apply: (x) => { addMorale(x.a, 6); everyone(x, (p) => { if (p !== x.a) addMorale(p, -1); }); x.out.push(`${josa(x.a.name, '은', '는')} 다시는 늦지 않겠다고 약속했습니다.`); } },
+      { label: '따로 불러 사정을 듣는다', hint: '사기가 오릅니다. 다만 다른 선수들이 봐준다고 느낄 수 있습니다.', apply: (x) => { const repeat = x.a.lateWarning === x.team.id; x.a.lateWarning = x.team.id;
+        addMorale(x.a, repeat ? 1 : 6); everyone(x, (p) => { if (p !== x.a) addMorale(p, repeat ? -3 : -1); });
+        if (repeat) x.out.push('거듭된 선처로 동료들의 불만이 커졌습니다.'); x.out.push(`${josa(x.a.name, '은', '는')} 다시는 늦지 않겠다고 약속했습니다.`); } },
     ],
   },
   extension: {

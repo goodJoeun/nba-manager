@@ -7,7 +7,8 @@ import { josa, money } from '@/components/shared/nba';
 import { expiring, marketReady, marketRoom, teamName } from '@/game/nba/league';
 import { askOf, marketValue } from '@/game/nba/contracts';
 import { ovrOf } from '@/game/nba/player';
-import { dateLabel, ROUND_NAME, seasonLabel } from '@/game/nba/calendar';
+import { DRILLS, planOf, target } from '@/game/nba/plans';
+import { dateOf, dateLabel, ROUND_NAME, seasonLabel } from '@/game/nba/calendar';
 import { HONOR } from '@/game/nba/awards';
 import { seriesWinner as seriesWinnerOf } from '@/game/nba/playoffs';
 import { DEAL } from '@/game/nba/people';
@@ -41,7 +42,7 @@ export interface GameNote { kind: 'regular' | 'playoff' | 'final'; home: string;
 // 하루를 보내기 전의 모습
 export interface Snapshot {
   season: number; phase: NbaCareer['phase']; round: number; dayIndex: number;
-  roster: Map<string, { name: string; injured: number; pos: number; age: number; ovr: number }>;
+  roster: Map<string, { name: string; injured: number; pos: number; age: number; ovr: number; resolved?: boolean }>;
   trades: number; history: number; draftIndex: number; finished: boolean; offers: number;
   streak: number; // 우리 구단의 연속 기록 (이기면 +, 지면 -)
   goal: string; gp: number; // 구단주의 목표(시즌·구단·등급)와 우리 구단이 치른 경기 수
@@ -52,7 +53,7 @@ const userOf = (c: NbaCareer) => c.teams[c.userTeamId!];
 export function snapshot(c: NbaCareer): Snapshot {
   return {
     season: c.season, phase: c.phase, round: c.playoffs?.round ?? 0, dayIndex: c.dayIndex,
-    roster: new Map(userOf(c).players.map((p) => [p.id, { name: p.name, injured: p.injuredDays, pos: p.pos, age: p.age, ovr: ovrOf(p) }])),
+    roster: new Map(userOf(c).players.map((p) => [p.id, { name: p.name, injured: p.injuredDays, pos: p.pos, age: p.age, ovr: ovrOf(p), resolved: p.minutesPromise?.fulfilled }])),
     trades: c.trades?.length ?? 0, history: c.history.length, draftIndex: c.draft?.index ?? 0, finished: !!c.finished, offers: c.offers?.length ?? 0,
     streak: c.standings[c.userTeamId!]?.streak ?? 0,
     goal: goalKey(c), gp: gamesPlayed(c), promise: promiseKey(c),
@@ -138,6 +139,30 @@ export function newsAfter(c: NbaCareer, before: Snapshot, games: GameNote[]): Ne
   const today = before.season === c.season && before.phase === c.phase && before.dayIndex === c.dayIndex;
   const when = c.phase === 'regular' ? dateLabel(c.season, today ? c.dayIndex : Math.max(0, c.dayIndex - 1)) : c.phase === 'playoffs' ? ROUND_NAME[c.playoffs?.round ?? 1] : '오프시즌';
   for (const g of games) out.push(gameNews(c, g, before.phase === 'regular' ? dateLabel(before.season, before.dayIndex) : ROUND_NAME[before.round] ?? '플레이오프'));
+
+  if (before.phase === 'regular' && c.season === before.season && before.dayIndex !== c.dayIndex) {
+    for (const p of team.players) {
+      const pr = p.minutesPromise;
+      if (!pr || pr.team !== team.id || pr.fulfilled == null || before.roster.get(p.id)?.resolved != null) continue;
+      out.push({ when, kind: 'event', from: '라커룸', title: p.name + (pr.fulfilled ? ' 출전 약속 이행' : ' 출전 약속 불이행'),
+        summary: '5경기 ' + Math.floor(pr.seconds / 60) + '분 출전 · 목표 60분',
+        lines: [pr.fulfilled ? '약속을 지켜 사기와 잔류 의사가 올랐습니다.' : '기대에 못 미쳐 사기와 잔류 의사가 떨어졌습니다.'], players: [note(p)] });
+    }
+    const month = dateOf(c.season, before.dayIndex).month;
+    if (month !== dateOf(c.season, c.dayIndex).month || c.phase !== 'regular') {
+      const watched = team.players.filter(p => planOf(p, team.id) || p.age <= 22);
+      if (watched.length) out.push({ when, kind: 'event', from: '코치진', title: month + '월 육성 보고서',
+        summary: '유망주와 직접 관리하는 선수 ' + watched.length + '명 · 시즌 누적',
+        lines: ['정규 시즌 누적 기록입니다. 훈련 성과는 시즌 결산에서 확인하세요.'],
+        players: watched.map(p => {
+          const plan = planOf(p, team.id);
+          const goal = target(plan);
+          const avg = p.stats.gp ? p.stats.sec / 60 / p.stats.gp : 0;
+          const drill = plan?.drill;
+          return note(p, [p.stats.gp + '경기 · 평균 ' + avg.toFixed(1) + '분', goal && '목표 ' + goal + '분', drill && DRILLS[drill][0] + ' ' + (p.practice?.[drill] ?? 0) + '일', goal && avg < goal - 4 && '출전 부족'].filter(Boolean).join(' · '));
+        }) });
+    }
+  }
 
   // 부상: 새로 다친 우리 선수
   if (before.season === c.season) {

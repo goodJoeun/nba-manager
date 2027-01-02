@@ -47,7 +47,9 @@ export const NBA_1984 = {
   // 파울 작전은 4~10점 질 때만: 1~3점 지는 팀은 마지막 공격을 막고 동점·역전을 노린다. 1점 차부터 걸면 1~3점 차 경기가 사라지고
   // 파울로 벌어진 9점 차 경기가 튀었다 (3점 안에서 끝난 경기 14% → 17.5%)
   lateFoul: { seconds: 35, min: 4, max: 10 },
-  energyDrain: 0.00088, enduranceDrain: 4.5,
+  // 한 번에 더 오래 뛰고 벤치에서 더 오래 쉬도록 소모와 회복을 함께 늦춘다.
+  breakRecovery: { quarter: 0.12, half: 0.32 },
+  energyDrain: 0.00044, energyRecover: 0.0006, enduranceDrain: 3.0,
   // 기록의 분포 (1984-85: 팀당 리바운드 43.5, 블록 5.3, 턴오버 18.0, 스틸 8.6)
   // 블록 능력치는 실제 블록 비율의 4제곱근에 비례한다 (build-data.ts BLK). 개인 몫(blockPower 4)과 팀 합계를 모두 4제곱으로 두면 블록 수가 실제 비율을 따른다
   blockPivot: 0.6, blockTeamPower: 4, blockTeamExp: 4,

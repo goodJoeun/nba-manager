@@ -19,7 +19,8 @@ const TRAINING_BRIEF: Record<TrainingIntensity, string> = {
   normal: '보통으로 크고 보통으로 다칩니다.',
   hard: '선수가 1.15배 빨리 크고, 부상은 1.2배 잦습니다. 젊은 선수를 키울 때 씁니다.',
 };
-const PANES = { lineup: '선발', plan: '전술·훈련' };
+import { Rotation } from './PlayerPlan';
+const PANES = { lineup: '선발', rotation: '기용', plan: '전술·훈련' };
 const STATES: BallState[] = ['lack', 'ok', 'tight', 'crowded'];
 const STATE_ADVICE: Record<BallState, string> = {
   lack: '공을 쥐고 공격을 이끌 선수(주도형·양립형)가 선발에 한두 명 있으면 좋습니다.',
@@ -34,12 +35,12 @@ export default function TacticsView({ S, act }: ViewProps) {
   const team = c.teams[c.userTeamId!];
   return (
     <div className="page">
-      <PageTitle title="전술·훈련" sub={pane === 'lineup'
+      <PageTitle title="전술·훈련" sub={pane === 'rotation' ? '출전 시간 · 전술 역할 · 개인 훈련' : pane === 'lineup'
         ? (team.lineup ? '감독이 정한 선발로 뜁니다' : '코치진이 경기마다 종합과 포지션으로 선발을 정합니다')
         : (team.ownTactics ? '감독이 정한 전술로 뜁니다' : '코치진이 주전 구성에 맞춰 전술을 짭니다 (20일마다)')}>
         <Seg label="화면" options={PANES} value={pane} onChange={(v) => setPane(v as keyof typeof PANES)} />
       </PageTitle>
-      {pane === 'lineup' ? <Lineup S={S} act={act} /> : <Plan S={S} act={act} />}
+      {pane === 'rotation' ? <Rotation S={S} act={act} /> : pane === 'lineup' ? <Lineup S={S} act={act} /> : <Plan S={S} act={act} />}
     </div>
   );
 }

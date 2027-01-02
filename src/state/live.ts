@@ -115,6 +115,7 @@ export interface UserMatch {
 
 // 직접 지휘 중인 경기
 export interface ActiveMatch extends UserMatch {
+  tacticChanges?: { key: string; label: string; period: number; clock: string; diff: number; index: number }[];
   feed: LogEvent[]; // 중계 (최신이 앞)
   selected: string | null; // 교체하려고 고른 코트 위 선수
   timer: ReturnType<typeof setTimeout> | null;
@@ -169,6 +170,14 @@ export function logChange(m: ActiveMatch, key: string, label: string, from: stri
   const i = list.findIndex((e) => e.period === v.period && e.clock === stamp && changeOrigin.get(e)?.key === key);
   const origin = i >= 0 ? changeOrigin.get(list[i])!.from : from;
   if (i >= 0) list.splice(i, 1);
+  if (key.startsWith('tactic:')) {
+    const changes = m.tacticChanges ??= [];
+    const index = m.game.result().log.length;
+    const last = changes.findIndex(x => x.key === key && x.index === index);
+    if (last >= 0) changes.splice(last, 1);
+    if (origin !== to) changes.push({ key, label: label + ' ' + origin + ' → ' + to, period: v.period, clock: stamp,
+      diff: v.teams[m.side].score - v.teams[1 - m.side].score, index });
+  }
   if (origin === to) return;
   const [h, a] = v.teams;
   const line: LogEvent = {

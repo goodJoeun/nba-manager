@@ -131,7 +131,16 @@ export default function ResultView({ S, act, match: m }: ViewProps & { match: Ac
   const mvp = everyone.length ? everyone.reduce((x, y) => (playerRating(y) > playerRating(x) ? y : x)).id : null;
   const strength = (i: number) => { const t = S.career.teams[view.teams[i].id ?? '']; return t ? Math.round(teamPower(t)) : null; };
   const expected = strength(m.side) != null && strength(1 - m.side) != null ? [strength(m.side)!, strength(1 - m.side)!] as [number, number] : undefined;
-  const review = useMemo(() => reviewMatch(box[m.side], box[1 - m.side], mine.tactics, expected), [box, m.side]);
+  const review = useMemo(() => reviewMatch(box[m.side], box[1 - m.side], mine.tactics, expected, log, m.side), [box, m.side, log]);
+  const changes = m.tacticChanges ?? [];
+  const adjustments = changes.map((change, i) => {
+    const next = changes.slice(i + 1).find(x => x.index > change.index);
+    const prev = changes.slice(0, i).reverse().find(x => x.index < change.index);
+    const before = change.diff - (prev?.diff ?? 0);
+    const after = (next?.diff ?? mine.score - view.teams[1 - m.side].score) - change.diff;
+    const signed = (n: number) => n > 0 ? '+' + n : String(n);
+    return change.period + 'Q ' + change.clock + ' · ' + change.label + ' · 구간 득실 ' + signed(before) + ' → ' + signed(after);
+  });
   const moments = useMemo(() => keyMoments(log, m.side), [log, m.side]);
   const lines = keyOnly ? log.filter((e) => KEY_EVENT.test(e.text)) : log;
   const teamSide = (i: number) => (
@@ -235,6 +244,10 @@ export default function ResultView({ S, act, match: m }: ViewProps & { match: Ac
           <section className="rs-panel">
             <header><b>코치 총평</b><span className="muted">승부를 가른 지점과 전술이 통했는지</span></header>
             <ul className="rs-review">{review.map((l) => <li key={l}>{l}</li>)}</ul>
+            {adjustments.length > 0 && <details><summary>전술 변경 전후 · {adjustments.length}건</summary>
+              <p className="hint">각 변경 시점으로 나눈 앞뒤 구간의 득실 차입니다. 구간 길이와 출전 선수는 다를 수 있습니다.</p>
+              <ul className="rs-review">{adjustments.map((line, i) => <li key={i}>{line}</li>)}</ul>
+            </details>}
             {moments.length > 0 && (
               <>
                 <header><b>승부처</b></header>

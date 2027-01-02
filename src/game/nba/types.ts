@@ -49,6 +49,11 @@ export interface NbaTeam {
 // 고교 판 Player에서 학년(year)과 입학 경위(joined)를 빼고 나이·경력·계약을 더한다.
 // 능력치(ratings)는 base + grow × 성장 비중 - decay × 하락 비중에서 나온다 (aging.ts ratingsOf). 성장·하락은 시즌이 끝날 때 한꺼번에 적용한다
 export interface NbaPlayer extends Omit<Player, 'year' | 'joined'> {
+  plan?: import('./plans.ts').Plan;
+  practice?: Partial<Record<keyof typeof import('./plans.ts').DRILLS, number>>;
+  minutesPromise?: { team: string; games: number; seconds: number; fulfilled?: boolean };
+  lateWarning?: string;
+  lastProgress?: { season: number; before: number; after: number; detail: { key: keyof Ratings; delta: number }[] };
   en: string; // 영문 이름
   age: number;
   exp: number; // NBA 경력(년). 0 = 신인

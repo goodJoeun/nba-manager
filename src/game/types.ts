@@ -35,6 +35,8 @@ export interface Tactics {
   keyPlayerId: string | null; // 에이스 지정
   denyPlayerId: string | null; // 집중 마크
   denyDefenderId?: string | null; // 집중 마크를 맡길 우리 선수. 없거나 코트에 없으면 대상과 같은 자리의 선수가 맡는다
+  minutes?: Record<string, number>;
+  schemes?: Record<string, 'handler' | 'roller' | 'popper' | 'wing' | 'cutter' | 'hub' | 'anchor' | 'scorer'>;
   roles?: Record<string, PlayerRole>; // 선수 id -> 개인 지시
 }
 
@@ -127,6 +129,7 @@ export interface StatLine {
 // 중계 한 줄에 붙는 구조화된 정보. 코트 연출처럼 문장을 해석하지 않고 쓰기 위한 것이다.
 export type EventKind = 'shot' | 'block' | 'rebound' | 'ft' | 'foul' | 'steal' | 'turnover' | 'sub' | 'timeout' | 'foulout';
 export interface EventInfo {
+  action?: '픽앤롤' | '픽앤팝' | '컷인';
   kind: EventKind;
   actor?: string; // 주인공 선수 id (슛한 선수, 리바운드한 선수, 스틸한 선수, 들어온 선수 ...)
   other?: string; // 상대역 (블록당한 슈터, 공을 뺏긴 선수, 나간 선수)

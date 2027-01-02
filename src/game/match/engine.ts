@@ -19,6 +19,7 @@ import type {
 
 // ---- 조정 계수: 밸런스는 여기서만 만진다 ----
 export const TUNING = {
+  breakRecovery: { quarter: 0, half: 0 },
   periodSeconds: 600, // 10분 4쿼터 (FIBA·고교 규정)
   overtimeSeconds: 300,
   foulOutLimit: 5,
@@ -500,13 +501,33 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       .slice(0, T.foulTroubleMax);
     const foulTrouble = (p: GamePlayer) => saving.includes(p);
     const unavailable = (p: GamePlayer) => gone(p) || foulTrouble(p) || (garbage && p.starter);
+    // 벤치 선수는 첫 교체를 기다려야 하고 접전 막판에 주전에게 자리를 내준다.
+    // 앞선 구간에서 먼저 기회를 주되 실제 목표를 채우면 가산점을 없앤다.
+    const planned = (goal: number, p: GamePlayer) =>
+      Math.min(goal, goal * (now + (p.starter ? Math.max(0, goal - 16) * 14 : Math.min(360, goal * 15))) / (4 * T.periodSeconds));
+    const loadAdjustment = (p: GamePlayer) => {
+      // 목표 미달 선수는 다음 교체에서 우선 투입한다.
+      const goal = team.tactics.minutes?.[p.id];
+      if (!goal || crunch || garbage || period > 4) return 0;
+      const behind = planned(goal, p) - p.stat.sec / 60;
+      return clamp(behind * 0.065, 0, 0.19);
+    };
     const mustLeave = (p: GamePlayer) =>
       unavailable(p) ||
-      (crunch ? p.energy < 0.25 : p.energy < T.tiredEnergy && now - p.since >= T.minStint);
+      (crunch ? p.energy < 0.25 : p.energy < Math.max(0.32, T.tiredEnergy - loadAdjustment(p)) && now - p.since >= T.minStint);
     const rested = (p: GamePlayer) => p.since === 0 || crunch || now - p.since >= T.minRest;
-    const ready = (p: GamePlayer) => !unavailable(p) && rested(p) && p.energy >= (crunch ? 0.3 : garbage ? 0 : T.restedEnergy);
+    const ready = (p: GamePlayer) => !unavailable(p) && rested(p) && p.energy >= (crunch ? 0.3 : garbage ? 0 : T.restedEnergy - loadAdjustment(p));
     // 선발은 자기가 선 자리(home)에서는 포지션이 어긋나도 감독의 선택으로 보고 깎지 않는다
-    const value = (p: GamePlayer, slot: number) => (p.home === slot ? p.rank : p.ovr * (1 - T.posMismatchPenalty * Math.abs(p.pos - (slot + 1))));
+    // 정규 시간 목표와 실제 출전 시간의 차이를 따라간다. 접전 막판·가비지·연장은 경기 상황 우선.
+    const value = (p: GamePlayer, slot: number) => {
+      const base = p.home === slot ? p.rank : p.ovr * (1 - T.posMismatchPenalty * Math.abs(p.pos - (slot + 1)));
+      const goal = team.tactics.minutes?.[p.id];
+      if (goal == null || period > 4) return base;
+      if (p.stat.sec >= goal * 60) return base - (crunch ? 8 : 50);
+      if (crunch) return base;
+      const deficit = planned(goal, p) - p.stat.sec / 60;
+      return base + clamp(deficit * 13, -36, 44);
+    };
 
     for (let slot = 0; slot < 5; slot++) {
       const cur = team.court[slot];
@@ -575,11 +596,25 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
     return (r === 'tight' ? T.roles.tightFoul : r === 'safe' ? T.roles.safeFoul : 1) * care;
   };
 
+  // 스크린과 컷은 파트너가 실제로 코트에 함께 있을 때만 작동한다.
+  const scheme = (team: GameTeam, p: GamePlayer) => team.tactics.schemes?.[p.id];
+  function partner(team: GameTeam, p: GamePlayer) {
+    const role = scheme(team, p);
+    if (!role) return;
+    return team.court.find(q => {
+      const other = scheme(team, q);
+      if (role === 'handler') return other === 'roller' || other === 'popper';
+      if (role === 'roller' || role === 'popper') return other === 'handler';
+      return role === 'cutter' && other === 'hub';
+    });
+  }
+
   function chooseShooter(off: GameTeam, def: GameTeam, deny: Deny, marker: GamePlayer | undefined) {
     const focus = off.tactics.focus;
     const weights = off.court.map((p) => {
         let w = p.c.usage ** T.usagePower * p.shots * (0.5 + 0.5 * p.energy);
         const role = offenseRole(off, p);
+        if (partner(off, p)) w *= scheme(off, p) === 'handler' ? 1.12 : 1.32;
         if (role === 'aggressive') w *= T.roles.aggressiveUsage;
         else if (role === 'conservative') w *= T.roles.conservativeUsage;
         else if (role === 'pass') w *= T.roles.passUsage;
@@ -601,7 +636,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
     return { slot, share: weights[slot] / total, topShare: weights[top] / total, isTop: slot === top };
   }
 
-  function chooseShot(off: GameTeam, def: GameTeam, shooter: GamePlayer, threeUrgency: number) {
+  function chooseShot(off: GameTeam, def: GameTeam, shooter: GamePlayer, threeUrgency: number, combined: boolean) {
     const w = { ...T.shotMixWeight };
     if (off.tactics.focus === 'inside') { w.rim *= T.focusShotBoost; w.post *= T.focusShotBoost; }
     if (off.tactics.focus === 'outside') { w.three *= T.focusThreeBoost; }
@@ -614,6 +649,14 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
     if (role === 'three') w.three *= T.roles.specialtyMix;
     else if (role === 'drive') w.rim *= T.roles.specialtyMix;
     else if (role === 'post') w.post *= T.roles.specialtyMix;
+    if (combined && role !== 'three' && role !== 'drive' && role !== 'post') {
+      const job = scheme(off, shooter);
+      if (job === 'popper') w.three *= 2.4;
+      else if (job === 'handler') {
+        if (def.tactics.defense === 'drop') w.mid *= 1.8;
+        else w.rim *= 1.35;
+      } else w.rim *= 2.3;
+    }
     w.three *= threeUrgency * shooter.threes;
     const types: ShotType[] = ['rim', 'post', 'mid', 'three'];
     const cap = T.midVolumeCap;
@@ -721,11 +764,23 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         : chooseShooter(off, def, deny, marker);
       const shooter = off.court[slot];
       shooter.energy = Math.max(0, shooter.energy - T.shotEnergy);
-      const defender = guardOf(def, slot, deny);
+      const job = scheme(off, shooter);
+      // 풋백과 막판 추격을 위해 서두르는 공격은 제외한다. 패스와 스크린의 질에 따라 하프코트에서 조합을 시도한다.
+      const pair = tip || hurry ? undefined : partner(off, shooter);
+      const initiator = job === 'handler' ? shooter : pair;
+      const finisher = job === 'handler' ? pair : shooter;
+      const mate = pair && initiator && finisher && rng.chance(clamp(
+        0.2 + 0.35 * eff(initiator, 'passing') + 0.2 * finisher.raw.oiq / 100
+        + (job === 'cutter' ? 0 : 0.1 * finisher.raw.str / 100), 0.25, 0.8,
+      )) ? pair : undefined;
+      const action = !mate ? undefined : job === 'cutter' ? '컷인'
+        : job === 'popper' || scheme(off, mate) === 'popper' ? '픽앤팝' : '픽앤롤';
+      const screenSwitch = mate && job !== 'cutter' && def.tactics.defense === 'switch' && !deny;
+      const defender = screenSwitch ? def.court[off.court.indexOf(mate)] : guardOf(def, slot, deny);
       let threeUrgency = 1;
       if (hurry) threeUrgency = diff <= -6 ? 2.5 : 1.5;
       if (isFinal() && clock <= 30 && diff === -3) threeUrgency = 5;
-      const type: ShotType = tip ? 'rim' : chooseShot(off, def, shooter, threeUrgency);
+      const type: ShotType = tip ? 'rim' : chooseShot(off, def, shooter, threeUrgency, !!mate);
       const S = T.shot[type];
       const inside = type === 'rim' || type === 'post';
       const zone = def.tactics.defense === 'zone';
@@ -763,6 +818,15 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       const shooterRole = offenseRole(off, shooter);
       if (shooterRole === 'aggressive') pMake += T.roles.aggressiveMake;
       else if (shooterRole === 'conservative') pMake += T.roles.conservativeMake;
+      if (mate && job !== 'handler') {
+        const finish = job === 'popper' ? type === 'three' : type === 'rim';
+        if (finish) {
+          pMake += clamp((eff(mate, 'passing') - 0.45) * 0.09, -0.025, 0.035);
+          if (def.tactics.defense === 'drop') pMake += job === 'popper' ? 0.025 : -0.015;
+        }
+      }
+      const anchor = def.tactics.schemes && def.court.find(p => scheme(def, p) === 'anchor');
+      if (anchor) pMake += type === 'rim' ? -0.035 * eff(anchor, 'helpInterior') : type === 'three' ? 0.012 : 0;
       const guardRole = defenseRole(def, defender);
       if (guardRole === 'tight') pMake += T.roles.tightMake;
       else if (guardRole === 'safe') pMake += T.roles.safeMake;
@@ -783,7 +847,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         blocker.stat.blk++;
         shooter.stat.fga++;
         if (type === 'three') shooter.stat.tpa++;
-        say(def, `${blocker.name} 블록! (${shooter.name} ${SHOT_LABEL[type]})`, { kind: 'block', actor: blocker.id, other: shooter.id, shot: type });
+        say(def, `${blocker.name} 블록! (${shooter.name} ${SHOT_LABEL[type]})`, { kind: 'block', action, actor: blocker.id, other: shooter.id, shot: type });
         if (board(S.orb)) continue;
         return;
       }
@@ -799,14 +863,15 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         addPoints(off, def, shooter, S.pts);
         const mates = off.court.filter((p) => p !== shooter);
         let text = `${shooter.name} ${SHOT_LABEL[type]} 성공`;
+        if (action) text += ' · ' + action;
         let assist: string | undefined;
         if (rng.chance(S.assist * (1 - T.assistTeam * T.passPivot + T.assistTeam * avg(off, 'passing')))) {
-          const passer = pick(mates, (p) => (T.assistSkill === 0.7 ? eff(p, 'passing') : eff(p, 'passing') * (T.assistSkill * p.raw.pss + (1 - T.assistSkill) * p.raw.oiq) / (100 * p.c.passing)) ** T.assistPower * (offenseRole(off, p) === 'pass' ? T.roles.passAssist : 1));
+          const passer = pick(mates, (p) => (T.assistSkill === 0.7 ? eff(p, 'passing') : eff(p, 'passing') * (T.assistSkill * p.raw.pss + (1 - T.assistSkill) * p.raw.oiq) / (100 * p.c.passing)) ** T.assistPower * (offenseRole(off, p) === 'pass' ? T.roles.passAssist : 1) * (p === mate && job !== 'handler' ? 2.4 : 1));
           passer.stat.ast++;
           assist = passer.id;
           text += ` (어시스트 ${passer.name})`;
         }
-        say(off, fouled ? `${text} + 파울` : text, { kind: 'shot', actor: shooter.id, shot: type, made: true, assist });
+        say(off, fouled ? `${text} + 파울` : text, { kind: 'shot', action, actor: shooter.id, shot: type, made: true, assist });
         if (fouled && freeThrows(off, def, shooter, 1) && board(0.5)) continue;
         return;
       }
@@ -814,7 +879,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         if (freeThrows(off, def, shooter, S.pts, type) && board(0.5)) continue;
         return;
       }
-      say(off, `${shooter.name} ${SHOT_LABEL[type]} 실패`, { kind: 'shot', actor: shooter.id, shot: type, made: false });
+      say(off, `${shooter.name} ${SHOT_LABEL[type]} 실패${action ? ' · ' + action : ''}`, { kind: 'shot', action, actor: shooter.id, shot: type, made: false });
       if (board(S.orb)) continue;
       return;
     }
@@ -855,6 +920,10 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         clock = period > 4 ? T.overtimeSeconds : T.periodSeconds;
         teams.forEach((t) => {
           t.teamFouls = 0;
+          if (period <= 4) {
+            const rest = period === 3 ? T.breakRecovery.half : T.breakRecovery.quarter;
+            for (const p of t.players) p.energy = Math.min(1, p.energy + rest);
+          }
           if (period === 3) t.timeoutsLeft = T.timeouts.secondHalf;
           if (period > 4) t.timeoutsLeft = T.timeouts.overtime;
         });

@@ -287,6 +287,8 @@ function Summary({ S, act }: ViewProps) {
   const phone = usePhone();
   const people = everyone(c);
   const ms = managedSeasons(c);
+  const best = ms.reduce<typeof ms[number] | undefined>((b,m) => !b || m.wins > b.wins ? m : b, undefined);
+  const firstTitle = ms.find(m => m.round === 5);
   const champs = championsVsReal(c);
   const legends = legendsVsReal(c, people);
   const draftees = myDraftees(c, people);
@@ -313,6 +315,8 @@ function Summary({ S, act }: ViewProps) {
             <ul className="lines">
               <li><span className="muted">시즌</span><b>{ms.length}시즌 · {total.w}승 {total.l}패 ({(total.w / Math.max(1, total.w + total.l)).toFixed(3).replace(/^0/, '')})</b></li>
               <li><span className="muted">플레이오프</span><b>{count((r) => r >= 1)}번 · 파이널 {count((r) => r >= 4)}번 · 우승 {count((r) => r === 5)}번</b></li>
+              {best && <li><span className="muted">개인 최다승</span><b>{seasonLabel(best.season)} · {teamAt(best.team,best.season)} {best.wins}승</b></li>}
+              <li><span className="muted">{firstTitle ? '첫 우승' : '다음 목표'}</span><b>{firstTitle ? seasonLabel(firstTitle.season) + ' · ' + teamAt(firstTitle.team, firstTitle.season) : count(r => r >= 4) ? '첫 우승' : count(r => r >= 1) ? '파이널 진출' : '플레이오프 진출'}</b></li>
               <li><span className="muted">맡은 구단</span><span>{stints.map((s, i) => <span key={i}>{i > 0 && ' → '}{teamAt(s.team, s.from)} <span className="faint">{seasonLabel(s.from)}~{seasonLabel(s.to)} ({s.n})</span></span>)}</span></li>
             </ul>
             <div className="table-wrap" style={{ marginTop: 10 }}><table className="data">

@@ -63,10 +63,19 @@ export const payroll = (team: NbaTeam) => team.players.reduce((s, p) => s + p.co
 // 지난 시즌 승률 1.0 차이당 매력. 선수는 이기는 팀을 고른다: 이것이 작으면(0.6) 캡 여유가 있는 약팀으로 좋은 선수가 고루 흩어져 구단 전력이 실제보다 고르다
 // (개막 로스터의 구단 전력 퍼짐: 상위 8명 종합 평균의 표준편차가 실제보다 10~25% 작았다. docs/PROGRESS.md '리그 전체 검수')
 export const APPEAL = { win: 1.2 };
+export function retention(team: NbaTeam, p: NbaPlayer) {
+  const pr = p.minutesPromise?.team === team.id ? p.minutesPromise : undefined;
+  if (pr?.fulfilled === true) return { reason: '출전 약속을 지켜 신뢰가 높습니다', weight: 0.09 };
+  if (pr?.fulfilled === false) return { reason: '출전 약속을 지키지 못했습니다', weight: -0.14 };
+  const better = team.players.filter(x => x !== p && ovrOf(x) > ovrOf(p) + 1).length;
+  if (p.age < 25 && better >= 8) return { reason: '성장을 위해 더 많은 출전을 원합니다', weight: 0 };
+  if (better < 5) return { reason: '주전으로 뛸 가능성이 높습니다', weight: 0 };
+  return { reason: better < 8 ? '꾸준한 교체 출전을 기대합니다' : '로테이션 경쟁이 치열합니다', weight: 0 };
+}
 export function appeal(team: NbaTeam, winPct: number, p: NbaPlayer) {
   const better = team.players.filter((x) => x !== p && ovrOf(x) > ovrOf(p) + 1).length;
   const role = better < 5 ? 0.25 : better < 8 ? 0.1 : -0.1;
-  return 0.5 + APPEAL.win * (winPct - 0.5) + 0.25 * ((team.prestige - 50) / 50) + role;
+  return 0.5 + APPEAL.win * (winPct - 0.5) + 0.25 * ((team.prestige - 50) / 50) + role + (p.minutesPromise && team.players.includes(p) ? retention(team, p).weight : 0);
 }
 
 // FA 제도: 1987년 여름(1987-88 시즌을 앞둔 오프시즌)까지는 계약이 끝난 선수도 원 소속 구단이 같은 조건을 내면 붙잡았다 (우선 협상권).

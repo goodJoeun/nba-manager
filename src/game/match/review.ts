@@ -15,7 +15,7 @@ const totals = (t: BoxTeam): Totals => ({
 });
 
 // expected: 경기 전 팀 전력 [우리, 상대] (알 수 있을 때만)
-export function reviewMatch(mine: BoxTeam, opp: BoxTeam, tactics: Partial<Tactics>, expected?: [number, number]): string[] {
+export function reviewMatch(mine: BoxTeam, opp: BoxTeam, tactics: Partial<Tactics>, expected?: [number, number], log: LogEvent[] = [], side = 0): string[] {
   const a = totals(mine);
   const b = totals(opp);
   const won = mine.score > opp.score;
@@ -23,12 +23,23 @@ export function reviewMatch(mine: BoxTeam, opp: BoxTeam, tactics: Partial<Tactic
   const lines: string[] = [];
 
   // 1) 결과를 전력 차에 비춰 본다
-  if (expected) {
+  let lead = 0, deficit = 0;
+  for (const event of log) {
+    const [home, away] = event.score.split('-').map(Number);
+    const diff = side === 0 ? home - away : away - home;
+    if (diff > lead) lead = diff;
+    if (-diff > deficit) deficit = -diff;
+  }
+  if (won && deficit >= 12) lines.push(`최대 ${deficit}점 차를 뒤집고 ${margin}점 차로 이겼습니다.`);
+  else if (!won && lead >= 12) lines.push(`최대 ${lead}점 차 리드를 지키지 못하고 ${margin}점 차로 졌습니다.`);
+  else if (!won && deficit >= 15 && margin <= 7) lines.push(`한때 ${deficit}점까지 벌어진 격차를 ${margin}점으로 좁혔지만 역전에는 미치지 못했습니다.`);
+  else if (won && lead >= 15 && margin <= 7) lines.push(`최대 ${lead}점 차에서 ${margin}점 차까지 추격을 허용했습니다.`);
+  else if (expected) {
     const gap = expected[0] - expected[1];
     if (won && gap <= -4) lines.push(`전력에서 ${-gap} 뒤지는 상대를 잡았습니다. 준비한 대로 풀린 경기입니다.`);
     else if (!won && gap >= 4) lines.push(`전력에서 ${gap} 앞서고도 졌습니다. 아래 수치에서 원인을 짚어 봐야 합니다.`);
-    else if (won && margin <= 5) lines.push('끝까지 접전이었습니다. 막판 집중력으로 이겼습니다.');
-    else if (!won && margin <= 5) lines.push('한두 번의 공격권 차이로 졌습니다. 내용은 대등했습니다.');
+    else if (won && margin <= 5) lines.push('마지막까지 지켜낸 5점 이내의 승리입니다.');
+    else if (!won && margin <= 5) lines.push('한두 번의 공격권 차이로 졌습니다.');
     else if (!won && gap <= -8) lines.push(`전력 차(${-gap})가 그대로 드러난 경기였습니다.`);
   }
 
@@ -44,6 +55,14 @@ export function reviewMatch(mine: BoxTeam, opp: BoxTeam, tactics: Partial<Tactic
   if (decisive.length) lines.push(`${won ? '이긴' : '진'} 이유: ${decisive.map((f) => f.text).join(', ')}.`);
   const against = factors.filter((f) => (won ? f.value < -3 : f.value > 3)).sort((x, y) => Math.abs(y.value) - Math.abs(x.value))[0];
   if (against) lines.push(`${won ? '다만 밀린 부분' : '그래도 앞선 부분'}: ${against.text}.`);
+
+  for (const action of ['픽앤롤', '픽앤팝', '컷인']) {
+    const shots = log.filter(e => e.info?.action === action && (e.info.kind === 'block' ? e.side !== side : e.side === side));
+    if (!shots.length) continue;
+    const made = shots.filter(e => e.info?.made);
+    const points = made.reduce((sum, e) => sum + (e.info?.shot === 'three' ? 3 : 2), 0);
+    lines.push(action + ' 조합 · 야투 ' + made.length + '/' + shots.length + ' · 야투 득점 ' + points + '점 · 어시스트 ' + made.filter(e => e.info?.assist).length + '개');
+  }
 
   // 3) 전술이 통했는지
   const focus = tactics.focus ?? 'balanced';

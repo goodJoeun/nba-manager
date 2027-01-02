@@ -3,6 +3,7 @@
 // 붙잡을 때 부르는 연봉(요구의 80~120%)과 시즌 중에 먼저 꺼내는 연장(league.ts talkExtension)은 contracts.ts NEGO의 확률로 받아들인다.
 // FA 시장은 드래프트가 끝나면 열려 감독의 제안을 기다린다 (league.ts marketOffer·closeMarket). 선수는 AI 구단들의 제안과 함께 견주어 고른다.
 // 정규 시즌에는 남은 자유계약 선수를 1년 계약으로 데려오고, 선수를 방출한다 (league.ts signInSeason·releasePlayer. 방출한 선수의 남은 연봉은 연봉 총액에 남는다)
+import { retention } from '@/game/nba/contracts';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -178,6 +179,7 @@ function Resign({ c, team, act, nameStyle }: { c: NbaCareer; team: NbaTeam; act:
                     <span title={o.restricted ? '신인 계약이 끝났거나 1987년까지는 구단이 붙잡으면 남습니다 (제한적 FA)' : '팀 성적, 구단 수준, 뛸 자리와 그 시대의 이적 활발함으로 정해집니다. 높여 부르면 덜 떠납니다'}>
                       <span className="muted">남을 마음</span> <b className={o.stay >= 0.85 ? 'good' : o.stay < 0.6 ? 'bad' : ''}>{o.restricted ? '제한적 FA' : pct(o.stay)}</b>
                     </span>
+                    {!o.restricted && <span className="hint">{retention(c.teams[c.userTeamId!], p).reason}</span>}
                     {choice === 'keep' && share < 1 && (
                       <span title={o.restricted ? `거절하면 다른 구단의 오퍼시트를 맞춰 요구의 ${pct(NEGO.sheet)}를 줍니다` : '거절하면 시장으로 나갑니다'}>
                         <span className="muted">낮춘 연봉을 받아들일 어림</span> <b className={o.accept >= 0.7 ? 'good' : o.accept < 0.4 ? 'bad' : ''}>{pct(o.accept)}</b>

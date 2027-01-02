@@ -1,5 +1,5 @@
 // 홈: 다음 경기, 콘퍼런스 순위의 우리 자리, 최근 경기, 팀 기록 1위, 최근 소식
-import { clubsOf, teamName, tradeOpen } from '@/game/nba/league';
+import { startersOf, clubsOf, teamName, tradeOpen } from '@/game/nba/league';
 import { ovrOf, rebounds } from '@/game/nba/player';
 import { dateLabel, seasonLabel } from '@/game/nba/calendar';
 import { moraleLabel, moraleTone, outLabel, teamMorale } from '@/game/nba/people';
@@ -150,10 +150,10 @@ export default function HomeView({ S, act }: ViewProps) {
             {goal && <li><span className="muted">구단주 신임</span><span title={`시즌이 끝나면 목표와 견줘 오르내립니다. ${c.firing ? '바닥나면 해임됩니다.' : "'해임 없음'으로 시작해 바닥나도 자리를 지킵니다."}`}><b className={trustTone(trust)}>{trustLabel(trust)}</b> <span className="faint">{trust}{c.firing ? '' : ' · 해임 없음'}</span></span></li>}
             <li><span className="muted">팀 사기</span><span title="60이 보통입니다. 기대와 견준 승패, 출전 시간, 훈련 강도, 감독의 결정에 따라 오르내리고, 경기력에 영향을 줍니다."><b className={moraleTone(teamMorale(team))}>{moraleLabel(teamMorale(team))}</b> <span className="faint">{Math.round(teamMorale(team))}</span></span></li>
           </ul>
-          <h3 className="hint">주전</h3>
+          <h3 className="hint">예상 선발</h3>
           <ul className="lines">
-            {[...team.players].sort((a, b) => ovrOf(b) - ovrOf(a)).slice(0, 5).map((p) => (
-              <li key={p.id}><span><PosBadge pos={p.pos} /> <button className="name-link" onClick={() => act('openPlayer', p.id)}>{nameOf(p, S.nameStyle)}</button></span><Attr v={ovrOf(p)} /></li>
+            {startersOf(c, team).map((p, slot) => (
+              <li key={p.id}><span><PosBadge pos={slot + 1} /> <button className="name-link" onClick={() => act('openPlayer', p.id)}>{nameOf(p, S.nameStyle)}</button></span><Attr v={ovrOf(p)} /></li>
             ))}
           </ul>
         </Panel>

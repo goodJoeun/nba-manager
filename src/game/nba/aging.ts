@@ -63,7 +63,13 @@ export function develop(rng: Rng, p: NbaPlayer, c: DevContext) {
     p.curve.peak = Math.min(99, p.curve.peak + shift);
     const years = peakAge - p.age;
     const step = (plateau + shift - before) * Math.min(1, AGING.front / (years + 0.5)) * f;
-    target = before + step + rng.gauss(0, AGING.noise);
+    // 어린 선수가 개인 훈련을 실전에서 소화하면 전성기까지 남은 성장분 일부를 앞당긴다.
+    // 잠재력 자체를 올리지 않고, 20분 안팎의 로테이션 이상으로 무리하게 뛰게 할 유인을 줄인다.
+    const days = Object.values(p.practice ?? {}).reduce((s, n) => s + n, 0);
+    const experience = clamp((c.minutes - 300) / 1200, 0, 1) * Math.min(1, days / 160);
+    const runway = clamp((plateau - before - step) / 6, 0, 1);
+    const acceleration = experience * runway * clamp((26 - p.age) / 4, 0, 1);
+    target = before + step + acceleration + rng.gauss(0, AGING.noise);
   } else if (before < plateau) {
     target = before + (plateau - before) * AGING.late * f + rng.gauss(0, AGING.hold);
   } else {

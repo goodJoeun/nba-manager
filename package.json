@@ -24,6 +24,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.7.1",
     "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/ios": "^8.7.1",
     "@capacitor/share": "^8.0.3",
     "@vercel/analytics": "^2.0.1",
     "next": "^16.4.6",

@@ -1,6 +1,6 @@
 // 사용법: node scripts/check/no-real-check.ts
 // 앱에 싣는 것(빌드 결과 out/, 기본 세계 worlds/, 게임 코드 src/)에 실제 선수의 이름과 실제 구단 별칭이 없는지 본다 (RELEASE_PLAN.md 4.4절).
-// 실제 팩(data-real/)이 있는 개발자 기기에서만 돈다. 출시 빌드마다 돌린다.
+// 실제 팩(data-real/)이 있는 곳에서만 돈다. 출시 빌드마다 돌린다 (Codemagic은 빌드에 묶어 두었다: codemagic.yaml).
 // - 선수: 실제 팩의 모든 선수(1984 로스터 + 드래프트 풀)의 영문 전체 이름과 한글 전체 이름. 이름과 성을 따로는 찾지 않는다 (흔한 이름은 생성 이름에도 있다)
 // - 구단: 실제 구단의 별칭 (영문·한글)
 // src/의 주석에 남은 실제 이름은 빌드에 들어가지 않으므로 경고로만 세고, out/과 worlds/에서 나오면 실패다
@@ -32,6 +32,9 @@ const nickRe = new RegExp(`(?<![A-Za-z])(${[...nicks].filter((n) => /^[A-Z0-9]/.
 const nickKr = [...nicks].filter((n) => /[가-힣]/.test(n));
 const nickKrRe = new RegExp(`(?<![가-힣])(${nickKr.map(esc).join('|')})(?![가-힣])`, 'g'); // '피닉스'의 '닉스'는 세지 않는다
 
+// 별칭과 철자만 같은 말: 배경 음악의 갈래 (Soundtrack.tsx). 이 말 그대로일 때만 세지 않는다
+const GENRES = /(?<![A-Za-z])(Jazz Pop|Smooth Jazz)(?![A-Za-z])/g;
+
 const TEXT = new Set(['.ts', '.tsx', '.js', '.cjs', '.mjs', '.json', '.html', '.txt', '.css', '.md']);
 function* walk(dir: string): Generator<string> {
   if (!existsSync(dir)) return;
@@ -47,7 +50,8 @@ function scan(dir: string, opts: { kr: boolean }): Hit[] {
   const hits: Hit[] = [];
   for (const file of walk(dir)) {
     const lines = readFileSync(file, 'utf8').split('\n');
-    lines.forEach((line, i) => {
+    lines.forEach((raw, i) => {
+      const line = raw.replace(GENRES, (m) => ' '.repeat(m.length));
       // 주석: 줄이 주석으로 시작하거나, 찾은 곳이 줄 안의 '// ' 뒤다 (문자열 안의 //는 드물어 그냥 둔다)
       const cut = /^\s*(\/\/|\*|\/\*)/.test(line) ? 0 : line.indexOf('// ');
       const add = (text: string, at: number) => hits.push({ file, text, line: i + 1, comment: cut >= 0 && at >= cut });

@@ -160,26 +160,33 @@ let awake = false;
 let lock: WakeLockSentinel | null = null;
 export function keepAwake(on: boolean) {
   awake = on;
-  if (!on) { void lock?.release().catch(() => {}); lock = null; return; }
+  if (!on) { void lock?.release().catch(() => {}); lock = null; nativeAwake(false); return; }
   if (lock && !lock.released) return;
-  if (window.hoopNative || !navigator.wakeLock) return;
+  if (window.hoopNative) return;
+  if (!navigator.wakeLock) { nativeAwake(true); return; }
   navigator.wakeLock.request('screen').then((l) => {
     if (!awake || (lock && !lock.released)) { void l.release().catch(() => {}); return; } // 기다리는 사이 경기가 멈췄다
     lock = l;
-  }, () => {});
+  }, () => { if (awake) nativeAwake(true); });
+}
+// 아이폰 앱에서 Screen Wake Lock이 되지 않으면 앱이 대신 켜 둔다 (PhonePlugin.swift). 안드로이드 쪽에는 이 길이 없어 조용히 넘어간다
+function nativeAwake(on: boolean) {
+  if (platformKind() !== 'capacitor') return;
+  void phoneBridge().then((p) => p.awake({ on })).catch(() => {});
 }
 
 // ---------- 휴대폰 앱 ----------
 
-// 안드로이드 쪽의 짝: android/app/src/main/java/com/hoopgm/app/PhonePlugin.java
+// 앱 쪽의 짝: android/app/src/main/java/com/hoopgm/app/PhonePlugin.java, ios/App/App/PhonePlugin.swift
 interface PhoneBridge {
   musicPlaying(): Promise<{ playing: boolean }>;
   portrait(o: { on: boolean }): Promise<void>;
+  awake(o: { on: boolean }): Promise<void>; // iOS만
 }
 let bridge: Promise<PhoneBridge> | null = null;
 const phoneBridge = () => (bridge ??= import('@capacitor/core').then(({ registerPlugin }) => {
   const p = registerPlugin<PhoneBridge>('Phone');
-  return { musicPlaying: () => p.musicPlaying(), portrait: (o) => p.portrait(o) }; // 플러그인 자체를 돌려주면 Promise가 then을 불러 버린다
+  return { musicPlaying: () => p.musicPlaying(), portrait: (o) => p.portrait(o), awake: (o) => p.awake(o) }; // 플러그인 자체를 돌려주면 Promise가 then을 불러 버린다
 }));
 
 // 다른 앱의 음악이 나오고 있는가. 게임의 소리가 멈춰 있을 때만 묻는다. 알 수 없는 곳(웹, Steam)에서는 아니라고 본다.

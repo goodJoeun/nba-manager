@@ -49,3 +49,22 @@ for (const [density, scale] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xx
     writeFileSync(dir + '_' + suffix + '.png', layer);
   }
 }
+
+// iOS 아이콘: App Store는 투명한 곳이 있는 아이콘을 받지 않는다. 네모로 꽉 채우고 투명 채널을 뺀다 (모서리는 iOS가 둥글린다)
+const ios = 'ios/App/App/Assets.xcassets';
+const ground = '#091524'; // 아이콘의 바탕색 (icon.svg의 ground)
+writeFileSync(ios + '/AppIcon.appiconset/AppIcon-512@2x.png', await sharp(await png(art.replace('rx="106"', 'rx="0"'), 1024)).flatten({ background: ground }).removeAlpha().png().toBuffer());
+
+// 시작 화면: 바탕색 한가운데에 로고. iOS는 정사각형 하나를 화면에 맞춰 자르고, Android는 화면 모양마다 하나씩 쓴다
+async function splash(width, height, logo) {
+  return sharp({ create: { width, height, channels: 3, background: ground } })
+    .composite([{ input: await png(foreground, logo), gravity: 'center' }]).removeAlpha().png().toBuffer();
+}
+const square = await splash(2732, 2732, 560);
+for (const suffix of ['', '-1', '-2']) writeFileSync(ios + '/Splash.imageset/splash-2732x2732' + suffix + '.png', square);
+for (const [density, [long, short]] of Object.entries({ mdpi: [480, 320], hdpi: [800, 480], xhdpi: [1280, 720], xxhdpi: [1600, 960], xxxhdpi: [1920, 1280] })) {
+  const logo = Math.round(short * 0.36);
+  writeFileSync(res + '/drawable-port-' + density + '/splash.png', await splash(short, long, logo));
+  writeFileSync(res + '/drawable-land-' + density + '/splash.png', await splash(long, short, logo));
+}
+writeFileSync(res + '/drawable/splash.png', await splash(480, 320, 115));

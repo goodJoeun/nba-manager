@@ -1,6 +1,7 @@
 import type { GrowthLine, NbaPlayer, NbaTeam, SeasonSummary } from '@/game/nba/types';
 import { cohesion, shared } from '@/game/nba/cohesion';
-import { currentSeries, matchup, type Counter } from '@/game/nba/seriesPlan';
+import { startersOf } from '@/game/nba/league';
+import { currentSeries, markerFor, matchup, type Counter } from '@/game/nba/seriesPlan';
 import type { NameStyle } from '@/state/useGame';
 import { nameOf } from '../shared/nba';
 import { RATING_SHORT, type ViewProps } from '../shared/ui';
@@ -73,25 +74,41 @@ export function Chemistry({ team, starters, style }: { team: NbaTeam; starters: 
 }
 
 const plans = {
-  switch: ['스위치', '외곽을 따라붙고 공격 간격을 넓힙니다. 벤치에는 빠른 수비수를 우선합니다. 상대 빅맨의 포스트업에 취약합니다.'],
-  drop: ['드롭', '골밑을 지키고 안쪽을 공략합니다. 벤치에는 높이와 리바운드를 우선합니다. 상대에게 풀업 점퍼를 내줄 수 있습니다.'],
-  deny: ['집중 마크', '직전 경기 최다 득점자의 기회를 줄입니다. 다른 선수에게 공간이 생깁니다.'],
+  switch: ['스위치', '외곽을 따라붙지만 작은 수비수가 골밑에 남을 수 있습니다.'],
+  drop: ['드롭', '림을 지키지만 풀업과 픽앤팝에 공간을 내줍니다.'],
+  deny: ['집중 마크', '득점 기회를 줄이지만 패스가 빠르면 동료가 오픈됩니다.'],
+};
+const responses = {
+  drop: '풀업·픽앤팝', switch: '포스트업', deny: '다른 볼 핸들러 활용', zone: '하이포스트·외곽 공략',
 };
 
 export function SeriesPlan({ S, act }: ViewProps) {
   const c = S.career;
   const s = currentSeries(c);
   if (!s) return null;
-  const { last, ace, advice } = matchup(c, s, c.userTeamId!);
+  const { last, ace, advice, paint, share, popper } = matchup(c, s, c.userTeamId!);
   const rival = matchup(c, s, s.high === c.userTeamId ? s.low : s.high);
+  const expected = [
+    rival.change && rival.advice && plans[rival.advice][0],
+    rival.attack && rival.attack in responses && responses[rival.attack as keyof typeof responses],
+  ].filter(Boolean);
   const active = s.counter;
   const choices: Counter[] = ace ? ['switch', 'drop', 'deny'] : ['switch', 'drop'];
+  const threat = last && ace ? `${nameOf(ace, S.nameStyle)} ${last.points}점` : '';
+  const five = startersOf(c, c.teams[c.userTeamId!]);
+  const marker = ace && (five.find(p => p.id === c.teams[c.userTeamId!].tactics.denyDefenderId) ?? markerFor(five, ace));
+  const assignment = marker && ace ? `${nameOf(marker, S.nameStyle)} → ${nameOf(ace, S.nameStyle)}` : '';
+  const reason = !last ? '첫 경기입니다. 선택하지 않으면 기존 전술을 유지합니다.'
+    : advice === 'deny' ? `${threat}${share ? ' · 최근 야투 비중 ' + Math.round(share * 100) + '%' : ''}`
+    : advice === 'switch' ? `상대 3점 ${last.made}/${last.attempts} · ${popper ? nameOf(popper, S.nameStyle) + '의 외곽을 경계하세요.' : '스크린 뒤 외곽을 막으세요.'}`
+    : advice === 'drop' ? `골밑 시도 ${paint}회 · 돌파 경로를 막으세요.`
+    : `상대 3점 ${last.made}/${last.attempts} · 기존 수비 유지를 권합니다.`;
   return (
     <div className="staff-note">
-      <b>이번 경기 대응</b>
-      <p className="muted">{last ? `직전 경기 상대 3점 ${last.made}/${last.attempts}` : '이번 경기만 적용합니다. 선택하지 않으면 기존 전술을 유지합니다.'}
-        {last && ace && ` · ${nameOf(ace, S.nameStyle)} ${last.points}점`}</p>
-      {rival.lost && rival.advice && <p>상대 예상 대응 · {plans[rival.advice][0]}</p>}
+      <b>이번 경기 수비</b>
+      <p>{reason}</p>
+      {(active ?? advice) === 'deny' && assignment && <p><b>마크</b> · {assignment}</p>}
+      {expected.length > 0 && <p className="muted">상대 예상 대응 · {expected.join(' / ')}</p>}
       <div className="series-choices">
         {choices.map(key => (
           <button key={key} className="btn small" aria-pressed={key === active} disabled={!!(S.sim || S.match)}
@@ -100,7 +117,7 @@ export function SeriesPlan({ S, act }: ViewProps) {
           </button>
         ))}
       </div>
-      {active && <p>{plans[active][1]} <span className="muted">이 경기만 적용 · 다시 누르면 해제</span></p>}
+      {active && <p aria-live="polite">{plans[active][1]} <span className="muted">다시 누르면 해제</span></p>}
     </div>
   );
 }

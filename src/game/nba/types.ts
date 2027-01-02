@@ -230,6 +230,7 @@ export interface OffseasonLog { season: number; moves: Move[] }
 export type SeasonPhase = 'preseason' | 'regular' | 'playoffs' | 'draft' | 'market' | 'offseason'; // market: 화면의 감독이 FA 시장에 제안을 낼 때까지 멈춘 오프시즌 (league.ts openMarket)
 
 export interface Series {
+  previous?: Series['last'];
   counter?: import('./seriesPlan.ts').Counter;
   last?: Record<string, ReturnType<typeof import('./seriesPlan.ts').scouting>>;
   round: number; // 1 = 1라운드 … 4 = 파이널

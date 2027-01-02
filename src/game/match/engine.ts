@@ -182,9 +182,9 @@ export const TUNING = {
   // 5아웃: 골밑과 3점 위주로 쏘고 중거리·포스트업은 줄인다. 슈터가 많을수록 돌파 공간이 열린다
   spread: { threeMix: 1.45, rimMix: 1.25, midMix: 0.45, postMix: 0.5, rimSpacing: 0.45, spacingPivot: 0.56, read: -0.018 }, // read: 슛이 두 종류뿐이라 수비가 읽는다 (전체 슛 성공률 보정)
   // 스위치: 스크린에 오픈 3점을 덜 내주지만, 키 작은 수비수가 빅맨을 막는 미스매치를 상대가 노린다
-  switchD: { outsideMake: -0.025, postMake: 0.11, postMix: 1.35 },
+  switchD: { outsideMake: -0.016, postMake: 0.05, postMix: 1.25 },
   // 드롭: 빅맨이 골밑을 지켜 림 공격은 막지만 중거리 풀업은 내준다
-  drop: { rimMake: -0.05, midMake: 0.065, midMix: 1.5, threeMake: 0.01 },
+  drop: { rimMake: -0.041, midMake: 0.035, midMix: 1.25, threeMake: 0.028 },
   // 선수별 개인 지시
   roles: {
     aggressiveUsage: 1.45, aggressiveMake: -0.01, aggressiveTov: 1.3, // 적극 공격: 많이 쏘지만 무리한 슛도 섞인다
@@ -339,7 +339,11 @@ interface GamePlayer {
   home: number; // 선발로 선 자리 (벤치는 -1)
 }
 
+type Coverage = Defense | 'deny';
 interface GameTeam {
+  coverages: Map<Coverage, number>;
+  attempts: Record<ShotType, number>;
+  scouting?: EngineTeam['scouting'];
   starts?: EngineTeam['starts'];
   id: string | undefined;
   name: string;
@@ -388,10 +392,12 @@ function setupTeam(team: EngineTeam, rng: Rng, auto: boolean, prep = 0): GameTea
   return {
     id: team.id,
     name: team.name,
+    scouting: team.scouting,
     starts: team.starts,
     tactics: { pace: 0, focus: 'balanced', defense: 'man', keyPlayerId: null, denyPlayerId: null, denyDefenderId: null, ...team.tactics },
     players,
     court: players.slice(0, 5), // 슬롯 순서 = 포지션 1~5
+    coverages: new Map(), attempts: { rim: 0, mid: 0, post: 0, three: 0 },
     auto, score: 0, teamFouls: 0, possessions: 0, subs: 0, run: 0,
     timeoutsLeft: T.timeouts.firstHalf,
     plan: 1 + T.prepSharp * prep,
@@ -672,6 +678,8 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
   // 한 번의 공격권. 공격 리바운드가 나오는 동안 계속된다.
   function possession(off: GameTeam, def: GameTeam) {
     off.possessions++;
+    const coverage = def.tactics.denyPlayerId && off.court.some(p => p.id === def.tactics.denyPlayerId) ? 'deny' : def.tactics.defense;
+    def.coverages.set(coverage, (def.coverages.get(coverage) ?? 0) + 1);
     let secondChance = false;
     let putback: GamePlayer | null = null; // 공격 리바운드를 잡아 곧바로 올려놓으려는 선수
     // 리바운드 다툼. 공격 팀이 잡으면 true (공격이 이어진다)
@@ -747,12 +755,25 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       const paceTov = off.tactics.pace * Math.max(0, T.paceTov + T.paceTovSkill * gap); // 빨리 뛸수록 실책이 늘고, 천천히 하면 준다
       // 실제 코트 위 두 라인업의 조직력 차이만 반영한다. 실책 확률 변화는 최대 ±0.3%p.
       const familiarity = off.starts || def.starts ? cohesion(off.starts, off.court) - cohesion(def.starts, def.court) : 0;
-      const pTov = T.turnoverBase + pressTov + T.turnoverSkill * gap + holdBack + paceTov - 0.003 * familiarity;
+      const deny = denyOf(off, def);
+      // 공을 받기 전의 싸움. 반복해 공을 맡기는 선수에게 들어가는 패스만 차단한다.
+      // 다른 볼 핸들러가 공격을 맡거나 마크 담당이 지치면 효과가 줄어든다.
+      let entryRisk = 0;
+      if (deny && def.scouting) {
+        const share = def.scouting[deny.target.id]?.share ?? 0;
+        const reliance = clamp((share - 0.12) / 0.20, 0, 1);
+        const pressure = clamp(deny.power * eff(deny.marker, 'stealing'), 0, 1);
+        const outlet = off.tactics.keyPlayerId && off.tactics.keyPlayerId !== deny.target.id
+          && off.court.some(p => p.id === off.tactics.keyPlayerId && p.raw.pss >= 70);
+        entryRisk = 0.052 * reliance * pressure * (outlet ? 0.35 : 1);
+      }
+      const pTov = T.turnoverBase + entryRisk + pressTov + T.turnoverSkill * gap + holdBack + paceTov - 0.003 * familiarity;
       if (!tip && rng.chance(clamp(pTov, 0.04, 0.4))) {
-        const loser = pick(off.court, (p) => p.c.usage * (1.3 - p.c.ballHandling) * (offenseRole(off, p) === 'aggressive' ? T.roles.aggressiveTov : 1));
+        const intercepted = deny && entryRisk > 0 && rng.chance(entryRisk / clamp(pTov, 0.04, 0.4));
+        const loser = intercepted ? deny.target : pick(off.court, (p) => p.c.usage * (1.3 - p.c.ballHandling) * (offenseRole(off, p) === 'aggressive' ? T.roles.aggressiveTov : 1));
         loser.stat.tov++;
-        if (rng.chance(T.stealShare)) {
-          const thief = pick(def.court, (p) => eff(p, 'stealing') ** 3 * (defenseRole(def, p) === 'tight' ? T.roles.tightSteal : 1) * p.steals);
+        if (intercepted || rng.chance(T.stealShare)) {
+          const thief = intercepted ? deny.marker : pick(def.court, (p) => eff(p, 'stealing') ** 3 * (defenseRole(def, p) === 'tight' ? T.roles.tightSteal : 1) * p.steals);
           thief.stat.stl++;
           say(def, `${thief.name} 스틸 (${loser.name} 턴오버)`, { kind: 'steal', actor: thief.id, other: loser.id });
         } else {
@@ -762,7 +783,6 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       }
 
       // 3) 슛
-      const deny = denyOf(off, def); // 상대(수비 팀)가 우리 선수에게 건 집중 마크
       const marker = denyOf(def, off)?.marker; // 우리 팀에서 상대 선수를 집중 마크하고 있는 선수
       const { slot, share, topShare, isTop } = tip
         ? { slot: off.court.indexOf(tip), share: 0, topShare: 0, isTop: false }
@@ -819,8 +839,32 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         if (type === 'rim') pMake += T.spread.rimSpacing * (avg(off, 'three') - T.spread.spacingPivot); // 슈터가 많으면 돌파 공간이 열리고, 없으면 막힌다
         if (!inside) pMake += exploit(-soft);
       }
-      if (def.tactics.defense === 'switch') pMake += type === 'post' ? T.switchD.postMake : inside ? 0 : T.switchD.outsideMake;
-      if (def.tactics.defense === 'drop') pMake += type === 'rim' ? T.drop.rimMake : type === 'mid' ? T.drop.midMake : type === 'three' ? T.drop.threeMake : 0;
+      if (def.tactics.defense === 'switch') {
+        // 느린 빅맨은 외곽을 따라가기 어렵고, 작은 수비수는 실링과 림 공략에 취약하다.
+        const mismatch = clamp((shooter.raw.hgt + shooter.raw.str - defender.raw.hgt - defender.raw.str) / 60, 0, 1);
+        // 자주 던지는 슈터는 인계 직후부터 붙는다. 느린 빅맨이 걸리면 오히려 공간을 준다.
+        const volume = def.scouting?.[shooter.id]?.outside ?? 0;
+        const chase = clamp((defender.raw.spd + defender.raw.mdf + defender.raw.diq - shooter.raw.spd - 110) / 50, -0.5, 1);
+        const closeout = clamp((volume - 0.035) / 0.075, 0, 1) * chase;
+        if (type === 'three') pMake -= 0.045 * closeout;
+        if (type === 'rim') pMake += 0.015 * Math.max(0, closeout);
+        const mobility = clamp((avg(def, 'defPerimeter') - avg(off, 'ballHandling')) * 0.08, -0.01, 0.01);
+        pMake += type === 'post' ? T.switchD.postMake + 0.045 * mismatch
+          : type === 'rim' ? 0.014 + 0.02 * mismatch : T.switchD.outsideMake - mobility;
+      }
+      if (def.tactics.defense === 'drop') {
+        // 볼 핸들러의 풀업과 슛이 있는 빅맨이 주는 비용은 실제 슈터에 따라 달라진다.
+        const pullUp = clamp((shooter.raw.drb + shooter.raw.mid - 135) / 40, 0, 1);
+        const spacing = clamp((shooter.raw.tp - 62) / 24, 0, 1);
+        // 슈터가 적을수록 빅맨과 도움 수비가 림에 더 깊게 머물 수 있다.
+        const rimHelp = def.scouting ? clamp((Math.max(...def.court.map(p => eff(p, 'helpInterior'))) - 0.66) * 5, 0, 1) : 0;
+        const bigShooter = shooter.pos >= 4 && (def.scouting?.[shooter.id]?.outside ?? 0) >= 0.045;
+        if (type === 'rim') pMake -= 0.035 * rimHelp;
+        if (type === 'three' && bigShooter) pMake += 0.034 * rimHelp;
+        const packed = clamp((T.shooterPivot - avg(off, 'three')) * 8, 0, 1);
+        pMake += type === 'rim' ? T.drop.rimMake - 0.04 * packed : type === 'mid' ? T.drop.midMake + 0.035 * pullUp
+          : type === 'three' ? T.drop.threeMake * spacing + (shooter.pos >= 4 ? 0.016 * spacing : 0.012 * pullUp) : -0.018 * packed;
+      }
       const shooterRole = offenseRole(off, shooter);
       if (shooterRole === 'aggressive') pMake += T.roles.aggressiveMake;
       else if (shooterRole === 'conservative') pMake += T.roles.conservativeMake;
@@ -837,7 +881,15 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       if (guardRole === 'tight') pMake += T.roles.tightMake;
       else if (guardRole === 'safe') pMake += T.roles.safeMake;
       if (pressing && type === 'rim') pMake += T.press.rimMake; // 프레스가 뚫리면 쉬운 득점
-      if (deny) pMake += shooter === deny.target ? T.deny.make * deny.power * def.plan : Math.max(0, T.deny.othersMake + T.deny.othersHelp * (1 - deny.power));
+      if (deny) {
+        // 공격이 분산된 팀에 과도하게 따라붙으면 다른 슈터와 컷인의 수비 복귀가 늦어진다.
+        const usage = def.scouting?.[deny.target.id]?.share;
+        const late = usage == null ? 0 : clamp((0.25 - usage) / 0.10, 0, 1);
+        const open = type === 'three' ? clamp((shooter.raw.tp - 50) / 30, 0, 1) : type === 'rim' ? 0.7 : 0;
+        const outlet = clamp((deny.target.raw.pss - 75) / 20, 0, 1);
+        pMake += shooter === deny.target ? T.deny.make * deny.power * def.plan
+          : Math.max(0, T.deny.othersMake + T.deny.othersHelp * (1 - deny.power)) + 0.012 * outlet + 0.038 * late * open;
+      }
       if (shooter === marker) pMake += T.deny.markerMake; // 수비에 힘을 쏟은 만큼 슛이 무뎌진다
       if (off.run >= T.runThreshold) pMake += Math.min(T.runBoostMax, off.run * T.runBoostPerPoint); // 기세
       if (T.homeMake && !opts.neutral) pMake += off === teams[0] ? T.homeMake : -T.homeMake;
@@ -851,6 +903,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       if (!fouled && rng.chance(S.block * (teamBlocking(def) / T.blockPivot) ** T.blockTeamExp)) {
         const blocker = pick(def.court, (p) => eff(p, 'blocking') ** T.blockPower);
         blocker.stat.blk++;
+        off.attempts[type]++;
         shooter.stat.fga++;
         if (type === 'three') shooter.stat.tpa++;
         say(def, `${blocker.name} 블록! (${shooter.name} ${SHOT_LABEL[type]})`, { kind: 'block', action, actor: blocker.id, other: shooter.id, shot: type });
@@ -860,6 +913,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
 
       const made = rng.chance(fouled ? pMake * 0.6 : pMake);
       if (made || !fouled) {
+        off.attempts[type]++;
         shooter.stat.fga++;
         if (type === 'three') shooter.stat.tpa++;
       }
@@ -980,6 +1034,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         score: { home: teams[0].score, away: teams[1].score },
         winner: teams[0].score > teams[1].score ? 'home' : 'away',
         box: teams.map((t) => ({
+          coverage: [...t.coverages].sort((a, b) => b[1] - a[1])[0]?.[0], attempts: { ...t.attempts },
           id: t.id, name: t.name, score: t.score, possessions: t.possessions, subs: t.subs,
           players: t.players.map((p) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr, starter: p.starter, ...p.stat })),
         })),

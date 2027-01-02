@@ -1767,3 +1767,5 @@ details.staff-note { padding-block: 0; }
 .series-choices small { color: var(--gold); font-size: 12px; }
 .series-choices .btn[aria-pressed="true"] { background: var(--gold); color: var(--bg); }
 .series-choices .btn[aria-pressed="true"] small { color: inherit; }
+
+.home-feed .results li { grid-template-columns: auto minmax(0, 1fr) max-content; }

@@ -91,6 +91,7 @@ export interface EnginePlayer extends BasePlayer {
   trait?: TraitKey;
 }
 export interface EngineTeam {
+  scouting?: Record<string, { share: number; outside: number }>;
   starts?: import('./nba/cohesion.ts').Starts;
   id?: string;
   name: string;
@@ -210,6 +211,8 @@ export interface BoxPlayer extends StatLine {
 }
 
 export interface BoxTeam {
+  coverage?: Defense | 'deny';
+  attempts?: Record<ShotType, number>;
   id: string | undefined;
   name: string;
   score: number;

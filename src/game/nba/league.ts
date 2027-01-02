@@ -405,7 +405,7 @@ function setupGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, awa
   const side = (t: NbaTeam, r?: Set<string>) => {
     const e = engineTeam(c, t, ctx, r);
     if (!po || !shorten(t)) return e;
-    adjustSeries(c, e, PLAYOFF.bench);
+    adjustSeries(c, e);
     const minutes = e.tactics?.minutes;
     const bench = e.players.slice(5);
     if (minutes) bench.sort((a, b) => (minutes[b.id] ?? 0) - (minutes[a.id] ?? 0));

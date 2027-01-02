@@ -92,6 +92,7 @@ export interface EnginePlayer extends BasePlayer {
 }
 export interface EngineTeam {
   response?: BoxTeam['coverage']; // 경기 시작 때 준비한 상대 수비 공략
+  helpBias?: number; // 직전 슛 분포를 보고 골밑(+) 또는 외곽(-)으로 기운 도움 수비
   rotationGap?: number; // 정규 시즌 출전 시간으로 가중한 리그 평균 외곽·골밑 수비 차이
   scouting?: Record<string, { share: number; outside: number }>;
   starts?: import('./nba/cohesion.ts').Starts;

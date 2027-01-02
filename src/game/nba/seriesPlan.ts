@@ -74,6 +74,31 @@ function rotationGap(c: NbaCareer) {
   return value;
 }
 
+// 수비는 이번 지시가 아니라 이미 본 슛에 반응한다. 페이스와 무관하게 슛 비중으로 비교하고
+// 중거리 위주의 팀에는 어느 쪽으로도 무리하게 도움을 보내지 않는다.
+export function helpBias(last?: BoxTeam['attempts'], previous?: BoxTeam['attempts'], seasonThree = 0.42) {
+  if (!last) return 0;
+  const share = (shots: NonNullable<BoxTeam['attempts']>) => {
+    const paint = shots.rim + shots.post;
+    const total = paint + shots.mid + shots.three;
+    if (total < 30) return 0;
+    // 정규 시즌 2점 시도 비중을 골밑의 기준으로 쓰면 미들슛이 늘어난 경기는 제외된다.
+    // 3점은 평소보다 4%p 이상 늘 때부터 밀착하며, 두 방향 모두 점진적으로 반응한다.
+    const pressure = (excess: number) => Math.min(1, Math.max(0, excess / 0.16));
+    return pressure(paint / total - (1 - seasonThree)) - pressure(shots.three / total - seasonThree - 0.04);
+  };
+  return previous ? (2 * share(last) + share(previous)) / 3 : share(last);
+}
+
+function expectedHelp(c: NbaCareer, s: Series, offense: string) {
+  let threes = 0, attempts = 0;
+  for (const p of c.teams[offense].players) {
+    threes += p.stats.tpa;
+    attempts += p.stats.fga;
+  }
+  return helpBias(s.last?.[offense]?.shots, s.previous?.[offense]?.shots, attempts ? threes / attempts : undefined);
+}
+
 // 직전 경기 출전 시간으로 가중한 수비 성향. 리그의 골밑·외곽 수비 격차를 기준으로 삼는다.
 export function defenseProfile(c: NbaCareer, s: Series, id: string) {
   const opponent = s.high === id ? s.low : s.high;
@@ -95,7 +120,8 @@ export function defenseProfile(c: NbaCareer, s: Series, id: string) {
   if (!seconds) return;
   const edge = gap / seconds - baseline;
   const strength = edge > 0.02 ? 'outside' : edge < -0.02 ? 'inside' : 'balanced';
-  return { strength, coverage: last.coverage, injured } as const;
+  const help = expectedHelp(c, s, id);
+  return { strength, coverage: last.coverage, injured, help } as const;
 }
 
 // 최근 두 경기와 건강한 로스터의 정규 시즌 기록으로 한 경기의 슛 기복을 완화한다.
@@ -204,6 +230,8 @@ export function adjustSeries(c: NbaCareer, side: EngineTeam) {
   if (scouting) {
     side.scouting = scouting;
     side.rotationGap = rotationGap(c);
+    const opponent = s.high === id ? s.low : s.high;
+    side.helpBias = expectedHelp(c, s, opponent);
   }
   const human = id === c.userTeamId;
   // 공격을 맡긴 감독에게도 같은 분석을 제공하되 직접 정한 역할·전술은 보존한다.

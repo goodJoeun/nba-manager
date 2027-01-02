@@ -343,6 +343,7 @@ type Coverage = Defense | 'deny';
 interface GameTeam {
   coverages: Map<Coverage, number>;
   attempts: Record<ShotType, number>;
+  helpBias: number;
   rotationGap?: number;
   scouting?: EngineTeam['scouting'];
   starts?: EngineTeam['starts'];
@@ -393,6 +394,7 @@ function setupTeam(team: EngineTeam, rng: Rng, auto: boolean, prep = 0): GameTea
   return {
     id: team.id,
     name: team.name,
+    helpBias: team.helpBias ?? 0,
     rotationGap: team.rotationGap,
     scouting: team.scouting,
     starts: team.starts,
@@ -622,6 +624,7 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
 
   function chooseShooter(off: GameTeam, def: GameTeam, deny: Deny, marker: GamePlayer | undefined) {
     const focus = off.tactics.focus;
+    const perimeter = focus === 'outside' && def.scouting ? avg(off, 'three') : undefined;
     const weights = off.court.map((p) => {
         let w = p.c.usage ** T.usagePower * p.shots * (0.5 + 0.5 * p.energy);
         const role = offenseRole(off, p);
@@ -631,7 +634,11 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         else if (role === 'pass') w *= T.roles.passUsage;
         const lean = Math.max(p.c.rim, p.c.post) - Math.max(p.c.mid, p.c.three); // +면 인사이드형
         if (focus === 'inside') w *= clamp(1 + T.focusUsageBias * lean, 0.5, 1.8);
-        if (focus === 'outside') w *= clamp(1 - T.focusUsageBias * lean, 0.5, 1.8);
+        if (focus === 'outside') {
+          // 외곽 세트에서는 미들 점퍼보다 실제 코트 위 슈터에게 패스를 돌린다.
+          const catchAndShoot = perimeter == null ? 0 : eff(p, 'three') - perimeter;
+          w *= clamp(1 - T.focusUsageBias * lean + catchAndShoot, 0.5, 1.8);
+        }
         if (p.id === off.tactics.keyPlayerId) w *= T.keyPlayerUsage;
         if (p === deny?.target) w *= T.deny.usage ** deny.power; // 담당의 수비가 좋을수록 공을 못 잡는다
         if (p === marker) w *= T.deny.markerUsage; // 상대 에이스를 따라다니느라 공격에 덜 가담한다
@@ -836,9 +843,23 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       // soft > 0: 상대는 골밑 수비가 상대적으로 허술하다. soft < 0: 외곽 수비가 허술하다
       // 시리즈 분석은 리그와 코트 모두 같은 기준으로 비교한다. 피로·컨디션은 위의 실제 슛 수비에 이미 반영된다.
       // 집중 공략해도 1대1 수비에서 생긴 틈의 일부는 동료의 도움 수비로 메운다.
+      // 도움 수비가 한쪽으로 쏠리면 반대편에 틈이 생긴다. 리바운드 직후에는 대형이 잡히지 않는다.
+      const bias = secondChance ? 0 : def.helpBias;
+      const rotation = bias > 0 ? 'helpInterior' : 'helpPerimeter';
+      // 공격이 들어오는 방향에 따라 1차 도움과 뒤를 덮는 두 번째 수비수의 평균을 쓴다.
+      let first = 0, second = 0;
+      if (bias) for (const p of def.court) {
+        if (p === defender) continue;
+        const skill = eff(p, rotation);
+        if (skill > first) { second = first; first = skill; }
+        else if (skill > second) second = skill;
+      }
+      const helper = (first + second) / 2;
+      const cover = bias ? bias * Math.max(0, helper - avg(def, rotation)) : 0;
       const soft = def.rotationGap == null
         ? avg(def, 'defPerimeter') - avg(def, 'defInterior') - T.softPivot
-        : own * (def.court.reduce((sum, p) => sum + p.c.defPerimeter - p.c.defInterior, 0) / 5 - def.rotationGap);
+        : own * (def.court.reduce((sum, p) => sum + p.c.defPerimeter - p.c.defInterior, 0) / 5 - def.rotationGap)
+          - (1 - own) * cover;
       const exploit = (x: number) => T.focusExploit * (x > 0 ? x * off.plan : x);
       if (off.tactics.focus === 'inside' && inside) pMake += exploit(soft);
       if (off.tactics.focus === 'outside' && !inside) pMake += exploit(-soft);
@@ -891,6 +912,26 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
         pMake += type === 'rim' ? T.drop.rimMake - 0.04 * packed : type === 'mid' ? T.drop.midMake + 0.035 * pullUp
           : type === 'three' ? T.drop.threeMake * spacing + (shooter.pos >= 4 ? 0.016 * spacing : 0.012 * pullUp) : -0.018 * packed;
       }
+      // 약한 쪽 수비가 먼저 자리를 잡으면 수직 수비가 쉬워지는 대신 킥아웃 복귀가 늦다.
+      // 이미 안쪽을 지키는 존·드롭은 더 좁힐 공간이 작다. 풋백은 정돈된 수비가 아니다.
+      let setHelp = 0;
+      if (bias > 0) {
+        const depth = zone || def.tactics.defense === 'drop' ? 0.5 : 1;
+        const help = bias * depth;
+        if (inside) {
+          setHelp = help * helper;
+          pMake += T.zone.insideMake * setHelp;
+        } else if (type === 'three') {
+          const release = clamp((shooter.raw.tp - 55) / 25, 0, 1);
+          const delivery = avg(off, 'passing');
+          pMake += T.zone.outsideMake * help * release * delivery;
+        }
+      } else if (bias < 0) {
+        // 슈터를 따라 나가면 뒤쪽의 컷과 돌파에 도움을 줄 수 없다.
+        const chase = -bias * eff(defender, 'defPerimeter');
+        if (type === 'three') pMake -= T.zone.outsideMake * chase;
+        if (type === 'rim') pMake -= T.zone.insideMake * chase;
+      }
       const shooterRole = offenseRole(off, shooter);
       if (shooterRole === 'aggressive') pMake += T.roles.aggressiveMake;
       else if (shooterRole === 'conservative') pMake += T.roles.conservativeMake;
@@ -931,7 +972,8 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       if (period >= 3 && diff >= T.coastMargin) pMake += T.coastMake; // 크게 앞서면 무리하지 않는다
       pMake = clamp(pMake, 0.05, 0.9);
 
-      const fouled = rng.chance(S.foul * (zone ? T.zone.shootingFoul : 1) * foulRisk(def, defender) * shooter.fouls);
+      const contact = zone ? T.zone.shootingFoul : 1 - setHelp * (1 - T.zone.shootingFoul);
+      const fouled = rng.chance(S.foul * contact * foulRisk(def, defender) * shooter.fouls);
       if (fouled) addFoul(def, pick(def.court, (p) => (p === defender ? 3 : 1)));
 
       if (!fouled && rng.chance(S.block * (teamBlocking(def) / T.blockPivot) ** T.blockTeamExp)) {

@@ -127,6 +127,9 @@ export function SeriesPlan({ S, act }: ViewProps) {
       }}>
         <summary>이번 경기 공격<strong>{s.gameFocus ? FOCUS[s.gameFocus] : '기본 전술'}</strong></summary>
         <p>직전 경기 · 상대 {strengths[profile.strength]}{coverage && ' · ' + (coverage === 'deny' ? '집중 마크' : DEFENSE[coverage])}</p>
+        {Math.abs(profile.help) >= 1 / 3 && <p className="muted">
+          {profile.help > 0 ? '골밑에 도움이 몰릴 때 킥아웃 3점을 노리세요.' : '슈터를 따라 나오면 돌파와 컷인을 노리세요.'}
+        </p>}
         {profile.injured && <p className="muted">상대 선발에 부상자가 있어 구성이 바뀝니다.</p>}
         <div className="series-choices" role="group" aria-label="이번 경기 공격 중심">
           {(['inside', 'outside'] as const).map(focus => (

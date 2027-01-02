@@ -343,6 +343,7 @@ type Coverage = Defense | 'deny';
 interface GameTeam {
   coverages: Map<Coverage, number>;
   attempts: Record<ShotType, number>;
+  rotationGap?: number;
   scouting?: EngineTeam['scouting'];
   starts?: EngineTeam['starts'];
   id: string | undefined;
@@ -392,6 +393,7 @@ function setupTeam(team: EngineTeam, rng: Rng, auto: boolean, prep = 0): GameTea
   return {
     id: team.id,
     name: team.name,
+    rotationGap: team.rotationGap,
     scouting: team.scouting,
     starts: team.starts,
     tactics: { pace: 0, focus: 'balanced', defense: 'man', keyPlayerId: null, denyPlayerId: null, denyDefenderId: null, ...team.tactics },
@@ -832,7 +834,11 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       if (off.tactics.focus === 'inside' && inside) pMake += T.focusRead.inside;
       if (off.tactics.focus === 'outside' && !inside) pMake += T.focusRead.outside;
       // soft > 0: 상대는 골밑 수비가 상대적으로 허술하다. soft < 0: 외곽 수비가 허술하다
-      const soft = avg(def, 'defPerimeter') - avg(def, 'defInterior') - T.softPivot;
+      // 시리즈 분석은 리그와 코트 모두 같은 기준으로 비교한다. 피로·컨디션은 위의 실제 슛 수비에 이미 반영된다.
+      // 집중 공략해도 1대1 수비에서 생긴 틈의 일부는 동료의 도움 수비로 메운다.
+      const soft = def.rotationGap == null
+        ? avg(def, 'defPerimeter') - avg(def, 'defInterior') - T.softPivot
+        : own * (def.court.reduce((sum, p) => sum + p.c.defPerimeter - p.c.defInterior, 0) / 5 - def.rotationGap);
       const exploit = (x: number) => T.focusExploit * (x > 0 ? x * off.plan : x);
       if (off.tactics.focus === 'inside' && inside) pMake += exploit(soft);
       if (off.tactics.focus === 'outside' && !inside) pMake += exploit(-soft);

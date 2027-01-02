@@ -1,4 +1,4 @@
-import { denyOutlook } from '../match/engine.ts';
+import { composites, denyOutlook } from '../match/engine.ts';
 import type { BoxTeam, EnginePlayer, EngineTeam, Tactics } from '../types.ts';
 import type { NbaCareer, Series } from './types.ts';
 import { seriesOver } from './playoffs.ts';
@@ -10,7 +10,8 @@ export function scouting(box: BoxTeam) {
   const attempts = box.players.reduce((n, p) => n + p.tpa, 0);
   const usage = box.players.filter(p => p.fga).map(({ id, fga, tpa }) => ({ id, fga, tpa }));
   const fga = usage.reduce((n, p) => n + p.fga, 0);
-  return { possessions: box.possessions, starters: box.players.filter(p => p.starter).map(p => p.id), usage, fga, assists: top.ast, id: top.id, points: top.pts, made, attempts, score: box.score,
+  const seconds = Object.fromEntries(box.players.filter(p => p.sec > 0).map(p => [p.id, p.sec]));
+  return { seconds, possessions: box.possessions, starters: box.players.filter(p => p.starter).map(p => p.id), usage, fga, assists: top.ast, id: top.id, points: top.pts, made, attempts, score: box.score,
     coverage: box.coverage, response: box.response, shots: box.attempts };
 }
 // 직전 두 경기의 슛 점유율을 합친다. 다친 선수의 기록을 대체 선수에게 넘기지 않는다.
@@ -49,6 +50,52 @@ export function reviewSeries(s: Series, box: BoxTeam[]) {
   s.last = Object.fromEntries(box.map(b => [b.id!, scouting(b)]));
   delete s.counter;
   delete s.holdDefense;
+  delete s.gameFocus;
+}
+
+// 정규 시즌 기록은 플레이오프 중 고정된다. 세이브에는 캐시를 남기지 않는다.
+const rotationGaps = new WeakMap<NonNullable<NbaCareer['playoffs']>, number>();
+function rotationGap(c: NbaCareer) {
+  if (!c.playoffs) return;
+  const cached = rotationGaps.get(c.playoffs);
+  if (cached != null) return cached;
+  let seconds = 0, gap = 0;
+  for (const team of Object.values(c.teams)) {
+    for (const p of team.players) {
+      if (!p.stats.sec) continue;
+      const { defPerimeter, defInterior } = composites(p);
+      gap += (defPerimeter - defInterior) * p.stats.sec;
+      seconds += p.stats.sec;
+    }
+  }
+  if (!seconds) return c.averages?.soft;
+  const value = gap / seconds;
+  rotationGaps.set(c.playoffs, value);
+  return value;
+}
+
+// 직전 경기 출전 시간으로 가중한 수비 성향. 리그의 골밑·외곽 수비 격차를 기준으로 삼는다.
+export function defenseProfile(c: NbaCareer, s: Series, id: string) {
+  const opponent = s.high === id ? s.low : s.high;
+  const last = s.last?.[opponent];
+  if (!last) return;
+  const baseline = rotationGap(c);
+  if (baseline == null) return;
+  let seconds = 0, gap = 0, injured = false;
+  for (const p of c.teams[opponent].players) {
+    const starter = last.starters?.includes(p.id);
+    // 출전 시간이 없던 세이브는 직전 선발을 같은 비중으로 본다.
+    const weight = last.seconds ? last.seconds[p.id] : Number(starter);
+    if (!weight) continue;
+    const { defPerimeter, defInterior } = composites(p);
+    gap += (defPerimeter - defInterior) * weight;
+    seconds += weight;
+    if (starter && p.injuredDays) injured = true;
+  }
+  if (!seconds) return;
+  const edge = gap / seconds - baseline;
+  const strength = edge > 0.02 ? 'outside' : edge < -0.02 ? 'inside' : 'balanced';
+  return { strength, coverage: last.coverage, injured } as const;
 }
 
 // 최근 두 경기와 건강한 로스터의 정규 시즌 기록으로 한 경기의 슛 기복을 완화한다.
@@ -154,7 +201,10 @@ export function adjustSeries(c: NbaCareer, side: EngineTeam) {
   const s = currentSeries(c, id);
   if (!s) return;
   const { ace, automatic, attack, scouting } = matchup(c, s, id);
-  if (scouting) side.scouting = scouting;
+  if (scouting) {
+    side.scouting = scouting;
+    side.rotationGap = rotationGap(c);
+  }
   const human = id === c.userTeamId;
   // 공격을 맡긴 감독에게도 같은 분석을 제공하되 직접 정한 역할·전술은 보존한다.
   const assigned = Object.keys(side.tactics?.schemes ?? {}).length || Object.keys(side.tactics?.roles ?? {}).some(key => {
@@ -162,6 +212,8 @@ export function adjustSeries(c: NbaCareer, side: EngineTeam) {
     return role?.offense || role?.defense;
   });
   if (!c.teams[id].ownTactics && !assigned) answerCoverage(side, attack, s.previous?.[id]?.id);
+  // 공격 중심만 한 경기 덮어쓴다. 세트와 개인 지시, 정규 전술은 그대로 둔다.
+  if (human && s.gameFocus) side.tactics = { ...side.tactics, focus: s.gameFocus };
   const plan = human ? s.counter ?? automatic : automatic;
   if (!plan) return;
   if (plan === 'deny') {

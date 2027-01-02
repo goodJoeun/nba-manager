@@ -701,6 +701,14 @@ const actions = {
   },
 
   // 감독
+  seriesFocus({ S }: Ctx, focus: 'inside' | 'outside' | null) {
+    if (!S.career || S.match || S.sim) return;
+    const series = currentSeries(S.career);
+    if (!series) return;
+    if (focus) series.gameFocus = focus;
+    else delete series.gameFocus;
+    save(S);
+  },
   seriesPlan({ S }: Ctx, choice: Counter | null) {
     if (!S.career) return;
     const series = currentSeries(S.career);

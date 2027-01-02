@@ -1756,6 +1756,8 @@ details.staff-note { padding-block: 0; }
   padding-block: 9px;
 }
 .staff-note small { font-size: 13px; color: var(--muted); grid-column: 1 / -1; }
+.staff-note.series-attack { margin-top: 12px; scroll-margin-bottom: calc(var(--dock-h, 120px) + 12px); }
+.series-attack:not([open]) > summary { padding-bottom: 8px; }
 .series-choices { display: flex; gap: 6px; }
 .series-choices .btn {
   flex: 1;

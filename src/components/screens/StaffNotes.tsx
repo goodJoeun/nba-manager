@@ -1,10 +1,10 @@
 import type { GrowthLine, NbaPlayer, NbaTeam, SeasonSummary } from '@/game/nba/types';
 import { cohesion, shared } from '@/game/nba/cohesion';
 import { startersOf } from '@/game/nba/league';
-import { currentSeries, markerFor, matchup, type Counter } from '@/game/nba/seriesPlan';
+import { currentSeries, defenseProfile, markerFor, matchup, type Counter } from '@/game/nba/seriesPlan';
 import type { NameStyle } from '@/state/useGame';
 import { nameOf } from '../shared/nba';
-import { RATING_SHORT, type ViewProps } from '../shared/ui';
+import { DEFENSE, FOCUS, FOCUS_BRIEF, RATING_SHORT, type ViewProps } from '../shared/ui';
 
 const trainingGains = (p: GrowthLine) => p.practice.map(d => `${d.key === 'blk' ? '블록' : RATING_SHORT[d.key]} +${d.delta}`).join(', ');
 
@@ -97,6 +97,9 @@ export function SeriesPlan({ S, act }: ViewProps) {
   const choices: Counter[] = ace ? ['switch', 'drop', 'deny'] : ['switch', 'drop'];
   const threat = last && ace ? `${nameOf(ace, S.nameStyle)} ${last.points}점` : '';
   const five = startersOf(c, c.teams[c.userTeamId!]);
+  const profile = defenseProfile(c, s, c.userTeamId!);
+  const strengths = { inside: '골밑 수비 우세', outside: '외곽 수비 우세', balanced: '균형형 수비' };
+  const coverage = profile?.coverage;
   const marker = ace && (five.find(p => p.id === c.teams[c.userTeamId!].tactics.denyDefenderId) ?? markerFor(five, ace));
   const assignment = marker && ace ? `${nameOf(marker, S.nameStyle)} → ${nameOf(ace, S.nameStyle)}` : '';
   const reason = !last ? '첫 경기입니다. 선택하지 않으면 기존 전술을 유지합니다.'
@@ -119,6 +122,25 @@ export function SeriesPlan({ S, act }: ViewProps) {
         ))}
       </div>
       {active && <p aria-live="polite">{plans[active][1]} <span className="muted">{delegated ? '누르면 자동 적용 취소' : '다시 누르면 해제'}</span></p>}
+      {profile && <details className="staff-note series-attack" onToggle={e => {
+        if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'nearest' });
+      }}>
+        <summary>이번 경기 공격<strong>{s.gameFocus ? FOCUS[s.gameFocus] : '기본 전술'}</strong></summary>
+        <p>직전 경기 · 상대 {strengths[profile.strength]}{coverage && ' · ' + (coverage === 'deny' ? '집중 마크' : DEFENSE[coverage])}</p>
+        {profile.injured && <p className="muted">상대 선발에 부상자가 있어 구성이 바뀝니다.</p>}
+        <div className="series-choices" role="group" aria-label="이번 경기 공격 중심">
+          {(['inside', 'outside'] as const).map(focus => (
+            <button key={focus} className="btn small" aria-pressed={s.gameFocus === focus} disabled={!!(S.sim || S.match)}
+              onClick={() => act('seriesFocus', s.gameFocus === focus ? null : focus)}>
+              {FOCUS[focus]}
+              <small>{focus === 'inside' ? '골밑 기술' : '3점슛'} 72+ · {five.filter(p => p.ratings[focus === 'inside' ? 'ins' : 'tp'] >= 72).length}명</small>
+            </button>
+          ))}
+        </div>
+        <p className="muted" aria-live="polite">{s.gameFocus
+          ? FOCUS_BRIEF[s.gameFocus] + ' 다시 누르면 해제합니다.'
+          : '우리 선발 기준 · 이번 경기에만 적용됩니다.'}</p>
+      </details>}
     </div>
   );
 }

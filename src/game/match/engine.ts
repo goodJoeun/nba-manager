@@ -10,6 +10,7 @@
 //                   game.view()            현재 상황 (점수, 코트·벤치, 체력, 파울)
 //                   game.result()          박스스코어
 
+import { cohesion, shared } from '../nba/cohesion.ts';
 import { makeRng } from '../rng.ts';
 import type { Rng } from '../rng.ts';
 import type {
@@ -339,6 +340,7 @@ interface GamePlayer {
 }
 
 interface GameTeam {
+  starts?: EngineTeam['starts'];
   id: string | undefined;
   name: string;
   tactics: Tactics;
@@ -386,6 +388,7 @@ function setupTeam(team: EngineTeam, rng: Rng, auto: boolean, prep = 0): GameTea
   return {
     id: team.id,
     name: team.name,
+    starts: team.starts,
     tactics: { pace: 0, focus: 'balanced', defense: 'man', keyPlayerId: null, denyPlayerId: null, denyDefenderId: null, ...team.tactics },
     players,
     court: players.slice(0, 5), // 슬롯 순서 = 포지션 1~5
@@ -742,7 +745,9 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       // 슛 자제 지시를 받은 선수가 많으면 슛을 미루다 공격 시간에 쫓겨 실책이 는다
       const holdBack = T.roles.conservativeTov * off.court.filter((p) => offenseRole(off, p) === 'conservative').length;
       const paceTov = off.tactics.pace * Math.max(0, T.paceTov + T.paceTovSkill * gap); // 빨리 뛸수록 실책이 늘고, 천천히 하면 준다
-      const pTov = T.turnoverBase + pressTov + T.turnoverSkill * gap + holdBack + paceTov;
+      // 실제 코트 위 두 라인업의 조직력 차이만 반영한다. 실책 확률 변화는 최대 ±0.3%p.
+      const familiarity = off.starts || def.starts ? cohesion(off.starts, off.court) - cohesion(def.starts, def.court) : 0;
+      const pTov = T.turnoverBase + pressTov + T.turnoverSkill * gap + holdBack + paceTov - 0.003 * familiarity;
       if (!tip && rng.chance(clamp(pTov, 0.04, 0.4))) {
         const loser = pick(off.court, (p) => p.c.usage * (1.3 - p.c.ballHandling) * (offenseRole(off, p) === 'aggressive' ? T.roles.aggressiveTov : 1));
         loser.stat.tov++;
@@ -771,7 +776,8 @@ export function createGame(homeTeam: EngineTeam, awayTeam: EngineTeam, opts: Gam
       const finisher = job === 'handler' ? pair : shooter;
       const mate = pair && initiator && finisher && rng.chance(clamp(
         0.2 + 0.35 * eff(initiator, 'passing') + 0.2 * finisher.raw.oiq / 100
-        + (job === 'cutter' ? 0 : 0.1 * finisher.raw.str / 100), 0.25, 0.8,
+        + (job === 'cutter' ? 0 : 0.1 * finisher.raw.str / 100)
+        + 0.03 * Math.min(1, shared(off.starts, shooter.id, pair.id) / 82), 0.25, 0.8,
       )) ? pair : undefined;
       const action = !mate ? undefined : job === 'cutter' ? '컷인'
         : job === 'popper' || scheme(off, mate) === 'popper' ? '픽앤팝' : '픽앤롤';

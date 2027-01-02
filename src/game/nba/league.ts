@@ -5,7 +5,9 @@
 import { simulateGame, TUNING } from '../match/engine.ts';
 import { makeRng, type Rng } from '../rng.ts';
 import { composites } from '../match/engine.ts';
-import { applyPractice, planOf, planTactics, practice, target } from './plans.ts';
+import { adjustSeries, reviewSeries } from './seriesPlan.ts';
+import { recordStarts, retainPairs } from './cohesion.ts';
+import { applyPractice, recordGrowth, planOf, planTactics, practice, target } from './plans.ts';
 import { develop, retireChance } from './aging.ts';
 import { HONOR, seasonAwards } from './awards.ts';
 import {
@@ -214,6 +216,7 @@ function startSeason(c: NbaCareer, rng: Rng, ctx: LeagueContext) {
   c.board = next ? { year: next.year, offsets: draftBoard(rng, next) } : undefined;
   for (const team of Object.values(c.teams)) {
     const m = managerOf(ctx, team.id);
+    retainPairs(team);
     team.training = m.training(c, team, rng);
     team.staff = m.staff(c, team);
     for (const p of team.players) { p.condition = 100; p.stats = emptyStats(); if (p.minutesPromise?.fulfilled != null) delete p.minutesPromise; }
@@ -342,7 +345,7 @@ export function autoLineup(c: NbaCareer) {
 
 const engineTeam = (c: NbaCareer, team: NbaTeam, ctx: LeagueContext, rest?: Set<string>): EngineTeam => {
   const players = rotationOf(c, team, ctx, rest).map((p) => (p.injuredDays ? { ...p, injuredDays: 0 } : p));
-  return { id: team.id, name: team.id, players, tactics: c.userTeamId === team.id ? planTactics(team, players) : team.tactics };
+  return { id: team.id, name: team.id, players, starts: team.starts, tactics: c.userTeamId === team.id ? planTactics(team, players) : team.tactics };
 };
 
 // 경기 뒤: 지침과 부상 (docs/NBA_PLAN.md 8절)
@@ -402,6 +405,7 @@ function setupGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, awa
   const side = (t: NbaTeam, r?: Set<string>) => {
     const e = engineTeam(c, t, ctx, r);
     if (!po || !shorten(t)) return e;
+    adjustSeries(c, e, PLAYOFF.bench);
     const minutes = e.tactics?.minutes;
     const bench = e.players.slice(5);
     if (minutes) bench.sort((a, b) => (minutes[b.id] ?? 0) - (minutes[a.id] ?? 0));
@@ -428,6 +432,7 @@ function playGame(c: NbaCareer, rng: Rng, ctx: LeagueContext, home: string, away
   const byId = new Map([...ht.players, ...at.players].map((p) => [p.id, p]));
   g.box.forEach((box, side) => {
     const team = side === 0 ? ht : at;
+    recordStarts(team, box);
     for (const line of box.players) {
       const p = byId.get(line.id);
       if (!p) continue;
@@ -576,6 +581,7 @@ export function playDay(c: NbaCareer, ctx: LeagueContext = {}) {
       for (const s of po.series.filter((x) => x.round === po.round && !seriesOver(x))) {
         const { home, away } = nextGame(s);
         const g = playGame(c, rng, ctx, home, away, po.round === 4 ? 'final' : 'playoff');
+        reviewSeries(s, g.box);
         const highWon = (g.score.home > g.score.away) === (home === s.high);
         s.wins[highWon ? 0 : 1]++;
         played.add(home); played.add(away); games++;
@@ -941,13 +947,17 @@ function endSeason(c: NbaCareer, ctx: LeagueContext) {
       const before = track ? ovrOf(p) : 0;
       const prior = p.ratings;
       develop(rng, p, { minutes, intensity: team.training, staff: team.staff, extra: p.extraDev });
+      const developed = p.ratings;
+      const days = Object.values(p.practice ?? {}).reduce((sum, d) => sum + d, 0);
       applyPractice(p, minutes);
       if (track) {
         const detail = (Object.keys(prior) as (keyof typeof prior)[]).flatMap(k => {
           const delta = (p.ratings[k] ?? 0) - (prior[k] ?? 0);
           return delta ? [{ key: k, delta }] : [];
         });
-        p.lastProgress = { season, before, after: ovrOf(p), detail };
+        const after = ovrOf(p);
+        p.lastProgress = { season, before, after, detail };
+        recordGrowth(summary, team, p, before, after, minutes, developed, days);
       }
       ageUp(p); p.exp++;
     }

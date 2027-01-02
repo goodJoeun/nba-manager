@@ -1,3 +1,4 @@
+import { GrowthReport } from './StaffNotes';
 // 드래프트: 드래프트 중이면 지명 순서와 대상자 풀(우리 스카우트의 평가)에서 고르는 방, 아니면 지난 드래프트 결과와 다음 드래프트의 대상자
 import { useState } from 'react';
 import { teamName } from '@/game/nba/league';
@@ -39,6 +40,7 @@ function DraftRoom({ c, act, nameStyle }: { c: NbaCareer; act: Act; nameStyle: N
       <PageTitle title={`${d.year} 드래프트`} sub={clock ? `${clock.overall}순위 (${clock.round}라운드) · ${teamName(c, clock.teamId)} 차례` : '지명이 끝났습니다'}>
         {mine && <button className="btn small" onClick={() => act('draftAuto')} title="이번 드래프트에 남은 우리 지명을 스카우트가 평가와 포지션 보강으로 대신 고릅니다">남은 지명 스카우트에게 맡기기</button>}
       </PageTitle>
+      <GrowthReport season={c.history.at(-1)} style={nameStyle} />
       {mine && <div className="notice good"><Icon name="alert" /><span><b>우리 차례입니다.</b> 아래 대상자 가운데 한 명을 고르세요. 우리 지명권: {ourSlots.map((x) => `${x.overall}순위`).join(', ')}</span></div>}
       <div className="split">
         <div className="stack">

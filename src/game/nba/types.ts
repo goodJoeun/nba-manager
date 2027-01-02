@@ -30,6 +30,7 @@ export type TrainingIntensity = 'light' | 'normal' | 'hard';
 export type TeamMode = 'contend' | 'middle' | 'rebuild';
 
 export interface NbaTeam {
+  starts?: import('./cohesion.ts').Starts;
   id: string;
   players: NbaPlayer[];
   tactics: Partial<Tactics>;
@@ -229,6 +230,8 @@ export interface OffseasonLog { season: number; moves: Move[] }
 export type SeasonPhase = 'preseason' | 'regular' | 'playoffs' | 'draft' | 'market' | 'offseason'; // market: 화면의 감독이 FA 시장에 제안을 낼 때까지 멈춘 오프시즌 (league.ts openMarket)
 
 export interface Series {
+  counter?: import('./seriesPlan.ts').Counter;
+  last?: Record<string, ReturnType<typeof import('./seriesPlan.ts').scouting>>;
   round: number; // 1 = 1라운드 … 4 = 파이널
   high: string; // 상위 시드 (홈 어드밴티지)
   low: string;
@@ -247,7 +250,15 @@ export interface SeasonAwards {
 }
 
 // 한 시즌의 결산 (기록실). 선수 이름은 그때의 것을 함께 적어 둔다 (은퇴한 선수도 읽을 수 있게)
+export interface GrowthLine {
+  id: string; name: string; en: string; before: number; after: number; minutes: number;
+  drafted: boolean; milestone?: string;
+  practice: { key: keyof Ratings; delta: number }[];
+  days: number;
+}
+
 export interface SeasonSummary {
+  growth?: { team: string; players: GrowthLine[] };
   season: number;
   standings: (StandingLine & { conference: Conference; seed?: number; round?: number })[]; // round: 플레이오프에서 오른 라운드 (1~4, 우승 5, 못 나가면 없음)
   champion: string;

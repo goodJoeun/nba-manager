@@ -56,6 +56,8 @@ for (let i = 0; i < 5; i++) day(c);
 
 // ---------- 2) 다친 선수·쉬는 선수의 자리 ----------
 {
+  // 앞선 8경기에서 난 부상은 제외하고 한 자리만 비는 조건을 만든다.
+  for (const p of team(c).players) p.injuredDays = 0;
   const lineup = [...team(c).lineup!];
   const hurt = team(c).players.find((p) => p.id === lineup[2])!;
   hurt.injuredDays = 3;

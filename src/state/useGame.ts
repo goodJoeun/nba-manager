@@ -5,6 +5,7 @@
 // 세이브는 IndexedDB에 둔다 (store.ts). 표지가 바로 그릴 수 있게 칸의 요약만 localStorage에 둔다.
 // 직접 지휘하는 경기(S.match)는 리그가 꾸린 경기(league.ts liveGame)를 엔진에서 한 공격권씩 돌린다 (진행과 알림은 live.ts).
 // 경기가 끝나면 그 결과를 넣어 하루를 보낸다(playDay의 ctx.played). 끝나기 전에 창이 닫혀도 이어 할 수 있게 조작 기록을 저장해 둔다.
+import { currentSeries, type Counter } from '@/game/nba/seriesPlan';
 import { planOf, target, type Plan } from '@/game/nba/plans';
 import { useEffect, useReducer, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -700,6 +701,14 @@ const actions = {
   },
 
   // 감독
+  seriesPlan({ S }: Ctx, choice: Counter | null) {
+    if (!S.career) return;
+    const series = currentSeries(S.career);
+    if (!series || S.match || S.sim) return;
+    if (choice) series.counter = choice;
+    else delete series.counter;
+    save(S);
+  },
   setTactics({ S }: Ctx, patch: Partial<Tactics> | null) {
     const team = userTeamOf(S);
     if (patch) { team.tactics = { ...team.tactics, ...patch }; team.ownTactics = true; } else team.ownTactics = false; // null: 코치에게 맡긴다 (다음 전술 회의부터)

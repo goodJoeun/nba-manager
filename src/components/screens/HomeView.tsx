@@ -1,3 +1,4 @@
+import { GrowthReport, SeriesPlan } from './StaffNotes';
 // 홈: 다음 경기, 콘퍼런스 순위의 우리 자리, 최근 경기, 팀 기록 1위, 최근 소식
 import { startersOf, clubsOf, teamName, tradeOpen } from '@/game/nba/league';
 import { ovrOf, rebounds } from '@/game/nba/player';
@@ -99,6 +100,7 @@ export default function HomeView({ S, act }: ViewProps) {
           ) : (
             <p className="muted">{po ? po.wait : c.phase === 'regular' ? '남은 경기가 없습니다.' : '다음 시즌을 기다립니다.'}</p>
           )}
+          {next && <SeriesPlan S={S} act={act} />}
           {/* 플레이오프: 우리 시리즈의 전적. 최근 5경기 표시는 정규 시즌 것이라 플레이오프 동안에는 뺀다 */}
           {po?.series && <button className="line-btn" onClick={() => act('screen', 'standings')}><span><b>{po.series}</b></span><span className="muted">대진 보기</span></button>}
           {!po && recent.length > 0 && <FormPills results={form} />}
@@ -173,6 +175,7 @@ export default function HomeView({ S, act }: ViewProps) {
         {champ && (
           <Panel title={`지난 시즌 (${seasonLabel(champ.season)})`} className="span-12">
             <div className="row"><Crest id={champ.champion} season={champ.season} size={28} /><span>우승 <b>{teamName(c, champ.champion)}</b> · 파이널 {champ.finals[0]}-{champ.finals[1]} {teamName(c, champ.runnerUp)} · MVP {champ.awards.mvp ? champ.names[champ.awards.mvp] : '-'}</span></div>
+            <GrowthReport season={champ} style={S.nameStyle} />
           </Panel>
         )}
       </div>

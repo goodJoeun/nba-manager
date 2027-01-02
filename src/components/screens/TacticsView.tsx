@@ -1,3 +1,4 @@
+import { Chemistry } from './StaffNotes';
 // 전술·훈련: 선발(감독이 정하거나 코치진에게 맡긴다)과 그 다섯의 공 쓰임, 공격 중심·수비 방식·공격 템포와 훈련 강도.
 // 전술은 직접 정하거나 코치진에게 맡긴다 (코치진은 20일마다 주전 구성에 맞춰 다시 짠다)
 import { useState } from 'react';
@@ -96,6 +97,7 @@ function Lineup({ S, act }: ViewProps) {
         </Panel>
         {ball && (
           <Panel title="주전 다섯의 공 쓰임">
+            <Chemistry team={team} starters={starters} style={S.nameStyle} />
             <div className="ball-scale" role="img" aria-label={`공 쓰임: ${BALL_STATE_SHORT[ball.state]}`}>
               {STATES.map((s) => <span key={s} className={s === ball.state ? `on ${s}` : ''}>{BALL_STATE_SHORT[s]}</span>)}
             </div>

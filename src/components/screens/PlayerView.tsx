@@ -1,3 +1,4 @@
+import { GrowthHistory } from './StaffNotes';
 // 선수 상세: 사진·능력치·계약·이번 시즌과 커리어 기록·수상. 우리 선수든 다른 구단·자유계약 선수든 같은 화면이다
 import { PlayerPlan } from './PlayerPlan';
 import { useEffect, useRef } from 'react';
@@ -51,6 +52,7 @@ export default function PlayerView({ S, act }: ViewProps) {
         {retired ? (
           <>
             <PageTitle title={nameOf(retired, S.nameStyle)} sub={`은퇴 · ${retired.from}~${retired.to} · ${retired.teams.map((t) => teamName(c, t)).join(' → ')}`} />
+            <GrowthHistory history={c.history} id={retired.id} />
             <Panel title="커리어">
               <ul className="lines">
                 <li><span className="muted">경기</span><b>{retired.gp}</b></li>
@@ -147,6 +149,7 @@ export default function PlayerView({ S, act }: ViewProps) {
               <li><span className="muted">가로채기 · 블록 · 실책</span><span>{avg(p.stats, 'stl')} · {avg(p.stats, 'blk')} · {avg(p.stats, 'tov')}</span></li>
             </ul>
           </Panel>
+          <GrowthHistory history={c.history} id={p.id} />
           <Panel title="커리어" flush>
             {seasons.length ? (
               <div className="table-wrap"><table className="data">

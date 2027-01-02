@@ -91,6 +91,7 @@ export interface EnginePlayer extends BasePlayer {
   trait?: TraitKey;
 }
 export interface EngineTeam {
+  starts?: import('./nba/cohesion.ts').Starts;
   id?: string;
   name: string;
   players: EnginePlayer[];

@@ -1,4 +1,4 @@
-import type { NbaPlayer, NbaTeam } from './types.ts';
+import type { NbaPlayer, NbaTeam, SeasonSummary } from './types.ts';
 import type { PlayerRole, RatingKey, Tactics } from '../types.ts';
 import { refresh } from './player.ts';
 
@@ -87,4 +87,20 @@ export function applyPractice(p: NbaPlayer, minutes: number) {
   for (const [k, gain] of gains) p.base[k] += Math.min(budget, gain);
   refresh(p);
   delete p.practice;
+}
+
+export function recordGrowth(summary: SeasonSummary, team: NbaTeam, p: NbaPlayer, before: number, after: number,
+  minutes: number, developed: NbaPlayer['ratings'], days: number) {
+  const report = summary.growth ??= { team: team.id, players: [] };
+  const line = p.career.at(-1);
+  const starter = line?.season === summary.season && line.gs >= 30 && !p.career.slice(0, -1).some(l => l.gs >= 30);
+  const milestone = summary.awards.mvp === p.id ? 'MVP' : summary.awards.allNba.some(ids => ids.includes(p.id)) ? '올 NBA'
+    : summary.awards.roy === p.id ? '신인왕' : starter ? '첫 선발 30경기' : undefined;
+  // 훈련 직전과 직후의 실제 표시 능력치만 비교한다. 자연 성장이나 노화와 겹쳐도 분리된다.
+  const practice = (Object.keys(developed) as (keyof typeof developed)[]).flatMap(key => {
+    const delta = (p.ratings[key] ?? 0) - (developed[key] ?? 0);
+    return delta > 0 ? [{ key, delta }] : [];
+  });
+  report.players.push({ id: p.id, name: p.name, en: p.en, before, after, minutes: Math.round(minutes),
+    drafted: p.draft?.teamId === team.id, milestone, practice, days });
 }

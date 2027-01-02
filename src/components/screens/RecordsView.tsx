@@ -1,3 +1,4 @@
+import { GrowthReport } from './StaffNotes';
 // 기록실: 시즌마다의 우승·수상(시즌을 누르면 그 시즌의 상·순위·드래프트), 통산 순위, 드래프트, 구단별 기록, 은퇴한 선수,
 // 결산(감독 생활, 내가 뽑은 선수들, 실제 역사와 견주기). 셈은 src/game/nba/records.ts에 있다
 import { useState } from 'react';
@@ -61,6 +62,7 @@ function Seasons({ S, act }: ViewProps) {
   const h = c.history.find((x) => x.season === open);
   return (
     <>
+      {h && <GrowthReport season={h} style={S.nameStyle} />}
       {h && <SeasonDetail h={h} c={c} act={act} onClose={() => setOpen(null)} />}
       <Panel title="시즌별 우승과 수상" flush>
         {seasons.length ? (
